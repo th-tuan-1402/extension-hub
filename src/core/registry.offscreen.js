@@ -2,6 +2,7 @@
 // Order = load order.
 import store from "../modules/store/offscreen.js";
 import furigana from "../modules/furigana/offscreen.js";
+import annotate from "../modules/annotate/offscreen.js";
 import ipa from "../modules/ipa/offscreen.js";
 import mazii from "../modules/mazii/offscreen.js";
 import translate from "../modules/translate/offscreen.js";
@@ -10,4 +11,4 @@ import highlight from "../modules/highlight/offscreen.js";
 import vocab from "../modules/vocab/offscreen.js";
 import notes from "../modules/notes/offscreen.js";
 
-export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight, vocab, notes };
+export const OFFSCREEN = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes };

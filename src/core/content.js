@@ -64,6 +64,7 @@ async function main() {
       isTop,
       settings: all[id],
       core: all.core,
+      meta: META, // every module's meta (read-only) — e.g. layers / parts other modules declare
       onSettings: (cb) =>
         onSettings(id, (s) => {
           ctx.settings = s;

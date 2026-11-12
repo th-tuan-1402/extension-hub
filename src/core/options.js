@@ -34,6 +34,7 @@ function apiFor(id) {
     },
     call: (method, payload) => call(id, method, payload),
     callModule: call,
+    meta: META,
     onEvent: (type, fn) =>
       chrome.runtime.onMessage.addListener((msg) => {
         if (msg?.hub === "event" && msg.type === type) fn(msg.payload);

@@ -23,6 +23,7 @@ export const MODULE_ICONS = {
   capture: ICONS.camera,
   vocab: ICONS.note,
   notes: ICONS.page,
+  annotate: ICONS.ruby,
   highlight: ICONS.highlight,
   store: ICONS.sync,
   translate: ICONS.translate,

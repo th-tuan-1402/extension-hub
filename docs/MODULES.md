@@ -51,6 +51,7 @@ Handlers get `(payload, sender)`; return a value or a Promise. Throw → caller 
 ```js
 ctx.id, ctx.isTop                       // isTop: top frame (the floating menu lives there)
 ctx.settings, ctx.core                  // this module's settings, core settings
+ctx.meta                                // every module's meta.js (read-only); also api.meta in options
 ctx.onSettings(cb)                      // settings changed (ctx.settings updated before cb)
 ctx.call(method, payload)               // → this module's background handler (Promise)
 ctx.callModule(mod, method, payload)    // → another module's background handler
