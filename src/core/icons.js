@@ -22,6 +22,7 @@ export const MODULE_ICONS = {
   furigana: ICONS.ruby,
   capture: ICONS.camera,
   vocab: ICONS.note,
+  notes: ICONS.page,
   highlight: ICONS.highlight,
   store: ICONS.sync,
   translate: ICONS.translate,

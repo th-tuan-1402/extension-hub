@@ -4,6 +4,7 @@ const CSS = `
 .st-bar i { display: block; height: 100%; background: var(--accent); }
 .st-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .st-err { color: var(--accent); }
+.st-note { margin-top: 4px; }
 .st-form { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; align-items: center; padding-top: 10px; }
 .st-form input, .st-form select { width: 100%; }
 .st-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 0; }
@@ -39,30 +40,56 @@ export default {
     }
 
     // ---------- profile + channels ----------
+    const out = h("div", { dataset: { store: "out" } }); // channel messages (kept across redraws)
     async function drawChannels() {
       const info = await api.call("info");
-      const out = h("div", { dataset: { store: "out" } });
       const rows = info.channels.map((ch) => {
         const prov = info.providers.find((p) => p.type === ch.type);
         const status = ch.lastError
           ? h("span", { class: "st-err" }, `Lỗi: ${ch.lastError}`)
           : `Lần cuối: ${when(ch.lastSync)}${ch.lastResult ? ` · nhận ${ch.lastResult.pulled}, gửi ${ch.lastResult.pushed}` : ""}`;
         const u = ch.usage;
+        const usageText = !u
+          ? null
+          : u.maxItems != null
+            ? `Dùng ${kb(u.ours)} · còn ${kb(u.free)} (cài đặt module chiếm ${kb(u.others)}, chừa ${kb(u.reserve)}) · ${u.ourItems}/${u.maxItems} mục`
+            : `Trên máy chủ: ${kb(u.ours)} (${u.files ?? "?"} file)${u.free != null ? ` · còn trống ${kb(u.free)}` : ""}`;
         const quota = u
           ? h(
               "div",
               { dataset: { store: "quota" } },
-              h("span", { class: "hint" }, `Dùng ${kb(u.ours)} · còn ${kb(u.free)} (cài đặt module chiếm ${kb(u.others)}, chừa ${kb(u.reserve)}) · ${u.ourItems}/${u.maxItems} mục`),
-              h("div", { class: "st-bar" }, h("i", { style: { width: `${Math.min(100, (100 * u.ours) / Math.max(1, u.ours + u.free))}%` } })),
+              h("span", { class: "hint" }, usageText),
+              u.free != null && u.maxItems != null ? h("div", { class: "st-bar" }, h("i", { style: { width: `${Math.min(100, (100 * u.ours) / Math.max(1, u.ours + u.free))}%` } })) : null,
             )
           : null;
+        const note = ch.note ? h("div", { class: "hint st-note", dataset: { store: `note-${ch.id}` } }, ch.note) : null;
+        const secretFields = (prov?.presets?.find((x) => x.id === ch.config?.preset)?.fields ?? prov?.configSchema ?? []).filter((f) => f.type === "secret");
         return ui.row(
           h("span", {}, ch.name, h("span", { class: "hint" }, ` — ${prov?.label ?? ch.type}`)),
-          h("span", { dataset: { store: `status-${ch.id}` } }, status, quota),
+          h("span", { dataset: { store: `status-${ch.id}` } }, status, quota, note),
           h(
             "div",
             { class: "st-acts" },
-            h("button", { class: "btn", onclick: (e) => run(e.target, out, () => api.call("testChannel", { id: ch.id })) }, "Kiểm tra"),
+            h("button", { class: "btn", dataset: { store: `test-${ch.id}` }, onclick: (e) => run(e.target, out, () => api.call("testChannel", { id: ch.id }).finally(drawChannels)) }, "Kiểm tra"),
+            secretFields.length
+              ? h(
+                  "button",
+                  {
+                    class: "btn",
+                    title: "Đổi mật khẩu / token (chỉ lưu trên máy này)",
+                    onclick: (e) => {
+                      const secret = {};
+                      for (const f of secretFields) {
+                        const v = prompt(`${f.label} mới cho "${ch.name}" (chỉ lưu trên máy này):`);
+                        if (v == null) return;
+                        secret[f.key] = v;
+                      }
+                      run(e.target, out, async () => (await api.call("saveChannel", { channel: { id: ch.id, type: ch.type }, secret }), drawChannels(), "Đã lưu."));
+                    },
+                  },
+                  "Mật khẩu",
+                )
+              : null,
             h("button", { class: "btn", dataset: { store: `sync-${ch.id}` }, onclick: (e) => run(e.target, out, async () => (await api.call("syncNow", { id: ch.id }), drawChannels(), "")) }, "Đồng bộ"),
             h(
               "button",
@@ -121,20 +148,38 @@ export default {
     }
 
     function addForm(info) {
-      const typeSel = h("select", { "aria-label": "Loại kênh" }, ...info.providers.map((p) => h("option", { value: p.type }, p.label)));
-      const fields = h("div", { class: "st-form" });
+      // one entry per provider, or per preset (e.g. WebDAV: Nextcloud / Alist / other)
+      const entries = info.providers.flatMap((p) =>
+        p.presets?.length
+          ? p.presets.map((x) => ({ key: `${p.type}:${x.id}`, type: p.type, preset: x.id, label: `${p.label} — ${x.label}`, name: x.label, description: x.description, link: x.link, fields: x.fields }))
+          : [{ key: p.type, type: p.type, label: p.label, name: p.label, description: p.description, fields: p.configSchema }],
+      );
+      const typeSel = h("select", { "aria-label": "Loại kênh", dataset: { store: "add-type" } }, ...entries.map((x) => h("option", { value: x.key }, x.label)));
+      const fields = h("div", { class: "st-form", dataset: { store: "add-fields" } });
       const res = h("div");
       let inputs = {};
+      const entry = () => entries.find((x) => x.key === typeSel.value);
       const drawFields = () => {
-        const p = info.providers.find((x) => x.type === typeSel.value);
-        inputs = { name: h("input", { type: "text", value: p.label }) };
+        const x = entry();
+        inputs = { name: h("input", { type: "text", value: x.name, dataset: { field: "name" } }) };
+        const link = x.link
+          ? h("a", {
+              href: "#",
+              onclick: (e) => {
+                e.preventDefault();
+                const base = (inputs[x.link.from]?.value ?? "").trim().replace(/\/+$/, "");
+                if (/^https?:\/\//.test(base)) open(base + x.link.path, "_blank");
+                else out.replaceChildren(msg("Nhập địa chỉ máy chủ trước.", true));
+              },
+            }, x.link.text)
+          : null;
         fields.replaceChildren(
-          h("span", { class: "hint" }, p.description ?? ""),
           h("span"),
+          h("span", { class: "hint", dataset: { store: "add-hint" } }, x.description ?? "", link ? " " : null, link),
           h("label", {}, "Tên"),
           inputs.name,
-          ...p.configSchema.flatMap((f) => {
-            inputs[f.key] = h("input", { type: f.type === "secret" ? "password" : f.type === "url" ? "url" : "text", placeholder: f.placeholder ?? "", dataset: { field: f.key } });
+          ...x.fields.flatMap((f) => {
+            inputs[f.key] = h("input", { type: f.type === "secret" ? "password" : f.type === "url" ? "url" : "text", placeholder: f.placeholder ?? "", dataset: { field: f.key }, autocomplete: "off" });
             return [h("label", {}, f.label), inputs[f.key]];
           }),
         );
@@ -143,7 +188,7 @@ export default {
       drawFields();
       return h(
         "details",
-        { class: "st-add" },
+        { class: "st-add", dataset: { store: "add" } },
         h("summary", {}, "Thêm kênh…"),
         h("div", { class: "st-form" }, h("label", {}, "Loại"), typeSel),
         fields,
@@ -155,15 +200,16 @@ export default {
             "button",
             {
               class: "btn",
+              dataset: { store: "add-save" },
               onclick: (e) =>
-                run(e.target, res, async () => {
-                  const p = info.providers.find((x) => x.type === typeSel.value);
-                  const config = {};
+                run(e.target, out, async () => {
+                  const x = entry();
+                  const config = x.preset ? { preset: x.preset } : {};
                   const secret = {};
-                  for (const f of p.configSchema) (f.type === "secret" ? secret : config)[f.key] = inputs[f.key].value.trim();
-                  await api.call("saveChannel", { channel: { type: p.type, name: inputs.name.value.trim() || p.label, enabled: true, config }, secret });
+                  for (const f of x.fields) (f.type === "secret" ? secret : config)[f.key] = inputs[f.key].value.trim();
+                  const ch = await api.call("saveChannel", { channel: { type: x.type, name: inputs.name.value.trim() || x.name, enabled: true, config }, secret });
                   await drawChannels();
-                  return "";
+                  return `Đã thêm "${ch.name}" — bấm "Kiểm tra" để thử kết nối.`;
                 }),
             },
             "Thêm kênh",

@@ -8,5 +8,6 @@ import translate from "../modules/translate/content.js";
 import capture from "../modules/capture/content.js";
 import highlight from "../modules/highlight/content.js";
 import vocab from "../modules/vocab/content.js";
+import notes from "../modules/notes/content.js";
 
-export const CONTENT = { store, furigana, ipa, mazii, translate, capture, highlight, vocab };
+export const CONTENT = { store, furigana, ipa, mazii, translate, capture, highlight, vocab, notes };

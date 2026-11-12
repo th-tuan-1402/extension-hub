@@ -8,15 +8,22 @@
 //   test(ctx)            → short OK text | throws (Vietnamese message)
 //   pull(ctx)            → { records, state }   records changed remotely since ctx.state
 //   push(records, ctx)   → state                 upsert by last-write-wins (updatedAt) on the remote
-//   usage?(ctx)          → { ours, free, quota, … }                  optional quota display
+//   usage?(ctx)          → { ours, free?, files?, quota?, … }        optional storage display
+//   check?(cfg)          throws when a config can't work (on save)
+//   note?(state, cfg)    → short hint for the channel row (detected server quirks) | null
+//   fullEvery?(state)    → ms between full re-pushes (anti-entropy for servers without compare-and-swap)
+//   presets?:            [{ id, label, description, link?, fields }]  — one add-form entry each,
+//                        saved as config.preset (e.g. WebDAV: Nextcloud / Alist / other)
 // }
+// test(ctx) may also return { message, state } to remember what it learned (e.g. server caps).
 // ctx = { cfg, secret, state, device, prefix?, fetch?, area? } — state is the provider's own opaque
 // cursor, saved per device after each successful sync. Records arrive without device-local fields.
 import chromeSync from "./chrome-sync.js";
 import http from "./http.js";
+import webdav from "./webdav.js";
 
-export const PROVIDERS = Object.fromEntries([chromeSync, http].map((p) => [p.type, p]));
+export const PROVIDERS = Object.fromEntries([chromeSync, webdav, http].map((p) => [p.type, p]));
 
 /** Plain description for the options page (functions stripped). */
 export const describe = () =>
-  Object.values(PROVIDERS).map(({ type, label, description, configSchema, limits }) => ({ type, label, description, configSchema, limits }));
+  Object.values(PROVIDERS).map(({ type, label, description, configSchema, limits, presets }) => ({ type, label, description, configSchema, limits, presets }));

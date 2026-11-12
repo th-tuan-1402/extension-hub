@@ -82,6 +82,10 @@ async function tx(mode, fn) {
   return result;
 }
 
+/** updatedAt of a local edit: now, but always after the version it replaces — an edit made after
+ *  seeing a record (even one from a device whose clock runs ahead) must win over it everywhere. */
+const after = (prev) => Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1);
+
 let lastStamp = 0;
 /** Monotonic local stamp (ms resolution, +1 when two writes share a millisecond). */
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
@@ -97,7 +101,7 @@ export async function put({ collection, record }) {
   return tx("readwrite", async (os) => {
     const id = record.id ?? crypto.randomUUID();
     const prev = await done(os.get([collection, id]));
-    const next = { ...record, collection, id, createdAt: prev?.createdAt ?? record.createdAt ?? now, updatedAt: now, deleted: false, localAt: stamp() };
+    const next = { ...record, collection, id, createdAt: prev?.createdAt ?? record.createdAt ?? now, updatedAt: after(prev), deleted: false, localAt: stamp() };
     await done(os.put(next));
     return next;
   });
@@ -109,7 +113,7 @@ export async function patch({ collection, id, patch }) {
   return tx("readwrite", async (os) => {
     const prev = await done(os.get([collection, id]));
     if (!prev || prev.deleted) throw new Error(`store: ${collection}/${id} not found`);
-    const next = { ...prev, ...patch, collection, id, updatedAt: Date.now(), localAt: stamp() };
+    const next = { ...prev, ...patch, collection, id, updatedAt: after(prev), localAt: stamp() };
     await done(os.put(next));
     return next;
   });
@@ -128,7 +132,7 @@ export async function list({ collection, key, since, includeDeleted = false }) {
   return rows.filter((r) => (includeDeleted || !r.deleted) && (since == null || r.updatedAt > since));
 }
 
-const tombstone = (prev, now = Date.now()) => ({
+const tombstone = (prev, now = after(prev)) => ({
   collection: prev.collection,
   id: prev.id,
   key: prev.key,
@@ -197,12 +201,13 @@ export async function replace({ records, collections }) {
     for (const c of collections) {
       for (const cur of await done(os.index("byCollection").getAll(c))) {
         if (cur.deleted || keep.has(`${c}\u0000${cur.id}`)) continue;
-        await done(os.put(tombstone(cur, now)));
+        await done(os.put(tombstone(cur, Math.max(now, cur.updatedAt + 1))));
         removed++;
       }
     }
     for (const r of records) {
-      await done(os.put({ ...r, updatedAt: now, localAt: stamp() }));
+      const cur = await done(os.get([r.collection, r.id]));
+      await done(os.put({ ...r, updatedAt: Math.max(now, (cur?.updatedAt ?? 0) + 1), localAt: stamp() }));
       written++;
     }
   });

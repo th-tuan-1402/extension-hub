@@ -19,13 +19,13 @@ export function memLocal(clk) {
     put(collection, record) {
       const now = clk.now();
       const prev = rows.get(keyOf({ collection, id: record.id }));
-      const r = { ...record, collection, createdAt: prev?.createdAt ?? now, updatedAt: now, deleted: false, localAt: stamp() };
+      const r = { ...record, collection, createdAt: prev?.createdAt ?? now, updatedAt: Math.max(now, (prev?.updatedAt ?? 0) + 1), deleted: false, localAt: stamp() };
       rows.set(keyOf(r), r);
       return r;
     },
     remove(collection, id) {
       const prev = rows.get(keyOf({ collection, id }));
-      const r = { collection, id, createdAt: prev?.createdAt, updatedAt: clk.now(), deleted: true, localAt: stamp() };
+      const r = { collection, id, createdAt: prev?.createdAt, updatedAt: Math.max(clk.now(), (prev?.updatedAt ?? 0) + 1), deleted: true, localAt: stamp() };
       rows.set(keyOf(r), r);
       return r;
     },

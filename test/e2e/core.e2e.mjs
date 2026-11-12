@@ -164,6 +164,9 @@ export default async function (h) {
   };
 
   // ---- show / hide parts with the chips (IPA is offline for "quick") ----
+  // Needs the ipa module; isolated builds (HUB_MODULES without ipa) skip this step.
+  const ipaBuilt = !process.env.HUB_MODULES || process.env.HUB_MODULES.split(",").includes("ipa");
+  if (ipaBuilt) {
   await h.setSettings("ipa", { enabled: true, online: false });
   await pg.waitForTimeout(300);
   await selectQuick();
@@ -186,6 +189,7 @@ export default async function (h) {
   await pg.keyboard.press("Escape");
   await h.setSettings("core", { hiddenParts: [] });
   await h.setSettings("ipa", { enabled: false });
+  } // ipaBuilt
 
   // ---- selection lookup only with a modifier ----
   await h.setSettings("core", { selectKey: "alt" });

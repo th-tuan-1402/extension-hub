@@ -8,5 +8,6 @@ import translate from "../modules/translate/options.js";
 import capture from "../modules/capture/options.js";
 import highlight from "../modules/highlight/options.js";
 import vocab from "../modules/vocab/options.js";
+import notes from "../modules/notes/options.js";
 
-export const OPTIONS = { store, furigana, ipa, mazii, translate, capture, highlight, vocab };
+export const OPTIONS = { store, furigana, ipa, mazii, translate, capture, highlight, vocab, notes };

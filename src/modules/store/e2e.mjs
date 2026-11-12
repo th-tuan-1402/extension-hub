@@ -1,5 +1,12 @@
 // Store: data API through messaging, Google (chrome.storage.sync) channel, fresh-device pull,
-// export → wipe → import, options tab (channels, quota, counts, export download, import preview).
+// export → wipe → import, options tab (channels, quota, counts, export download, import preview),
+// WebDAV channel against in-process mock servers (Nextcloud-like + Alist-like) with a second device.
+import { gunzipSync } from "node:zlib";
+import { fakeDav } from "./fakedav.mjs";
+import webdav from "./providers/webdav.js";
+import { syncChannel } from "./sync.js";
+import { clock, memLocal } from "./fakes.mjs";
+
 export default async function (h) {
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html#store`);
@@ -149,6 +156,122 @@ export default async function (h) {
   await call("syncNow", { id: "google" });
   const pushed = (await decodeSync()).some((r) => r.id === "old" && r.text === "v1 row");
   h.check("store: v1 → v2 upgrade keeps rows and syncs them", old?.text === "v1 row" && old.localAt > 0 && pushed, JSON.stringify(old));
+
+  // ---- WebDAV channel against in-process mock servers (never a real server) ----
+  const davPort = Number(process.env.E2E_PORT ?? 8731) + 10;
+  const nc = fakeDav({ root: "/remote.php/dav/files/u" }); // Nextcloud-like: strong ETag + If-Match
+  const al = fakeDav({ etag: false, cacheMs: 300 }); // Alist-like: no ETag, cached reads
+  const ncSrv = await nc.listen(davPort);
+  const alSrv = await al.listen(davPort + 1);
+  try {
+    const server = `http://127.0.0.1:${davPort}`;
+    const cfg = { preset: "nextcloud", server, user: "u" };
+    const ch = await call("saveChannel", { channel: { type: "webdav", name: "NC test", config: cfg }, secret: { password: "wrong" } });
+    const bad = await call("testChannel", { id: ch.id }).catch((e) => e.message);
+    h.check("store: WebDAV wrong password → clear error", /Sai tên đăng nhập hoặc mật khẩu \(401\)/.test(bad), bad);
+    await call("saveChannel", { channel: { id: ch.id, type: "webdav" }, secret: { password: "p" } });
+    const ok = await call("testChannel", { id: ch.id });
+    h.check(
+      "store: WebDAV test = real round trip, ETag detected",
+      /ghi\/đọc\/xoá file thử thành công\. ETag\/If-Match: có/.test(ok) && ![...nc.files.keys()].some((k) => k.includes(".probe-")),
+      ok,
+    );
+
+    await call("put", { collection: "highlight.items", record: { id: "dav1", text: "from extension" } });
+    const s1 = await call("syncNow", { id: ch.id });
+    const dir = "/remote.php/dav/files/u/LensHub/default";
+    const manifest = JSON.parse(nc.files.get(`${dir}/manifest.json`)?.body ?? "null");
+    const onServer = manifest ? Object.values(manifest.b).flatMap((i) => JSON.parse(gunzipSync(nc.files.get(`${dir}/${i.f}`).body))) : [];
+    h.check(
+      "store: WebDAV sync writes manifest + gzip buckets in the profile folder",
+      !s1[ch.id]?.lastError && manifest?.rev >= 1 && onServer.some((r) => r.id === "dav1") && onServer.every((r) => !("localAt" in r)),
+      `${s1[ch.id]?.lastError ?? "ok"}; ${onServer.length} records, rev ${manifest?.rev}`,
+    );
+
+    // a second device (Node, same provider code) syncs through the same server
+    const clk = clock(Date.now() + 1000);
+    const other = memLocal(clk);
+    let st = {};
+    const otherSync = async () => {
+      const r = await syncChannel({ local: other, provider: webdav, cfg, secret: { password: "p" }, st, extra: { device: "node", profile: "default" } });
+      st = { cursor: r.cursor, state: r.state, fullAt: r.fullAt };
+      return r;
+    };
+    await otherSync();
+    clk.tick(5000);
+    other.put("highlight.items", { id: "dav1", text: "edited on the other device" });
+    other.put("highlight.items", { id: "dav2", text: "new on the other device" });
+    await otherSync();
+    await call("syncNow", { id: ch.id });
+    await call("remove", { collection: "highlight.items", id: "dav2" });
+    await call("syncNow", { id: ch.id });
+    await otherSync();
+    const fmt = (r) => `${r.id}:${r.deleted ? "x" : r.text}`;
+    const extSide = (await call("list", { collection: "highlight.items", includeDeleted: true })).map(fmt).sort();
+    const otherSide = other.snapshot().filter((r) => r.collection === "highlight.items").map(fmt).sort();
+    h.check(
+      "store: WebDAV — two devices converge (edit, add, delete)",
+      extSide.join() === otherSide.join() && extSide.includes("dav1:edited on the other device") && extSide.includes("dav2:x"),
+      `${extSide.join(" | ")} ## ${otherSide.join(" | ")}`,
+    );
+
+    // Alist-like server: weak ETag + cache → detected, hinted in the channel row, sync still works
+    const alCh = await call("saveChannel", {
+      channel: { type: "webdav", name: "Alist test", config: { preset: "alist", server: `http://127.0.0.1:${davPort + 1}`, path: "/local/LensHub", user: "u" } },
+      secret: { password: "p" },
+    });
+    const alOk = await call("testChannel", { id: alCh.id });
+    const alSync = await call("syncNow", { id: alCh.id });
+    await opt.reload();
+    await opt.waitForSelector(`[data-store="note-${alCh.id}"]`, { timeout: 10000 }).catch(() => {});
+    const note = await opt.$eval(`[data-store="note-${alCh.id}"]`, (e) => e.textContent).catch(() => "");
+    const usage = await opt.$eval(`[data-store="status-${ch.id}"]`, (e) => e.innerText).catch(() => "");
+    h.check(
+      "store: Alist-like server detected → hint in the channel row, sync works",
+      /không có ETag tin cậy/.test(alOk) && /Alist: tắt cache cho ổ này/.test(note) && !alSync[alCh.id]?.lastError && al.files.has("/dav/local/LensHub/default/manifest.json"),
+      note,
+    );
+    h.check("store: WebDAV row shows bytes stored on the server", /Trên máy chủ: [\d.]+ KB \(\d+ file\) · còn trống/.test(usage), usage.split("\n").find((l) => l.includes("máy chủ")));
+
+    // preset forms
+    await opt.click('[data-store="add"] summary');
+    const form = {};
+    for (const v of ["webdav:nextcloud", "webdav:alist", "webdav:webdav"]) {
+      await opt.selectOption('[data-store="add-type"]', v);
+      form[v] = await opt.evaluate(() => ({
+        fields: [...document.querySelectorAll('[data-store="add-fields"] [data-field]')].map((i) => `${i.dataset.field}:${i.type}`),
+        hint: document.querySelector('[data-store="add-hint"]')?.textContent ?? "",
+      }));
+    }
+    h.check(
+      "store: WebDAV preset forms (Nextcloud / Alist / other)",
+      form["webdav:nextcloud"].fields.join() === "name:text,server:url,user:text,password:password,folder:text" &&
+        /Thiết bị & phiên/.test(form["webdav:nextcloud"].hint) &&
+        form["webdav:alist"].fields.join() === "name:text,server:url,path:text,user:text,password:password" &&
+        /Cache expiration = 0/.test(form["webdav:alist"].hint) &&
+        form["webdav:webdav"].fields.join() === "name:text,url:url,user:text,password:password",
+      JSON.stringify(Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.fields.join(" ")]))),
+    );
+
+    // add through the form, then "Kiểm tra" from the row
+    await opt.selectOption('[data-store="add-type"]', "webdav:webdav");
+    await opt.fill('[data-store="add-fields"] [data-field="name"]', "Form DAV");
+    await opt.fill('[data-store="add-fields"] [data-field="url"]', `http://127.0.0.1:${davPort}/remote.php/dav/files/u/FormDAV/`);
+    await opt.fill('[data-store="add-fields"] [data-field="user"]', "u");
+    await opt.fill('[data-store="add-fields"] [data-field="password"]', "p");
+    await opt.click('[data-store="add-save"]');
+    await opt.waitForFunction(() => /Đã thêm "Form DAV"/.test(document.querySelector('[data-store="out"]')?.innerText ?? ""), null, { timeout: 5000 }).catch(() => {});
+    const added = (await call("info")).channels.find((c) => c.name === "Form DAV");
+    await opt.click(`[data-store="test-${added?.id}"]`).catch(() => {});
+    await opt.waitForFunction(() => /OK —|Lỗi|Sai/.test(document.querySelector('[data-store="out"]')?.innerText ?? ""), null, { timeout: 8000 }).catch(() => {});
+    const formOut = await opt.$eval('[data-store="out"]', (e) => e.innerText).catch(() => "");
+    h.check("store: channel added from the form; 'Kiểm tra' reports from the row", added?.config?.preset === "webdav" && /OK — ghi\/đọc\/xoá/.test(formOut), formOut.slice(0, 120));
+
+    for (const c of [ch, alCh, added].filter(Boolean)) await call("removeChannel", { id: c.id });
+  } finally {
+    await ncSrv.close();
+    await alSrv.close();
+  }
 
   await opt.close();
 }

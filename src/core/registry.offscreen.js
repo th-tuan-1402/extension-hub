@@ -8,5 +8,6 @@ import translate from "../modules/translate/offscreen.js";
 import capture from "../modules/capture/offscreen.js";
 import highlight from "../modules/highlight/offscreen.js";
 import vocab from "../modules/vocab/offscreen.js";
+import notes from "../modules/notes/offscreen.js";
 
-export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight, vocab };
+export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight, vocab, notes };

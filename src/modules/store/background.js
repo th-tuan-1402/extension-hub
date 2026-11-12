@@ -53,7 +53,7 @@ async function deviceId() {
 
 async function ctxFor(pid, ch) {
   const secret = (await hub.getSecret())[ch.id] ?? {};
-  return { cfg: ch.config ?? {}, secret, device: await deviceId(), prefix: prefixFor(pid) };
+  return { cfg: ch.config ?? {}, secret, device: await deviceId(), prefix: prefixFor(pid), profile: pid };
 }
 
 // ---------- sync engine runner ----------
@@ -90,7 +90,7 @@ async function syncAll(onlyId) {
       if (!provider) throw new Error(`Không có provider "${ch.type}"`);
       const { cfg, secret, ...extra } = await ctxFor(pid, ch);
       const r = await syncChannel({ local: store, provider, cfg, secret, st, extra });
-      states[k] = { cursor: r.cursor, state: r.state, lastSync: Date.now(), lastError: null, lastResult: { pulled: r.pulled, pushed: r.pushed } };
+      states[k] = { cursor: r.cursor, state: r.state, fullAt: r.fullAt, lastSync: Date.now(), lastError: null, lastResult: { pulled: r.pulled, pushed: r.pushed, full: r.full } };
       pulled += r.pulled;
     } catch (e) {
       states[k] = { ...st, lastError: String(e?.message ?? e), lastErrorAt: Date.now() };
@@ -198,7 +198,8 @@ export default {
         const st = states[`${pid}/${ch.id}`] ?? {};
         const provider = PROVIDERS[ch.type];
         let usage = null;
-        if (provider?.usage) usage = await provider.usage(await ctxFor(pid, ch)).catch(() => null);
+        // remote usage must not hold the options page hostage when a server is down
+        if (provider?.usage) usage = await Promise.race([provider.usage(await ctxFor(pid, ch)), new Promise((r) => setTimeout(() => r(null), 5000))]).catch(() => null);
         const secret = (await hub.getSecret())[ch.id] ?? {};
         channels.push({
           ...ch,
@@ -208,6 +209,7 @@ export default {
           cursor: st.cursor ?? 0,
           hasSecret: Object.fromEntries(Object.keys(secret).map((k) => [k, !!secret[k]])),
           usage,
+          note: provider?.note?.(st.state, ch.config ?? {}) ?? null,
         });
       }
       return {
@@ -234,6 +236,7 @@ export default {
       const i = list.findIndex((c) => c.id === id);
       const prev = i >= 0 ? list[i] : { enabled: true, config: {} };
       const next = { ...prev, ...channel, id, config: { ...prev.config, ...channel.config } };
+      PROVIDERS[next.type].check?.(next.config);
       if (i >= 0) list[i] = next;
       else list.push(next);
       await saveProfile(pid, { ...prof, channels: list });
@@ -259,7 +262,19 @@ export default {
       const { pid, prof } = await current();
       const ch = (prof.channels ?? []).find((c) => c.id === id);
       if (!ch) throw new Error("Không tìm thấy kênh");
-      return PROVIDERS[ch.type].test(await ctxFor(pid, ch));
+      const r = await PROVIDERS[ch.type].test(await ctxFor(pid, ch));
+      if (typeof r === "string") return r;
+      // provider learned something about the server (e.g. WebDAV caps) → keep it for the next syncs
+      if (r?.state) {
+        await exclusive(async () => {
+          const states = await loadStates();
+          const k = `${pid}/${ch.id}`;
+          const cur = states[k] ?? {};
+          states[k] = { ...cur, state: { ...cur.state, ...r.state } };
+          await saveStates(states);
+        });
+      }
+      return r?.message ?? "OK";
     }),
     /** Sync every enabled channel now (or only channel `id`). → { [channelId]: state } */
     syncNow: read(({ id } = {}) => exclusive(() => syncAll(id))),
