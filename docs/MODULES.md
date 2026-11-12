@@ -123,11 +123,14 @@ list({ collection, key?, since?, includeDeleted? }) → record[]   // key = your
 remove({ collection, id })             → tombstone               // deletions are tombstones so they sync
 changes({ since })                     → record[] across collections (sync / export)
 merge({ records })                     → { applied, skipped }     // last-write-wins by updatedAt
-collections()                          → { [collection]: { total, deleted } }
+collections()                          → { [collection]: { total, deleted, excluded, bytes } }
 ```
 
 - Name collections `<module>.<thing>` (e.g. `highlight.items`, `capture.history`).
-- Record fields are yours; reserved: `collection id key createdAt updatedAt deleted syncExclude`.
+- Record fields are yours; reserved: `collection id key createdAt updatedAt deleted syncExclude localAt`
+  (`localAt` is device-local, stripped before sync and export).
+- Export is JSON: `Blob` values are not carried — store blobs you want exported as data-URL strings.
+- Profiles, sync channels, providers, export format: [docs/SYNC.md](SYNC.md).
 - `syncExclude: true` → stays on this device (big blobs such as screenshots).
 - Every write broadcasts `store:changed` `{ collection, ids }` → `ctx.onEvent("store:changed", …)`.
 
