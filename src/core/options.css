@@ -44,7 +44,7 @@ a { color: var(--focus); }
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
-.top h1 { font-size: 18px; margin: 0; }
+.top h1 { font-size: 18px; margin: 0; white-space: nowrap; }
 .version { color: var(--muted); font-size: 13px; }
 .tabs { margin-left: auto; display: flex; gap: 4px; }
 .tabs a {

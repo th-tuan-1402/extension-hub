@@ -24,9 +24,10 @@ export default {
         "div",
         { class: "segmented", dataset: { key } },
         ...options.map(([v, label]) =>
+          // .segmented styles `input:checked + span` — the text must be the span right after the input
           h(
             "label",
-            { class: "chip" },
+            {},
             h("input", {
               type: "checkbox",
               checked: (s[key] ?? []).includes(v),
@@ -37,8 +38,7 @@ export default {
                 save({ [key]: options.map(([x]) => x).filter((x) => set.has(x)) });
               },
             }),
-            " ",
-            label,
+            h("span", {}, label),
           ),
         ),
       );
@@ -71,7 +71,7 @@ export default {
         ui.row("Đánh dấu từ đã lưu", "Gạch chấm theo màu trạng thái khi gặp lại trên trang (cả iframe).", ui.switch(s.mark, (v) => save({ mark: v }))),
         ui.row("Ngôn ngữ", null, checks("markLangs", LANGS)),
         ui.row("Trạng thái được đánh dấu", null, checks("markStatuses", STATUSES.map((st) => [st, STATUS_LABEL[st]]))),
-        ui.row("Màu", "Mới · Đang học · Đã thuộc", h("div", { class: "segmented" }, ...STATUSES.map(color))),
+        ui.row("Màu", "Mới · Đang học · Đã thuộc", h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, ...STATUSES.map(color))),
         ui.row("Tối đa chỗ đánh dấu mỗi trang", "Mỗi khung trang (iframe tính riêng).", num("maxMarks", 10, 5000)),
         ui.row("Quét tối đa (ký tự)", "Trang rất dài chỉ quét phần đầu.", num("maxScanChars", 5000, 2000000)),
         ui.row("Ghi lại nơi gặp từ", "Trang, câu, thời điểm — chỉ lưu trên máy này (không đồng bộ), tối đa 20 trang gần nhất mỗi từ.", ui.switch(s.recordSightings, (v) => save({ recordSightings: v }))),

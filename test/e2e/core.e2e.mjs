@@ -217,6 +217,18 @@ export default async function (h) {
   h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Furigana") && tabs.includes("Phím tắt") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
   const switches = await opt.$$eval("[data-module]", (els) => els.map((e) => e.dataset.module));
   h.check("core: module manager lists modules", switches.includes("furigana") && switches.includes("store"), switches.join(","));
+  // Every tab: .segmented controls hide their <input> and style `input:checked + span`, so each input
+  // must be inside a <label> and followed by a <span> — otherwise clicks save but nothing changes on screen.
+  const badSegmented = [];
+  for (const tab of await opt.$$eval("#tabs a", (as) => as.map((a) => a.getAttribute("href").slice(1)))) {
+    await opt.goto(`chrome-extension://${h.extId}/options.html#${tab}`);
+    await opt.waitForTimeout(400);
+    const bad = await opt.$$eval(`#panel-${tab} .segmented input`, (inputs) =>
+      inputs.filter((i) => i.parentElement.tagName !== "LABEL" || i.nextElementSibling?.tagName !== "SPAN").map((i) => i.type),
+    );
+    if (bad.length) badSegmented.push(`${tab}: ${bad.join(",")}`);
+  }
+  h.check("core: segmented controls in every options tab render their state", !badSegmented.length, badSegmented.join(" | "));
   await opt.goto(`chrome-extension://${h.extId}/options.html#shortcuts`);
   await opt.waitForSelector("text=Phím tắt của Chrome");
   h.check("core: shortcuts tab renders", true);

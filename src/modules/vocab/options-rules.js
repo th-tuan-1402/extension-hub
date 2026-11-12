@@ -35,9 +35,10 @@ export function rulesCard(api, get, save) {
       "div",
       { class: "segmented", dataset: { key: "langs" } },
       ...COLLECT_LANGS.map((l) =>
+        // .segmented styles `input:checked + span` — the text must be the span right after the input
         h(
           "label",
-          { class: "chip" },
+          {},
           h("input", {
             type: "checkbox",
             checked: (r.langs ?? []).includes(l),
@@ -49,8 +50,7 @@ export function rulesCard(api, get, save) {
               persist();
             },
           }),
-          " ",
-          LANG_LABEL[l] ?? l,
+          h("span", {}, LANG_LABEL[l] ?? l),
         ),
       ),
     );
@@ -140,7 +140,7 @@ export function rulesCard(api, get, save) {
     ...COLLECT_LANGS.map((l) =>
       h(
         "label",
-        { class: "chip" },
+        {},
         h("input", {
           type: "checkbox",
           checked: (get().collectLangs ?? []).includes(l),
@@ -151,8 +151,7 @@ export function rulesCard(api, get, save) {
             save({ collectLangs: COLLECT_LANGS.filter((x) => set.has(x)) });
           },
         }),
-        " ",
-        LANG_LABEL[l] ?? l,
+        h("span", {}, LANG_LABEL[l] ?? l),
       ),
     ),
   );
