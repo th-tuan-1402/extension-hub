@@ -18,20 +18,22 @@ for (const id of readdirSync("src/modules")) {
   if (existsSync(f)) suites[id] = f;
 }
 
-const h = await createHarness({ headed });
-try {
-  for (const [name, file] of Object.entries(suites)) {
-    if (only.length && !only.includes(name)) continue;
-    console.log(`\n== ${name}`);
-    try {
-      await (await import(pathToFileURL(file).href)).default(h);
-    } catch (e) {
-      h.check(`${name}: suite crashed`, false, e.stack?.split("\n").slice(0, 3).join(" | "));
-    }
+// Each suite gets a fresh browser profile (empty storage / IndexedDB), so suites can't leak data
+// into each other (e.g. highlight records showing up in the store suite's counts).
+const results = [];
+for (const [name, file] of Object.entries(suites)) {
+  if (only.length && !only.includes(name)) continue;
+  console.log(`\n== ${name}`);
+  const h = await createHarness({ headed });
+  try {
+    await (await import(pathToFileURL(file).href)).default(h);
+  } catch (e) {
+    h.check(`${name}: suite crashed`, false, e.stack?.split("\n").slice(0, 3).join(" | "));
+  } finally {
+    results.push(...h.results);
+    await h.close();
   }
-} finally {
-  await h.close();
 }
-const failed = h.results.filter((r) => !r.ok).length;
-console.log(`\n${h.results.length - failed}/${h.results.length} passed`);
+const failed = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

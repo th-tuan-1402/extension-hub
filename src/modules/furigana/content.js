@@ -34,6 +34,7 @@ function init(ctx) {
   const ownEmptied = new WeakSet(); // text nodes we just emptied (to tell our mutations from the page's)
   let flushTimer = 0;
   let inflight = false;
+  let retries = 0; // consecutive failed tokenize calls
   let dead = false; // extension reloaded → this instance can no longer message
 
   const observer = new MutationObserver(onMutations);
@@ -41,7 +42,14 @@ function init(ctx) {
   // ---------- candidates ----------
 
   function skipElement(el) {
-    return SKIP_TAGS.has(el.tagName.toUpperCase()) || el.namespaceURI !== HTML_NS || el.isContentEditable;
+    const tag = el.tagName.toUpperCase();
+    return (
+      SKIP_TAGS.has(tag) ||
+      tag.startsWith("LENS-HUB-") || // any Lens Hub UI host (popup, menu, sidebar, toolbar…)
+      el.hasAttribute("data-lh-ui") ||
+      el.namespaceURI !== HTML_NS ||
+      el.isContentEditable
+    );
   }
 
   function isCandidate(node) {
@@ -136,13 +144,18 @@ function init(ctx) {
     let res;
     try {
       res = await ctx.call("tokenize", { texts, mode: settings.mode });
+      retries = 0;
     } catch (e) {
       dead = !chrome.runtime?.id; // "Extension context invalidated"
       if (!dead) console.warn("[Lens Hub/furigana]", e);
     }
     inflight = false;
-    if (!enabled || !res?.segs) {
-      if (res?.error) console.warn("[Lens Hub/furigana]", res.error);
+    if (!enabled) return;
+    if (!res?.segs) {
+      // Transient failure (worker page still starting, SW restarting): put the batch back, retry with back-off.
+      if (dead || retries >= 5) return;
+      for (const n of nodes) pending.add(n);
+      flushTimer = setTimeout(flush, 500 * 2 ** retries++);
       return;
     }
     nodes.forEach((n, i) => {

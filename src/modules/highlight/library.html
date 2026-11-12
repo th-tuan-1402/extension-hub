@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Thư viện highlight – Lens Hub</title>
+    <link rel="stylesheet" href="library.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Thư viện highlight</h1>
+      <input id="q" type="search" placeholder="Tìm trong highlight, ghi chú, tiêu đề, tag…" aria-label="Tìm" />
+      <span id="count" class="muted" aria-live="polite"></span>
+      <div class="acts">
+        <select id="fmt" aria-label="Định dạng xuất"></select>
+        <button id="export" class="btn primary">Xuất</button>
+        <label class="btn" title="Nhập lại file JSON đã xuất (gộp, giữ bản mới hơn)">Nhập JSON<input id="import" type="file" accept=".json,application/json" hidden /></label>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="filters" aria-label="Bộ lọc"></aside>
+      <main id="list"></main>
+    </div>
+    <p id="toast" class="toast" aria-live="polite"></p>
+    <script src="library.js"></script>
+  </body>
+</html>

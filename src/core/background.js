@@ -10,6 +10,7 @@ const OFFSCREEN_URL = "offscreen.html";
 let creating = null;
 
 async function ensureOffscreen() {
+  if (creating) await creating.catch(() => {}); // a document that is still loading counts as missing
   const ctx = await chrome.runtime.getContexts({
     contextTypes: ["OFFSCREEN_DOCUMENT"],
     documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)],
@@ -28,7 +29,17 @@ async function ensureOffscreen() {
 
 async function offscreen(mod, method, payload) {
   await ensureOffscreen();
-  const res = await chrome.runtime.sendMessage({ hub: "off", mod, method, payload });
+  let res;
+  // The document can exist before its script has registered the listener: retry briefly.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await chrome.runtime.sendMessage({ hub: "off", mod, method, payload });
+      break;
+    } catch (e) {
+      if (attempt >= 20 || !/Receiving end does not exist/.test(String(e?.message))) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
   if (res === undefined) throw new Error(`offscreen ${mod}.${method}: no response`);
   if (res.error) throw new Error(res.error);
   return res.result;

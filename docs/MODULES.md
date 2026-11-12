@@ -18,7 +18,9 @@ A module is one folder `src/modules/<id>/`. The core lists every module once in
 | `e2e.mjs` (optional) | E2E runner | `default async (h) => {}` — see `test/e2e/harness.mjs` |
 | `*.test.mjs` | `npm test` (node --test) | unit tests for pure code |
 
-Keep content.js small: it is injected into every frame of every page. Put network calls in
+Keep content.js small: it is injected into every frame of every page.
+Put in-page UI in a custom element named `lens-hub-<module>-<thing>` (or mark it `data-lh-ui`) with a
+shadow root: furigana and other page-rewriting modules skip those hosts. Put network calls in
 `background.js` (no page CORS/CSP), heavy data/parsing in `offscreen.js` or `background.js`.
 
 ## Settings & secrets
