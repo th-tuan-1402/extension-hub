@@ -2,10 +2,8 @@
 // (save with a meaning snapshot, status / edits, delete, sightings), plus the compact match index
 // for content scripts, the per-tab "words on this page" registry, AnkiConnect and the notebook page.
 //
-// Backgrounds cannot message each other, so other modules' background handlers (store, mazii,
-// translate, ipa) are called in-process through the core registry (or hub.callModule if the core
-// ever provides it).
-import { BACKGROUND } from "../../core/registry.background.js";
+// Other modules' background handlers (store, mazii, translate, ipa, furigana) are called in-process
+// through hub.callModule.
 import { getSettings } from "../../core/settings.js";
 import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk } from "./model.js";
 import { normalizeUrl, siteOf } from "./url.js";
@@ -17,14 +15,9 @@ const HITS = (tabId) => `vocab:hits:${tabId}`; // chrome.storage.session: { [fra
 const SNAPSHOT_MS = 1500;
 const LATE_MS = 8000;
 
-async function callMod(mod, method, payload, sender = {}) {
-  if (typeof hub?.callModule === "function") return hub.callModule(mod, method, payload);
-  const fn = BACKGROUND[mod]?.handlers?.[method];
-  if (!fn) throw new Error(`${mod}.${method} không có trong bản build này`);
-  return fn(payload, sender);
-}
+const callMod = (mod, method, payload) => hub.callModule(mod, method, payload);
 const store = (m, p) => callMod("store", m, p);
-const enabled = async (mod) => BACKGROUND[mod]?.handlers && (await getSettings(mod)).enabled !== false;
+const enabled = async (mod) => (await getSettings(mod)).enabled !== false; // unbuilt modules are stubbed with enabled: false
 
 // ---------- items cache + compact index ----------
 
@@ -299,8 +292,15 @@ export default {
     /** Menu "Lưu từ": ask every frame of the tab; the one holding a selection saves it. */
     saveSelectionInTab: (_, sender) => hub.sendTab(sender.tab.id, "saveSelection", {}),
 
-    // ---- Japanese: confirm candidates with the tokenizer (offscreen, in-process with furigana) ----
-    jaConfirm: (p) => hub.offscreen("jaConfirm", p),
+    // ---- Japanese: confirm candidates with furigana's tokenizer (one batched call) ----
+    /** { cands: [{ text, offset }] } → [token covering text[offset] | null] */
+    async jaConfirm({ cands = [] } = {}) {
+      const list = cands.slice(0, 1000);
+      const texts = [...new Set(list.map((c) => c.text))];
+      const res = await callMod("furigana", "tokens", { texts });
+      const byText = new Map(texts.map((t, i) => [t, res?.[i] ?? []]));
+      return list.map((c) => byText.get(c.text).find((t) => c.offset >= t.start && c.offset < t.end) ?? null);
+    },
 
     openNotebook: ({ q } = {}) => chrome.tabs.create({ url: chrome.runtime.getURL(NOTEBOOK) + (q ? `#q=${encodeURIComponent(q)}` : "") }).then(() => true),
 

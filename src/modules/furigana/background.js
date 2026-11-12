@@ -34,6 +34,7 @@ export default {
   handlers: {
     tokenize: (payload) => hub.offscreen("tokenize", payload),
     wordAt: (payload) => hub.offscreen("wordAt", payload),
+    tokens: (payload) => hub.offscreen("tokens", payload),
     state: (_p, sender) => (sender.tab ? isOn(sender.tab.id) : false),
     setOn: ({ on }, sender) => setOn(sender.tab.id, on),
     toggle: (_p, sender) => toggle(sender.tab.id),

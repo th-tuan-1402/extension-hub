@@ -39,6 +39,8 @@ hub.getSettings() / hub.setSettings(patch)
 hub.getSecret() / hub.setSecret(patch)
 hub.sendTab(tabId, method, payload, frameId?)   // → this module's ctx.onMessage in that tab
 hub.broadcast(type, payload)                     // → ctx.onEvent / api.onEvent everywhere
+hub.callModule(mod, method, payload)             // another module's background handler, in-process
+                                                 // (never import core/registry.* from a module)
 hub.injectContent(tabId)
 ```
 
@@ -108,8 +110,10 @@ query = {
 - `css` is injected once into the popup's shadow root; scope rules under a class of your own
   (e.g. `.mz-…`). Popup CSS variables you can use: `--fg --muted --line --accent --chip --bg`.
 - Do slow work in background via `ctx.call("lookup", query)` and render the result in content.
-- Japanese tokenization is available to any module: `ctx.callModule("furigana", "wordAt", { text, offset })`
-  and `ctx.callModule("furigana", "tokenize", { texts, mode })`.
+- Japanese tokenization is available to any module: `ctx.callModule("furigana", "wordAt", { text, offset })`,
+  `ctx.callModule("furigana", "tokens", { texts })` (batched: every token with dictionary form, reading,
+  offsets) and `ctx.callModule("furigana", "tokenize", { texts, mode })` (ruby segments). From a background:
+  `hub.callModule("furigana", "tokens", …)`.
 
 ## Data: the `store` module
 

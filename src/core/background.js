@@ -51,6 +51,12 @@ function hubFor(id) {
   return {
     id,
     offscreen: (method, payload) => offscreen(id, method, payload),
+    /** Call another module's background handler in-process (no messaging; sender is empty). */
+    callModule: async (mod, method, payload) => {
+      const fn = modules[mod]?.handlers?.[method];
+      if (!fn) throw new Error(`no handler ${mod}.${method}`);
+      return fn(payload, {});
+    },
     getSettings: () => getSettings(id),
     setSettings: (patch) => setSettings(id, patch),
     getSecret: () => getSecret(id),

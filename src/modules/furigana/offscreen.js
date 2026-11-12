@@ -29,6 +29,25 @@ export default {
       const [tk, lv] = await Promise.all([tokenizer(), levels()]);
       return { segs: texts.map((text) => tokensToSegments(tk.tokenize(text), mode, lv)) };
     },
+    /** { texts } → per text, every token: [{ surface, basic, reading (hiragana), pos, start, end }] — batched. */
+    async tokens({ texts }) {
+      const tk = await tokenizer();
+      return texts.map((text) => {
+        let pos = 0;
+        return tk.tokenize(text).map((t) => {
+          const start = pos;
+          pos += t.surface_form.length;
+          return {
+            surface: t.surface_form,
+            basic: t.basic_form && t.basic_form !== "*" ? t.basic_form : t.surface_form,
+            reading: t.reading && t.reading !== "*" ? kataToHira(t.reading) : "",
+            pos: t.pos,
+            start,
+            end: pos,
+          };
+        });
+      });
+    },
     /** { text, offset } → the token covering text[offset]: { surface, basic, reading, pos, start, end } | null */
     async wordAt({ text, offset }) {
       const tk = await tokenizer();
