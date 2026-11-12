@@ -28,7 +28,7 @@ export default async function (h) {
       ? JSON.stringify([{ word: w, phonetics: [{ text: w === "hello" ? "/həˈloʊ/" : "/ˈzɪkwəv/", audio: "" }] }])
       : JSON.stringify({ title: "No Definitions Found" });
   });
-  await h.setSettings("furigana", { autoStart: false }); // plain text for exact hit-testing
+  await h.setSettings("annotate", { autoStart: false }); // plain text for exact hit-testing
   await h.setSettings("ipa", { online: true, onlineUrl: h.urlA("/ipa-api?w={word}") });
   const pg = await h.ctx.newPage();
   await pg.goto(h.urlA("/ipa"));
@@ -124,6 +124,6 @@ export default async function (h) {
   await opt.close();
 
   await h.setSettings("ipa", { onlineUrl: "https://api.dictionaryapi.dev/api/v2/entries/en/{word}" });
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   await pg.close();
 }

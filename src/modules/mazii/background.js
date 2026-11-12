@@ -1,6 +1,7 @@
 // Service-worker side of the mazii module: Mazii web API calls, auth, cache.
 // Tokens never leave this file (handlers only report whether one exists).
 import { buildRequest, parseResponse, normalizeWords, normalizeKanji, webUrl, kanjiOf, MaziiError } from "./api.js";
+import { createHanvietCache, hanvietSegments, kanjiIn } from "./hanviet.js";
 
 let hub = null;
 
@@ -100,12 +101,65 @@ async function lookup(payload) {
   }
 }
 
+// ---------- annotation layer "ja.hanviet" (annotate module) ----------
+
+const HV_KEY = "mazii:hanviet"; // chrome.storage.local: { [kanji]: "HỌC" | "" } — Hán Việt never changes
+const hvCache = createHanvietCache({
+  load: async () => (await chrome.storage.local.get(HV_KEY))[HV_KEY] ?? {},
+  save: (obj) => chrome.storage.local.set({ [HV_KEY]: obj }),
+  // Hán Việt is the `mean` of the javi kanji dictionary, whatever dictionary the popup uses.
+  fetch: async (query) => {
+    const cfg = { ...(await hub.getSettings()), dict: "javi" };
+    const auth = await authInfo(cfg, { needToken: !!cfg.sendAuth });
+    return normalizeKanji(await request(cfg, "kanji", query, auth), { dict: "javi" });
+  },
+});
+
+/** Why the layer can't fetch (shown in the options tab), or "" when it can. */
+async function hvBlocker(cfg) {
+  if (cfg.enabled === false) return "Module Mazii đang tắt.";
+  const sec = await hub.getSecret();
+  if (!sec.secret) return "Chưa cấu hình giá trị header x-no-encryption (Cài đặt › Mazii) — chỉ dùng được Hán Việt đã lưu sẵn.";
+  return "";
+}
+
+/** { texts } → { segs: per text [{ text, ann?, key? }], partial } | null (module off). */
+async function hanvietLayer({ texts = [] } = {}) {
+  const cfg = await hub.getSettings();
+  if (cfg.enabled === false || !texts.length) return null;
+  const tokensP = hub.callModule("furigana", "tokens", { texts }).catch(() => null); // word boundaries (optional)
+  await hvCache.ready();
+  const canFetch = !(await hvBlocker(cfg));
+  if (canFetch) await hvCache.want(kanjiIn(texts), 1000); // the rest keeps loading; the engine asks again (partial)
+  const tokens = await tokensP;
+  const hvOf = (ch) => {
+    const v = hvCache.get(ch);
+    if (v !== undefined) return v;
+    return canFetch && !hvCache.isFailed(ch) ? undefined : ""; // can't get it → none (not "pending")
+  };
+  let partial = false;
+  const segs = texts.map((t, i) => {
+    const r = hanvietSegments(t, Array.isArray(tokens?.[i]) ? tokens[i] : null, hvOf);
+    if (r.missing) partial = true;
+    return r.segs;
+  });
+  return { segs, partial };
+}
+
 export default {
   init(h) {
     hub = h;
   },
   handlers: {
     lookup,
+    hanvietLayer,
+    /** Options (annotate tab): can the Hán Việt layer work? → { ok, reason, cached } */
+    async hanvietStatus() {
+      const cfg = await hub.getSettings();
+      await hvCache.ready();
+      const reason = (await hvBlocker(cfg)) || (hvCache.lastError ? `Lần tải gần nhất lỗi: ${hvCache.lastError}` : "");
+      return { ok: !reason, reason, cached: hvCache.size };
+    },
 
     /** "Kiểm tra kết nối": one fresh word search, no cache. */
     async health() {
@@ -139,6 +193,7 @@ export default {
     clearCache() {
       const n = cache.size;
       cache.clear();
+      hvCache.clearFailed();
       return n;
     },
   },

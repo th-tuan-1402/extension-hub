@@ -1,4 +1,5 @@
-// Furigana in every kind of frame, dynamic content, shadow DOM, React-style updates, toggle, romaji.
+// Furigana (layer "ja.reading" of the annotate engine) in every kind of frame, dynamic content,
+// shadow DOM, React-style updates, menu toggle, romaji (layer option, live), options (tab Chú thích).
 const FRAME = (title) => `<!doctype html><meta charset="utf-8"><body><p id="t">${title}は日本語の勉強です。</p></body>`;
 
 const PAGE = (crossUrl) => `<!doctype html><html><head><meta charset="utf-8"><title>漢字タイトル</title></head><body>
@@ -62,8 +63,8 @@ export default async function (h) {
   const react = await pg.$eval("#react", (e) => e.innerText.replace(/\s+/g, ""));
   h.check("furigana: page-updated text node re-furiganated", react.includes("新") && !react.includes("最初"), react);
 
-  // Toggle off via the floating menu item (top frame) → all frames revert.
-  const item = await h.menuButton(pg, "furigana:toggle");
+  // Toggle annotations off via the floating menu item (top frame) → all frames revert.
+  const item = await h.menuButton(pg, "annotate:toggle");
   const wasOn = await item.evaluate((e) => e?.getAttribute("aria-checked"));
   await item.evaluate((e) => e.click());
   await pg.waitForTimeout(600);
@@ -76,18 +77,41 @@ export default async function (h) {
     `menu=${wasOn} top=${leftTop} cross=${crossLeft} "${topText}"`,
   );
 
-  // Romaji mode, turned back on through the module's own message.
-  await h.setSettings("furigana", { mode: "romaji" });
+  // Romaji mode (option of the reading layer), turned back on through the module's own message.
+  await h.setSettings("annotate", { layers: { "ja.reading": { opts: { mode: "romaji" } } } });
   await item.evaluate((e) => e.click());
   await pg.waitForSelector("#top ruby.fl-r", { timeout: 5000 });
-  const romaji = await rubyIn(pg.mainFrame(), "#top");
+  let romaji = await rubyIn(pg.mainFrame(), "#top");
+  for (let i = 0; i < 20 && !romaji?.includes("toukyou"); i++) {
+    await pg.waitForTimeout(200);
+    romaji = await rubyIn(pg.mainFrame(), "#top");
+  }
   h.check("furigana: romaji mode", romaji?.includes("東京(toukyou)"), romaji);
-  await h.setSettings("furigana", { mode: "hiragana" });
+  // switching back re-annotates the open page
+  await h.setSettings("annotate", { layers: {} });
+  let back = "";
+  for (let i = 0; i < 30 && !back?.includes("東京(とうきょう)"); i++) {
+    await pg.waitForTimeout(200);
+    back = await rubyIn(pg.mainFrame(), "#top");
+  }
+  h.check("furigana: changing the script live re-annotates the page", back?.includes("東京(とうきょう)"), back);
 
   const opt = await h.ctx.newPage();
-  await opt.goto(`chrome-extension://${h.extId}/options.html#furigana`);
+  await opt.goto(`chrome-extension://${h.extId}/options.html#annotate`);
   await opt.waitForSelector(".preview ruby.fl-r", { timeout: 10000 });
-  h.check("furigana: options preview", (await opt.$$(".preview ruby.fl-r")).length > 3);
+  h.check("furigana: options preview (tab Chú thích)", (await opt.$$(".preview ruby.fl-r")).length > 3);
+  const modes = await opt.$$('#panel-annotate [data-layer="ja.reading"] [data-opt="mode"] input[type="radio"]');
+  const colorRows = await opt.evaluate(() => ["colorEnabled", "colorBy", "colorWhat", "colorTheme"].every((k) => document.querySelector(`#panel-annotate [data-layer="ja.reading"] [data-opt="${k}"]`)));
+  h.check("furigana: reading options (script, colors by level) in the Japanese card of tab Chú thích", modes.length === 3 && colorRows, `${modes.length} ${colorRows}`);
+  // coloring on → preview words colored, legend shown
+  await opt.evaluate(() => document.querySelector('#panel-annotate [data-layer="ja.reading"] [data-opt="colorEnabled"] input').click());
+  const colored = await opt
+    .waitForFunction(() => [...document.querySelectorAll('.preview rt[data-l="ja.reading"]')].some((r) => r.style.color) && document.querySelectorAll('#panel-annotate [data-layer="ja.reading"] .legend .chip').length === 5, null, { timeout: 8000 })
+    .then(() => true, () => false);
+  h.check("furigana: color by level (preview colored + legend)", colored);
+  const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
+  h.check("furigana: no separate Furigana tab", !tabs.includes("Furigana") && tabs.includes("Chú thích"), tabs.join(" | "));
+  await h.setSettings("annotate", { layers: {} });
   await opt.close();
   await pg.close();
 }

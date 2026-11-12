@@ -88,6 +88,33 @@ export function partLevels(text, levels) {
 }
 
 /**
+ * kuromoji tokens → annotation-layer segments (contract of the annotate module):
+ *   [{ text, ann?, key?, g?, j? }] — `ann` the reading in the chosen script, `key` the token's dictionary
+ *   form (the notebook filter matches it), g / j its grade / JLPT level. Adjacent plain parts are merged.
+ */
+export function tokensToLayerSegments(tokens, mode, levels) {
+  const segs = [];
+  const pushText = (t) => {
+    const last = segs[segs.length - 1];
+    if (last && !last.ann) last.text += t;
+    else segs.push({ text: t });
+  };
+  for (const tk of tokens) {
+    const reading = tk.reading && tk.reading !== "*" ? tk.reading : "";
+    const key = tk.basic_form && tk.basic_form !== "*" ? tk.basic_form : tk.surface_form;
+    for (const p of alignReading(tk.surface_form, reading)) {
+      if (!p.r || kataToHira(p.t) === p.r) {
+        pushText(p.t);
+        continue;
+      }
+      const { grade, jlpt } = partLevels(p.t, levels);
+      segs.push({ text: p.t, ann: toScript(p.r, mode), key, g: grade, j: jlpt });
+    }
+  }
+  return segs;
+}
+
+/**
  * Turn kuromoji tokens into the compact segment list sent to content scripts:
  *   [[text], [text, reading, grade, jlpt], ...]
  * Adjacent plain-text segments are merged.

@@ -65,7 +65,7 @@ export default async function (h) {
     enabled: true, target: "vi", target2: "", engine: "google", fallback: [], ttsEngine: "google",
     endpoints: { google: { translate: h.urlA("/tr-gtx") }, googleTts: { tts: h.urlA("/tr-tts") } },
   };
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false });
   await h.setSettings("translate", base);
 
   const pg = await h.ctx.newPage();
@@ -145,5 +145,5 @@ export default async function (h) {
   await opt.close();
 
   await h.setSettings("translate", { endpoints: {}, ttsEngine: "google", target2: "" });
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
 }

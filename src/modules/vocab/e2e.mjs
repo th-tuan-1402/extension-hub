@@ -1,5 +1,6 @@
 // Vocab module E2E: save from the popup, marks after reload, English inflection + phrase, Japanese
-// lemma matched in an inflected form with furigana off / on / toggled, annotation by status,
+// lemma matched in an inflected form with furigana off / on / toggled, annotations of notebook words
+// by status (drawn by the annotate module's layers with the notebook filter),
 // sightings (url / title / sentence), "words on this page" panel (incl. iframe), shortcut,
 // notebook page (list, search, CSV export), module switch.
 const EN = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>English page</title></head>
@@ -113,7 +114,7 @@ export default async function (h) {
   // offline: no network providers; IPA stays (offline dictionary) so a save snapshots the IPA
   for (const id of ["mazii", "translate", "capture", "highlight"]) await h.setSettings(id, { enabled: false });
   await h.setSettings("ipa", { online: false });
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false }); // annotations only where a step turns them on
   await h.setSettings("vocab", { enabled: true });
 
   const ext = await h.ctx.newPage();
@@ -156,11 +157,15 @@ export default async function (h) {
   const noText = await top.evaluate(() => document.querySelector("#en").textContent);
   h.check("vocab: page text unchanged by marks/annotations", noText === "The quick brown fox jumps over the lazy dog. Two foxes ran away.", noText);
 
-  // ---------- 3. annotation only for the statuses chosen ----------
-  await h.setSettings("vocab", { annotateStatuses: ["learning"] });
-  await pg.waitForTimeout(500);
+  // ---------- 3. annotations of notebook words come from the annotate module (IPA layer, notebook filter) ----------
+  await h.setSettings("annotate", { layers: { "en.ipa": { statuses: ["learning"] } } });
+  await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => b.click()); // annotations on for this tab
+  await pg.keyboard.press("Escape");
+  await pg.waitForTimeout(1500);
+  const ipaRts = () => top.evaluate(() => [...document.querySelectorAll('rt[data-l="en.ipa"]')].map((r) => [r.closest("ruby").querySelector("furi-b").textContent, r.textContent]));
   let mk = await marks(top);
-  h.check("vocab: status “new” not annotated when only “learning” is", mk.length === 2 && mk.every((m) => !m.x && m.s === "new"), JSON.stringify(mk));
+  let rts = await ipaRts();
+  h.check("vocab+annotate: status “new” not annotated when the IPA layer wants only “learning”", mk.length === 2 && mk.every((m) => m.s === "new") && rts.length === 0, JSON.stringify({ mk, rts }));
   await selectAndRelease(top, "#en", "fox");
   await until(() => vocabSection(top));
   await popupClick(top, '[data-st="learning"]');
@@ -168,10 +173,24 @@ export default async function (h) {
   await pg.keyboard.press("Escape");
   mk = await until(async () => {
     const m = await marks(top);
-    return m.length === 2 && m.every((x) => x.x && x.s === "learning") ? m : null;
+    return m.length === 2 && m.every((x) => x.s === "learning") ? m : null;
   });
-  h.check("vocab: status → Đang học from the popup; learning word annotated with IPA after it", sec2 && mk?.[0].after?.includes(fox.ipa), JSON.stringify(mk));
+  rts = await until(async () => {
+    const r = await ipaRts();
+    return r.length >= 2 ? r : null;
+  }, 8000);
+  const foxIpa = (fox?.ipa ?? "").replace(/\//g, "");
+  h.check(
+    "vocab+annotate: status → Đang học from the popup; learning words (fox, foxes) get IPA from the annotate layer, nothing else",
+    sec2 && mk && rts?.length === 2 && rts.some(([w, ipa]) => w === "fox" && ipa === foxIpa) && rts.some(([w]) => w === "foxes"),
+    JSON.stringify({ rts, foxIpa }),
+  );
+  const own = await top.evaluate(() => [...document.querySelectorAll("lhv-m")].some((m) => m.dataset.r || m.dataset.x || getComputedStyle(m, "::after").content !== "none"));
+  h.check("vocab: the marker draws no annotation of its own", !own);
   h.check("vocab: status saved", (await item("en:fox"))?.status === "learning");
+  await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => b.click()); // off again for the next steps
+  await pg.keyboard.press("Escape");
+  await h.setSettings("annotate", { layers: {} });
 
   // ---------- 4. sightings ----------
   const s1 = await until(async () => {
@@ -229,7 +248,6 @@ export default async function (h) {
   await pg.evaluate(() => document.querySelector("lens-hub-vocab-panel").shadowRoot.querySelector('[data-act="close"]').click());
 
   // ---------- 7. Japanese: lemma saved, inflected form matched, furigana off / on / toggled ----------
-  await h.setSettings("vocab", { annotateStatuses: ["new", "learning"] });
   const ja = await h.ctx.newPage();
   await ja.goto(h.urlA("/v-ja"));
   await ja.waitForTimeout(1200);
@@ -247,14 +265,24 @@ export default async function (h) {
   const jf2 = ja.mainFrame();
   let jm = await until(async () => ((await marks(jf2)).length ? marks(jf2) : null), 15000);
   h.check(
-    "vocab: inflected form 読んだ matched by lemma (furigana off), 読書 not; reading annotated",
-    jm?.length === 1 && jm[0].t === "読ん" && jm[0].r === "よん" && jm[0].before?.includes("よん"),
+    "vocab: inflected form 読んだ matched by lemma (annotations off), 読書 not; no reading drawn by the marker",
+    jm?.length === 1 && jm[0].t === "読ん" && !jm[0].r && !jm[0].before,
     JSON.stringify(jm),
   );
-  // furigana on (menu toggle): mark kept, our reading yields to furigana's ruby
-  await (await h.menuButton(ja, "furigana:toggle")).evaluate((b) => b.click());
+  // reading layer limited to notebook words: only 読ん gets furigana (menu "Chú thích trên tab này")
+  await h.setSettings("annotate", { layers: { "ja.reading": { notebook: true, statuses: ["new", "learning"] } } });
+  await (await h.menuButton(ja, "annotate:toggle")).evaluate((b) => b.click());
   await ja.keyboard.press("Escape");
   await ja.waitForSelector("#ja2 ruby.fl-r", { timeout: 20000 });
+  const rubyList = () => jf2.evaluate(() => [...document.querySelectorAll("#ja2 ruby.fl-r")].map((r) => `${r.querySelector("furi-b").textContent}(${r.querySelector("rt").textContent})`));
+  const only = await until(async () => {
+    const r = await rubyList();
+    return r.length === 1 ? r : null;
+  }, 6000);
+  h.check("vocab+annotate: reading layer “only notebook words” → furigana on the saved word only", JSON.stringify(only) === '["読(よ)"]', JSON.stringify(only ?? (await rubyList())));
+  // every word again (filter off): mark kept, furigana inside / around the mark
+  await h.setSettings("annotate", { layers: {} });
+  await until(async () => ((await rubyList()).length > 3 ? true : null), 8000);
   jm = await until(async () => {
     const m = await marks(jf2);
     return m.length === 1 && m[0].t === "読ん" && !m[0].r ? m : null;
@@ -262,16 +290,16 @@ export default async function (h) {
   const rubyInside = await jf2.evaluate(() => !!document.querySelector("lhv-m ruby.fl-r, lhv-m furi-w, furi-w lhv-m"));
   h.check("vocab+furigana: furigana on → still marked, furigana inside / around the mark, no double reading", !!jm && rubyInside, JSON.stringify({ jm: jm ?? (await marks(jf2)), rubyInside }));
   // furigana off again
-  await (await h.menuButton(ja, "furigana:toggle")).evaluate((b) => b.click());
+  await (await h.menuButton(ja, "annotate:toggle")).evaluate((b) => b.click());
   await ja.keyboard.press("Escape");
   jm = await until(async () => {
     const m = await marks(jf2);
     const ruby = await jf2.evaluate(() => document.querySelectorAll("ruby.fl-r").length);
-    return ruby === 0 && m.length === 1 && m[0].t === "読ん" && m[0].r === "よん" ? m : null;
+    return ruby === 0 && m.length === 1 && m[0].t === "読ん" && !m[0].r ? m : null;
   }, 8000);
-  h.check("vocab+furigana: furigana off → mark restored on plain text with our reading", !!jm, JSON.stringify(await marks(jf2)));
+  h.check("vocab+furigana: furigana off → mark restored on plain text", !!jm, JSON.stringify(await marks(jf2)));
   // page loaded with furigana already on
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   await ja.reload();
   await ja.waitForSelector("#ja2 ruby.fl-r", { timeout: 20000 });
   jm = await until(async () => {
@@ -286,7 +314,7 @@ export default async function (h) {
     return s;
   });
   h.check("vocab+furigana: visible text intact", pageText === "昨日、友達と本を読んだ。読書は楽しい。", pageText);
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false });
   const jsee = await until(async () => (await sightings("ja:読む")).find((s) => s.url === h.urlA("/v-ja2")));
   h.check("vocab: Japanese sighting with sentence", jsee?.sentence === "昨日、友達と本を読んだ。" && jsee.title === "二ページ目", JSON.stringify(jsee));
   await ja.close();
@@ -371,7 +399,7 @@ export default async function (h) {
   await collectSuite(h, { store, item, sightings, ext });
 
   // restore
-  await h.setSettings("vocab", { annotateStatuses: ["new", "learning"] });
+  await h.setSettings("annotate", { autoStart: true, layers: {} });
   for (const id of ["mazii", "translate", "capture", "highlight"]) await h.setSettings(id, { enabled: true });
   await h.setSettings("ipa", { online: true });
   await pg.close();

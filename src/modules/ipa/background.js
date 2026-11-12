@@ -2,7 +2,7 @@
 // an SW restart only the shard of the looked-up word is re-read, ~10–200 KB), suffix derivation,
 // optional online fallback, chrome.tts.
 import { createDict, fetchOnlineDefault } from "./dict.js";
-import { wordsOf } from "./ipa.js";
+import { wordsOf, wordSpans, ipaSegments } from "./ipa.js";
 
 let hub = null;
 
@@ -51,5 +51,13 @@ export default {
       return r.json();
     },
     clearCache: () => (dict.clearOnline(), true),
+    /** Annotation layer "en.ipa" (annotate module): { texts } → { segs } | null (module off). Offline only. */
+    async ipaLayer({ texts = [] } = {}) {
+      const s = await hub.getSettings();
+      if (s.enabled === false || !texts.length) return null;
+      const spans = texts.map(wordSpans);
+      const ipa = await dict.offline(spans.flatMap((l) => l.map((x) => x.w)), s);
+      return { segs: texts.map((t, i) => ipaSegments(t, spans[i], (w) => ipa.get(w))) };
+    },
   },
 };

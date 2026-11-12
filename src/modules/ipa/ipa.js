@@ -119,6 +119,38 @@ export const normWord = (w) =>
 /** English words of a text (letters with inner apostrophes); hyphenated words become parts. */
 export const wordsOf = (text) => (String(text).match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) ?? []).map(normWord);
 
+/** English words of a text with their offsets: [{ s, e, w (normalized) }] (same words as wordsOf). */
+export function wordSpans(text) {
+  const out = [];
+  const re = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
+  for (let m = re.exec(String(text)); m; m = re.exec(String(text))) out.push({ s: m.index, e: m.index + m[0].length, w: normWord(m[0]) });
+  return out;
+}
+
+/**
+ * Annotation-layer segments of one text (annotate module contract): every word with a known IPA
+ * gets { text, ann: ipa (no slashes), key: normalized word }; the rest stays plain.
+ */
+export function ipaSegments(text, spans, ipaOf) {
+  const segs = [];
+  let pos = 0;
+  const plain = (t) => {
+    if (!t) return;
+    const last = segs[segs.length - 1];
+    if (last && !last.ann) last.text += t;
+    else segs.push({ text: t });
+  };
+  for (const sp of spans) {
+    const ipa = ipaOf(sp.w);
+    plain(text.slice(pos, sp.s));
+    if (ipa) segs.push({ text: text.slice(sp.s, sp.e), ann: ipa, key: sp.w });
+    else plain(text.slice(sp.s, sp.e));
+    pos = sp.e;
+  }
+  plain(text.slice(pos));
+  return segs;
+}
+
 // ---------- suffix derivation for words missing from the dictionary ----------
 
 const VOICELESS = new Set(["P", "T", "K", "F", "TH"]);

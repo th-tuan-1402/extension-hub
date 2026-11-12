@@ -1,6 +1,6 @@
 // Offscreen: kuromoji (~17 MB dictionary) loaded once for every tab and frame.
 import TokenizerBuilder from "kuromoji/src/TokenizerBuilder";
-import { tokensToSegments, kataToHira } from "./furigana.js";
+import { tokensToSegments, tokensToLayerSegments, kataToHira } from "./furigana.js";
 
 let tokenizerReady = null;
 let levelsReady = null;
@@ -28,6 +28,11 @@ export default {
     async tokenize({ texts, mode }) {
       const [tk, lv] = await Promise.all([tokenizer(), levels()]);
       return { segs: texts.map((text) => tokensToSegments(tk.tokenize(text), mode, lv)) };
+    },
+    /** { texts, mode } → { segs: per text [{ text, ann?, key?, g?, j? }] } (annotation layer segments) */
+    async layer({ texts, mode }) {
+      const [tk, lv] = await Promise.all([tokenizer(), levels()]);
+      return { segs: texts.map((text) => tokensToLayerSegments(tk.tokenize(text), mode, lv)) };
     },
     /** { texts } → per text, every token: [{ surface, basic, reading (hiragana), pos, start, end }] — batched. */
     async tokens({ texts }) {

@@ -17,7 +17,7 @@ const charPoint = (frame, sel, n) =>
         k -= node.data.length;
         node = walker.nextNode();
       }
-      // furigana empties the original node; use the copy's visible text instead
+      // the annotation engine empties the original node; use the copy's visible text instead
       if (!node || !node.data.length) return null;
       const r = document.createRange();
       r.setStart(node, k);
@@ -30,7 +30,7 @@ const charPoint = (frame, sel, n) =>
 
 export default async function (h) {
   h.route("/core", PAGE);
-  await h.setSettings("furigana", { autoStart: false }); // plain text for exact hit-testing
+  await h.setSettings("annotate", { autoStart: false }); // plain text for exact hit-testing
   // keep the core suite offline: no live provider calls
   for (const id of ["mazii", "translate", "ipa"]) await h.setSettings(id, { enabled: false });
   const pg = await h.ctx.newPage();
@@ -53,10 +53,10 @@ export default async function (h) {
     }));
     return { radius: getComputedStyle(menu).borderRadius, items };
   });
-  const fur = ring.items.find((i) => i.id === "furigana:toggle");
+  const fur = ring.items.find((i) => i.id === "annotate:toggle");
   h.check(
     "core: round menu with icon items",
-    ring.radius === "50%" && ring.items.length >= 3 && fur?.lbl === "Furigana" && fur?.tip === "Furigana trên tab này",
+    ring.radius === "50%" && ring.items.length >= 3 && fur?.lbl === "Chú thích" && fur?.tip === "Chú thích trên tab này",
     JSON.stringify(ring),
   );
   h.check("core: toggle item reflects state", (await lookupBtn.evaluate((b) => b.getAttribute("aria-checked"))) === "true");
@@ -64,29 +64,29 @@ export default async function (h) {
 
   // menu layout: group a module → group button on the ring, its items in the arc; pinning one to the
   // ring takes it out of the group
-  await h.setSettings("core", { menu: { "furigana:toggle": "group" } });
+  await h.setSettings("core", { menu: { "annotate:toggle": "group" } });
   await pg.waitForTimeout(300);
   await h.menuButton(pg, "core:lookup");
   const grouped = await pg.evaluate(() => {
     const root = document.querySelector("lens-hub-fab").shadowRoot;
     return {
-      onRing: !!root.querySelector('.menu [data-id="furigana:toggle"]'),
-      group: !!root.querySelector('.menu [data-group="furigana"]'),
+      onRing: !!root.querySelector('.menu [data-id="annotate:toggle"]'),
+      group: !!root.querySelector('.menu [data-group="annotate"]'),
     };
   });
-  const inArc = await (await h.menuButton(pg, "furigana:toggle")).evaluate((b) => !!b?.closest(".sub"));
+  const inArc = await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => !!b?.closest(".sub"));
   await pg.keyboard.press("Escape"); // closes the arc
   const arcClosed = await pg.evaluate(() => document.querySelector("lens-hub-fab").shadowRoot.querySelector(".sub").hidden);
   await pg.keyboard.press("Escape"); // closes the ring
   h.check("core: grouped module → group button + arc", !grouped.onRing && grouped.group && inArc && arcClosed, JSON.stringify({ ...grouped, inArc, arcClosed }));
-  await h.setSettings("core", { menu: { "furigana:toggle": "hidden" } });
+  await h.setSettings("core", { menu: { "annotate:toggle": "hidden" } });
   await pg.waitForTimeout(300);
   await h.menuButton(pg, "core:lookup");
   const hiddenState = await pg.evaluate(() => {
     const root = document.querySelector("lens-hub-fab").shadowRoot;
     return {
-      item: !!root.querySelector('[data-id="furigana:toggle"]'),
-      group: !!root.querySelector('[data-group="furigana"]'),
+      item: !!root.querySelector('[data-id="annotate:toggle"]'),
+      group: !!root.querySelector('[data-group="annotate"]'),
       ring: [...root.querySelectorAll(".menu .item")].map((n) => n.dataset.id),
     };
   });
@@ -94,14 +94,14 @@ export default async function (h) {
   h.check("core: hidden menu item", !hiddenState.item && !hiddenState.group, JSON.stringify(hiddenState));
   await h.setSettings("core", { menu: {} });
   const catalog = await h.sw.evaluate(async () => (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"]?.map((i) => `${i.module}:${i.id}`));
-  h.check("core: menu catalog published for options", catalog?.includes("furigana:toggle") && catalog?.includes("core:options"), String(catalog));
+  h.check("core: menu catalog published for options", catalog?.includes("annotate:toggle") && catalog?.includes("core:options"), String(catalog));
 
   // module manager: turning a module off hides its menu item live
-  await h.setSettings("furigana", { enabled: false });
+  await h.setSettings("annotate", { enabled: false });
   await pg.waitForTimeout(300);
-  const hidden = await (await h.menuButton(pg, "furigana:toggle")).evaluate((b) => b === null);
+  const hidden = await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => b === null);
   await pg.keyboard.press("Escape");
-  await h.setSettings("furigana", { enabled: true });
+  await h.setSettings("annotate", { enabled: true });
   h.check("core: disabled module hidden from menu", hidden);
   const fabInFrame = await (await (await pg.$("#f")).contentFrame()).evaluate(() => !!document.querySelector("lens-hub-fab"));
   h.check("core: no floating button inside iframes", !fabInFrame);
@@ -218,9 +218,10 @@ export default async function (h) {
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html`);
   const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
-  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Furigana") && tabs.includes("Phím tắt") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
+  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Chú thích") && tabs.includes("Phím tắt") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
+  await opt.waitForSelector('[data-module="store"]'); // tab "Chung" renders asynchronously
   const switches = await opt.$$eval("[data-module]", (els) => els.map((e) => e.dataset.module));
-  h.check("core: module manager lists modules", switches.includes("furigana") && switches.includes("store"), switches.join(","));
+  h.check("core: module manager lists modules", switches.includes("annotate") && switches.includes("store"), switches.join(","));
   // Every tab: .segmented controls hide their <input> and style `input:checked + span`, so each input
   // must be inside a <label> and followed by a <span> — otherwise clicks save but nothing changes on screen.
   const badSegmented = [];
@@ -238,7 +239,7 @@ export default async function (h) {
   h.check("core: shortcuts tab renders", true);
   await opt.close();
 
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   for (const id of ["mazii", "translate", "ipa"]) await h.setSettings(id, { enabled: true });
   await pg.close();
 }

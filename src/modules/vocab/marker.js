@@ -1,13 +1,15 @@
-// Finds notebook words in the frame's text and marks them (dotted underline by status), with an
-// optional compact annotation (reading above Japanese words, IPA / Hán Việt after the word) drawn by
-// CSS pseudo-elements — no text is added to the page, so selection, copy, the furigana module and
-// the highlight module's text model are unaffected.
+// Finds notebook words in the frame's text and marks them (dotted underline by status color, the
+// saved reading / meaning as a tooltip). No text is added to the page, so selection, copy and the
+// highlight module's text model are unaffected.
+// Readings / IPA / Hán Việt over notebook words are NOT drawn here: they come from the annotate
+// module (one annotation mechanism), whose layers can be limited to notebook words — see the
+// handlers notebookAny / notebookMatch in background.js.
 //
 // Coexistence:
-//  - furigana empties a text node and inserts a <furi-w> copy (kanji in <furi-b>, readings in <rt>).
-//    The text model skips rt/rp and empty nodes, so the text is the same with furigana on or off.
-//    Our mark element is NOT a lens-hub-* / [data-lh-ui] element, so furigana still adds ruby inside it.
-//  - Marks that disappear (furigana off removes its copies, page re-render) are found again by the
+//  - annotate empties a text node and inserts a <furi-w> copy (text in <furi-b>, annotations in <rt>).
+//    The text model skips rt/rp and empty nodes, so the text is the same with annotations on or off.
+//    Our mark element is NOT a lens-hub-* / [data-lh-ui] element, so annotate still adds ruby inside it.
+//  - Marks that disappear (annotations off removes the copies, page re-render) are found again by the
 //    next scan; intact marks are never re-wrapped (no DOM churn → no mutation loops).
 import { buildLatinIndex, buildCjkIndex, matchLatin, findCjk, resolveOverlaps, sentenceAround, tokenConfirms, normalizeText } from "./model.js";
 
@@ -48,11 +50,6 @@ ${MARK}{all:unset;text-decoration-line:underline;text-decoration-style:dotted;te
   text-underline-offset:.2em;text-decoration-color:${c.new || "#e0453a"};text-decoration-skip-ink:none}
 ${MARK}[data-s="learning"]{text-decoration-color:${c.learning || "#e89a1a"}}
 ${MARK}[data-s="known"]{text-decoration-color:${c.known || "#3a9d5d"}}
-${MARK}[data-r]{display:inline-block;position:relative;padding-top:.6em;text-indent:0}
-${MARK}[data-r]::before{content:attr(data-r);position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:.5em;
-  line-height:1.1;white-space:nowrap;color:#8a8a8a;font-weight:normal;font-style:normal;letter-spacing:0;pointer-events:none;user-select:none}
-${MARK}[data-x]::after{content:attr(data-x);display:inline-block;margin-left:.25em;font-size:.68em;color:#8a8a8a;font-weight:normal;
-  font-style:normal;letter-spacing:0;white-space:nowrap;user-select:none;pointer-events:none}
 ${MARK}.lhv-flash{outline:3px solid #ff7a00;outline-offset:2px;border-radius:2px}
 `;
 }
@@ -208,36 +205,22 @@ export function createMarker(o) {
     return m ? markOcc.get(m) ?? null : null;
   };
 
-  // ---------- annotation ----------
+  // ---------- status color + tooltip ----------
 
   const setAttr = (el, k, v) => {
     if (v) {
       if (el.getAttribute(k) !== v) el.setAttribute(k, v);
     } else if (el.hasAttribute(k)) el.removeAttribute(k);
   };
-  const inFurigana = (occ) => occ.marks.some((m) => m.closest("furi-w,ruby") || m.querySelector("furi-w,ruby"));
 
   function annotate(occ) {
     const it = items.get(occ.id);
     if (!it) return;
-    const s = o.settings();
-    const want = (s.annotateStatuses ?? []).includes(it.status);
-    let r = "";
-    let x = "";
-    if (want && it.lang === "ja") {
-      const rd = occ.reading || (occ.surface === it.text ? it.reading : "");
-      if (s.annotate?.ja?.reading && rd && KANJI.test(occ.surface) && !inFurigana(occ)) r = rd;
-      if (s.annotate?.ja?.hanviet && it.hanviet) x = it.hanviet.toUpperCase();
-    } else if (want && it.lang === "en" && s.annotate?.en?.ipa && it.ipa) x = it.ipa;
-    const title = [it.text, it.reading || it.ipa, it.meaning].filter(Boolean).join(" · ");
+    const title = [it.text, it.reading || it.ipa, it.hanviet ? it.hanviet.toUpperCase() : "", it.meaning].filter(Boolean).join(" · ");
     for (const m of occ.marks) {
       setAttr(m, "data-s", it.status);
       setAttr(m, "title", title);
-      if (m !== occ.marks[0]) setAttr(m, "data-r", "");
-      if (m !== occ.marks.at(-1)) setAttr(m, "data-x", "");
     }
-    setAttr(occ.marks[0], "data-r", r);
-    setAttr(occ.marks.at(-1), "data-x", x);
   }
 
   // ---------- Japanese confirmation (tokenizer) ----------

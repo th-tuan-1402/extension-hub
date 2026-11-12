@@ -172,3 +172,19 @@ test("parseOnline: dictionaryapi.dev JSON, US first, slashes stripped", () => {
   assert.deepEqual(parseOnline([{ phonetics: [{ text: "[tɛst]" }] }]), ["tɛst"]);
   assert.equal(fillUrl("https://a/{word}?q={word}", "a b"), "https://a/a%20b?q=a%20b");
 });
+
+test("annotation layer: word spans → segments, offline IPA for page words", async () => {
+  const { wordSpans, ipaSegments } = await import("./ipa.js");
+  const text = "The fox’s den, zxqvw!";
+  const spans = wordSpans(text);
+  assert.deepEqual(spans.map((s) => s.w), ["the", "fox's", "den", "zxqvw"]);
+  const d = createDict({ loadText });
+  const ipa = await d.offline(spans.map((s) => s.w), {});
+  assert.equal(ipa.get("zxqvw"), null);
+  const segs = ipaSegments(text, spans, (w) => ipa.get(w));
+  assert.equal(segs.map((s) => s.text).join(""), text);
+  const fox = segs.find((s) => s.key === "fox's");
+  assert.equal(fox.text, "fox’s");
+  assert.match(fox.ann, /^ˈ?f[ɑɔ]ks[ɪə]z$/);
+  assert.ok(!segs.at(-1).ann && segs.at(-1).text.endsWith("zxqvw!"));
+});

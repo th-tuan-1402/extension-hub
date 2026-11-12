@@ -1,42 +1,28 @@
-// Per-tab on/off state + routing to the offscreen tokenizer.
+// Japanese tokenizer services (offscreen kuromoji) + the reading layers of the annotate module.
+// Per-tab on/off, the Alt+Shift+F command, the page rewriting and the layer options (script,
+// colors — passed in `opts`) moved to the annotate module.
+import { colorize } from "./render.js";
+
 let hub = null;
 
-const key = (tabId) => `furigana:tab:${tabId}`;
-
-async function isOn(tabId) {
-  const k = key(tabId);
-  const r = await chrome.storage.session.get(k);
-  return k in r ? r[k] : (await hub.getSettings()).autoStart;
-}
-
-async function setOn(tabId, on) {
-  await chrome.storage.session.set({ [key(tabId)]: on });
-  await hub.sendTab(tabId, "set", { on }).catch(() => {});
-  if (on) await hub.injectContent(tabId); // frames without the content script yet
-  return on;
-}
-
-async function toggle(tabId) {
-  return setOn(tabId, !(await isOn(tabId)));
+/** Annotation layer: { texts } → { segs: per text [{ text, ann?, key?, color?, baseColor? }] } | null (module off). */
+async function layer(texts, mode, opts) {
+  if ((await hub.getSettings()).enabled === false || !texts?.length) return null;
+  const { segs } = await hub.offscreen("layer", { texts, mode });
+  return { segs: segs.map((s) => colorize(s, opts)) };
 }
 
 export default {
   init(h) {
     hub = h;
-    chrome.tabs.onUpdated.addListener((tabId, info) => {
-      if (info.status === "loading") chrome.storage.session.remove(key(tabId));
-    });
-    chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(key(tabId)));
-    chrome.commands.onCommand.addListener(async (command, tab) => {
-      if (command === "toggle-furigana" && tab?.id != null) await toggle(tab.id);
-    });
   },
   handlers: {
     tokenize: (payload) => hub.offscreen("tokenize", payload),
     wordAt: (payload) => hub.offscreen("wordAt", payload),
     tokens: (payload) => hub.offscreen("tokens", payload),
-    state: (_p, sender) => (sender.tab ? isOn(sender.tab.id) : false),
-    setOn: ({ on }, sender) => setOn(sender.tab.id, on),
-    toggle: (_p, sender) => toggle(sender.tab.id),
+    /** Layer "ja.reading": opts = { mode, colorEnabled, colorBy, colorWhat, colorTheme } (meta options). */
+    readingLayer: ({ texts, opts = {} } = {}) => layer(texts, opts.mode || "hiragana", opts),
+    /** Layer "ja.romaji": always romaji, uncolored (e.g. kana above, romaji below). */
+    romajiLayer: ({ texts } = {}) => layer(texts, "romaji", {}),
   },
 };

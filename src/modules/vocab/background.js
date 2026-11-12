@@ -5,7 +5,7 @@
 // Other modules' background handlers (store, mazii, translate, ipa, furigana) are called in-process
 // through hub.callModule.
 import { getSettings } from "../../core/settings.js";
-import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk } from "./model.js";
+import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk, notebookMatcher } from "./model.js";
 import { normalizeUrl, siteOf } from "./url.js";
 import { CANDIDATES, IGNORED, matchRules, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
 import { hash } from "./model.js";
@@ -407,6 +407,16 @@ export default {
   },
   handlers: {
     index,
+    // ---- notebook filter of the annotate module ("only words in the notebook") ----
+    /** { lang, statuses } → does the notebook hold any word of this language with these statuses? */
+    async notebookAny({ lang, statuses } = {}) {
+      return notebookMatcher(await allItems(), { lang, statuses }).size > 0;
+    },
+    /** { lang, statuses, words: [{ key, surface }] } → boolean per word */
+    async notebookMatch({ lang, statuses, words = [] } = {}) {
+      const match = notebookMatcher(await allItems(), { lang, statuses });
+      return words.map((w) => match(w));
+    },
     /** Popup: is this word in the notebook? → { item, seen } | { item: null } */
     async get({ id }) {
       const item = await store("get", { collection: ITEMS, id });

@@ -212,6 +212,33 @@ export function tokenConfirms(tok, cand, item) {
   return tok.basic === lemma || tok.surface === lemma || (item.forms ?? []).includes(tok.surface);
 }
 
+/**
+ * Notebook filter of the annotate module ("only words in the notebook"): which page words are saved
+ * words of `lang` with one of `statuses`. Words only (phrases can't be one annotated word).
+ * → match({ key, surface }) → boolean — key = the layer's lemma (Japanese dictionary form, English
+ * lower-case word), surface = the text on the page (English inflections are reduced like the marker does).
+ */
+export function notebookMatcher(items, { lang, statuses } = {}) {
+  const S = statuses ? new Set(statuses) : null;
+  const words = new Set();
+  for (const it of items ?? []) {
+    if (it.deleted || it.lang !== lang || it.kind === "phrase" || (S && !S.has(it.status))) continue;
+    words.add(normalizeText(it.text, lang));
+    for (const f of it.forms ?? []) words.add(normalizeText(f, lang));
+  }
+  const latin = !isCjk(lang);
+  const match = ({ key = "", surface = "" } = {}) => {
+    if (!words.size) return false;
+    if (key && words.has(normalizeText(key, lang))) return true;
+    if (!surface) return false;
+    if (!latin) return words.has(normalizeText(surface, lang));
+    for (const f of deinflect(surface)) if (words.has(f)) return true;
+    return false;
+  };
+  match.size = words.size;
+  return match;
+}
+
 /** Keep the earliest, then longest, of overlapping matches. */
 export function resolveOverlaps(matches) {
   const sorted = [...matches].sort((a, b) => a.start - b.start || b.end - a.end);

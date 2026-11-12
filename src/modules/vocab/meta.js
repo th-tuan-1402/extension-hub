@@ -1,7 +1,7 @@
 export default {
   id: "vocab",
   title: "Sổ từ",
-  description: "lưu từ / cụm từ đã tra kèm nguồn (trang, câu, thời điểm); đánh dấu và chú thích chỉ những từ đó khi gặp lại trên trang; xuất CSV / Anki.",
+  description: "lưu từ / cụm từ đã tra kèm nguồn (trang, câu, thời điểm); đánh dấu những từ đó khi gặp lại trên trang (chú thích chỉ cho từ trong sổ: tab Chú thích); xuất CSV / Anki.",
   lookupParts: [
     { id: "save", label: "Lưu / trạng thái" },
     { id: "info", label: "Nghĩa đã lưu" },
@@ -16,8 +16,7 @@ export default {
     mark: true, // đánh dấu từ đã lưu khi gặp trên trang
     markLangs: ["ja", "en", "zh", "ko", "vi", "other"], // ngôn ngữ được đánh dấu ("other" = ngôn ngữ chữ Latin khác)
     markStatuses: ["new", "learning", "known"], // trạng thái được gạch chân
-    annotateStatuses: ["new", "learning"], // trạng thái được chú thích (cách đọc / IPA / Hán Việt)
-    annotate: { ja: { reading: true, hanviet: false }, en: { ipa: true } },
+    // Chú thích (cách đọc / IPA / Hán Việt) cho từ trong sổ: module Chú thích, bộ lọc "chỉ từ trong sổ từ" của từng lớp.
     colors: { new: "#e0453a", learning: "#e89a1a", known: "#3a9d5d" },
     maxMarks: 300, // số chỗ đánh dấu tối đa mỗi khung trang
     maxScanChars: 200000, // chỉ quét chừng này ký tự đầu của mỗi khung trang

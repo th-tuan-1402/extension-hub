@@ -6,7 +6,36 @@ import {
   toScript,
   partLevels,
   tokensToSegments,
+  tokensToLayerSegments,
 } from "./furigana.js";
+import { levelColor, colorize, THEMES } from "./render.js";
+
+test("tokens → annotation layer segments (dictionary form as key, okurigana outside)", () => {
+  const tokens = [
+    { surface_form: "読ん", basic_form: "読む", reading: "ヨン" },
+    { surface_form: "だ", basic_form: "た", reading: "ダ" },
+    { surface_form: "本", basic_form: "本", reading: "ホン" },
+    { surface_form: "Chrome", basic_form: "*", reading: undefined },
+  ];
+  assert.deepEqual(tokensToLayerSegments(tokens, "hiragana", { 本: [1, 5] }), [
+    { text: "読", ann: "よ", key: "読む", g: 0, j: 0 },
+    { text: "んだ" },
+    { text: "本", ann: "ほん", key: "本", g: 1, j: 5 },
+    { text: "Chrome" },
+  ]);
+  assert.equal(tokensToLayerSegments([{ surface_form: "東京", reading: "トウキョウ" }], "romaji", {})[0].ann, "toukyou");
+});
+
+test("layer colors by level", () => {
+  const st = { colorEnabled: true, colorBy: "jlpt", colorTheme: "rainbow", colorWhat: "rt" };
+  assert.equal(levelColor(st, { j: 5 }), THEMES.rainbow.colors[0]);
+  assert.equal(levelColor(st, { j: 0 }), null);
+  assert.equal(levelColor({ ...st, colorEnabled: false }, { j: 5 }), null);
+  assert.deepEqual(colorize([{ text: "本", ann: "ほん", g: 1, j: 1 }, { text: "x" }], { ...st, colorWhat: "base" }), [
+    { text: "本", ann: "ほん", baseColor: THEMES.rainbow.colors[4] },
+    { text: "x" },
+  ]);
+});
 
 test("okurigana stays outside the ruby", () => {
   assert.deepEqual(alignReading("食べる", "タベル"), [{ t: "食", r: "た" }, { t: "べる" }]);

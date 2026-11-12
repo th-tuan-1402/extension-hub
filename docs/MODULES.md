@@ -116,6 +116,61 @@ query = {
   offsets) and `ctx.callModule("furigana", "tokenize", { texts, mode })` (ruby segments). From a background:
   `hub.callModule("furigana", "tokens", …)`.
 
+## Annotation layers
+
+The `annotate` module ("Chú thích") is the ONLY code that rewrites page text: it walks text nodes
+in every frame / open shadow root, decides the language of each block (closest `lang` attribute when
+it fits the script → the script → `chrome.i18n.detectLanguage` for Latin / Han-only text, cached per
+block; a node whose script doesn't fit its block is decided alone), and draws the layers that are on
+for that language. A module adds a layer with one `meta.js` entry and one background handler:
+
+```js
+annotationLayers: [{
+  id: "ja.reading",          // "<lang>.<name>", unique
+  lang: "ja",                // base language of the blocks it annotates (zh, ko, en, …)
+  label: "Cách đọc (furigana)",
+  method: "readingLayer",    // background handler of this module
+  defaultOn: true,
+  position: "over",          // default side: "over" | "under"
+  filter?: { notebook: true, statuses: ["new", "learning"] },  // default density (only notebook words)
+  chars?: "[一-鿿々]",       // regex source: text nodes without a match are never sent (default: any letter)
+  status?: "hanvietStatus",  // handler → { ok, reason } shown in the options tab (e.g. "not configured")
+  order?: 10,                // order inside its language (first = over, second = under, more = hover tip)
+  hint?: "…",
+  options?: [                // layer options, shown in the tab "Chú thích", passed to the handler as `opts`
+    { key: "mode", label: "Kiểu furigana", type: "choice" | "switch" | "select", default: "hiragana",
+      choices?: [["hiragana", "ひらがな"], …], when?: "<key of a switch that must be on>", hint? },
+    { type: "legend", when?, items: (opts) => [[label, color], …] },   // read-only chips
+  ],
+}]
+```
+
+Handler `({ texts, lang, opts }) → { segs, partial? } | null` — `null` when the module is off. For each
+text, `segs` is `[{ text, ann?, key?, color?, baseColor? }]` whose `text`s concatenate to the input
+text exactly: `ann` = the annotation (plain text), `key` = the word's lemma (the notebook filter matches
+it: Japanese dictionary form, English lower-case word), `color` / `baseColor` = optional colors of the
+annotation / annotated text. Cut segments on word (token) boundaries so layers line up: the engine
+merges overlapping annotated ranges of all layers into one unit (pieces of one layer inside a unit are
+joined with a space). `partial: true` = some data is still loading (the engine asks again later).
+
+- One layer on a unit → `<ruby>` on its side; two → nested ruby (first over, second under); more → a
+  hover tip (CSS pseudo-element). Annotations are in `<rt>` (or the tip): never in the copied text.
+- Wrapper: `<furi-w>` holds the annotated copy of a text node (the original is emptied, React-safe),
+  the annotated text is in `<furi-b>`, each annotation `<rt class="fl-rt" data-l="<layer id>">`.
+  Text models (lookup, highlight, vocab) skip `rt`/`rp` and empty text nodes.
+- Everything about a layer is stored in `m:annotate.layers[<id>]` (only what differs from meta):
+  `on, position, hoverOnly, unselectable, notebook, statuses, opts` — changing it re-annotates open
+  pages. Module-wide settings of the owner (IPA style, Mazii endpoint, the module switch) stay in its
+  own settings; switching the owner module off turns its layers off.
+- The notebook filter asks `vocab` (`notebookAny`, `notebookMatch`); without vocab a filtered layer is off.
+- Per tab: `annotate` handlers `state` / `setOn` / `toggle`; menu item `annotate:toggle`
+  ("Chú thích trên tab này"); manifest command `toggle-furigana` (Alt+Shift+F). `m:annotate.autoStart`
+  = default for new page loads.
+
+Layers today: `ja.reading`, `ja.romaji` (furigana), `ja.hanviet` (mazii, Mazii kanji API, cached per
+kanji in `chrome.storage.local`), `en.ipa` (ipa, offline CMUdict, notebook words only by default).
+A `zh.pinyin` / `ko.romaja` is one more entry + handler.
+
 ## Data: the `store` module
 
 Shared local database (IndexedDB in the service worker) — the single source of truth that sync

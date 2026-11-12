@@ -98,7 +98,7 @@ export default async function (h) {
 
   // keep the run offline and the popup empty (core lookup still opens on selection)
   for (const id of ["mazii", "translate", "ipa", "capture"]) await h.setSettings(id, { enabled: false });
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false });
   await h.setSettings("highlight", { enabled: true });
 
   // an extension page to read the store with (same messaging as modules)
@@ -384,7 +384,7 @@ export default async function (h) {
   await dyn.close();
 
   // ---------- 14. furigana coexistence ----------
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   const ja = await h.ctx.newPage();
   await ja.goto(h.urlA("/hl-ja"));
   await ja.waitForSelector("#ja ruby.fl-r", { timeout: 20000 });
@@ -397,7 +397,7 @@ export default async function (h) {
   const jr = (await items()).find((r) => r.key === h.urlA("/hl-ja"));
   h.check("highlight+furigana: highlight over furiganated text (readings excluded)", jsel?.text && jm.length === 1 && jm[0].text === "学校で日本語" && jr?.text === "学校で日本語", JSON.stringify({ jm, rec: jr?.text }));
   // furigana off → highlight survives on the plain text
-  const fbtn = await h.menuButton(ja, "furigana:toggle");
+  const fbtn = await h.menuButton(ja, "annotate:toggle");
   await fbtn.evaluate((b) => b.click());
   await ja.keyboard.press("Escape");
   await ja.waitForTimeout(1200);
@@ -408,7 +408,7 @@ export default async function (h) {
   await selectAndRelease(jf, "#ja", "東京で天気");
   await clickToolbar(jf, ".dot");
   await ja.waitForTimeout(400);
-  await (await h.menuButton(ja, "furigana:toggle")).evaluate((b) => b.click());
+  await (await h.menuButton(ja, "annotate:toggle")).evaluate((b) => b.click());
   await ja.keyboard.press("Escape");
   await ja.waitForSelector("#ja ruby.fl-r", { timeout: 10000 });
   await ja.waitForTimeout(1500);
@@ -422,7 +422,7 @@ export default async function (h) {
   h.check("highlight+furigana: restored after reload with furigana on", jm.length === 2 && jm.some((x) => x.text === "学校で日本語") && jm.some((x) => x.text === "東京で天気") && rubyInMark, JSON.stringify({ jm, rubyInMark }));
   const uiFuri = await jf.evaluate(() => document.querySelector("lens-hub-hl-toolbar")?.shadowRoot?.querySelectorAll("ruby").length ?? 0);
   h.check("highlight+furigana: our UI is never furiganated", uiFuri === 0);
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false });
   await ja.close();
 
   // ---------- 15. library page: list, search, filter, export ----------
@@ -506,7 +506,7 @@ export default async function (h) {
   await h.setSettings("highlight", { aiBaseUrl: "https://api.openai.com/v1" });
   await h.sw.evaluate(() => chrome.storage.local.remove("s:highlight"));
   for (const id of ["mazii", "translate", "ipa", "capture"]) await h.setSettings(id, { enabled: true });
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   await pg.close();
   await ext.close();
 }

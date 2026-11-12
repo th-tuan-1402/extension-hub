@@ -1,4 +1,4 @@
-// Options tab "Sổ từ": marking, annotations per language, colors, limits, AnkiConnect.
+// Options tab "Sổ từ": marking, colors, limits, collection rules, AnkiConnect (annotations: tab "Chú thích").
 import { STATUSES, STATUS_LABEL } from "./model.js";
 import { rulesCard, ignoredCard } from "./options-rules.js";
 
@@ -42,8 +42,6 @@ export default {
           ),
         ),
       );
-    const annot = (lang, part) =>
-      ui.switch(!!s.annotate?.[lang]?.[part], (on) => save({ annotate: { ...s.annotate, [lang]: { ...s.annotate?.[lang], [part]: on } } }));
     const color = (st) =>
       h("input", { type: "color", value: s.colors?.[st] ?? "#e0453a", "aria-label": STATUS_LABEL[st], onchange: (e) => save({ colors: { ...s.colors, [st]: e.target.value } }) });
     const num = (key, min, max) =>
@@ -78,10 +76,13 @@ export default {
       ),
       ui.card(
         "Chú thích từ đang học",
-        ui.row("Trạng thái được chú thích", null, checks("annotateStatuses", STATUSES.map((st) => [st, STATUS_LABEL[st]]))),
-        ui.row("Nhật: cách đọc", "Hiragana nhỏ phía trên (bỏ qua khi furigana đang bật cho từ đó).", annot("ja", "reading")),
-        ui.row("Nhật: Hán Việt", "Lấy từ Mazii khi lưu (nếu có).", annot("ja", "hanviet")),
-        ui.row("Anh: IPA", "Phiên âm Mỹ sau từ.", annot("en", "ipa")),
+        h(
+          "p",
+          { class: "hint", dataset: { vocab: "annotate-hint" } },
+          "Cách đọc, IPA, Hán Việt trên chữ do tab ",
+          h("a", { href: "#annotate" }, "Chú thích"),
+          " vẽ: mỗi lớp có tuỳ chọn “Chỉ từ trong sổ từ” với các trạng thái muốn chú thích (IPA tiếng Anh bật sẵn cho từ Mới + Đang học).",
+        ),
       ),
       rulesCard(api, () => s, save),
       ignoredCard(api),

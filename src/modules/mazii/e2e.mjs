@@ -61,7 +61,7 @@ export default async function (h) {
   h.route("/mz-api/encrypted", fx("encrypted.json"));
   h.route("/mz-api/empty", '{"status":200,"data":{"words":[],"suggestWords":[]}}');
 
-  await h.setSettings("furigana", { autoStart: false }); // plain text for exact hit-testing
+  await h.setSettings("annotate", { autoStart: false }); // plain text for exact hit-testing
   await h.setSettings("mazii", { baseUrl: h.urlA(""), wordPath: "/mz-api/word", kanjiPath: "/mz-api/kanji" });
   await setSecret(h, { secret: "e2e-test-value" });
 
@@ -150,6 +150,6 @@ export default async function (h) {
 
   // ---- clean up ----
   await h.sw.evaluate(() => Promise.all([chrome.storage.sync.remove("m:mazii"), chrome.storage.local.remove("s:mazii")]));
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   await pg.close();
 }

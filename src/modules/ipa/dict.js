@@ -75,6 +75,26 @@ export function createDict({ loadText, fetchOnline, cacheSize = 500 }) {
       if (!out.some((r) => !r.miss) && !err) return null;
       return { words: out, phrase: words.length > 1, web: s.webUrl ? fillUrl(s.webUrl, words.join(" ")) : null, error: err };
     },
+    /**
+     * Offline only (page annotations: no network per word): words → Map word → first IPA | null.
+     * Dictionary first, then a derived form when `s.derive` allows.
+     */
+    async offline(words, s = {}) {
+      const list = uniq(words.filter(Boolean));
+      const out = new Map();
+      if (!list.length) return out;
+      const get = await getterFor(list);
+      const style = { lengthMarks: s.lengthMarks, rhotic: s.rhotic };
+      for (const w of list) {
+        const found = get(w);
+        if (found?.length) out.set(w, toIpa(found[0], style));
+        else if (s.derive !== false) {
+          const d = derive(w, get);
+          out.set(w, d ? toIpa(d.phones[0], style) : null);
+        } else out.set(w, null);
+      }
+      return out;
+    },
     clearOnline: () => online.clear(),
   };
 }

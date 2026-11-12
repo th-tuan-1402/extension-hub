@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeText, itemId, deinflect, wordsOf, buildLatinIndex, matchLatin, jaKey, buildCjkIndex, findCjk, tokenConfirms,
   resolveOverlaps, sentenceAround, kindOf, shapeItem, cleanPatch, sightingId, shapeSighting, capSightings, statsOf,
-  applyFilter, toCsv, cardOf, ankiNote, toJson,
+  applyFilter, toCsv, cardOf, ankiNote, toJson, notebookMatcher,
 } from "./model.js";
 
 test("normalizeText / itemId", () => {
@@ -204,4 +204,24 @@ test("export: Anki CSV, card fields, JSON, AnkiConnect note", () => {
   assert.equal(note.deckName, "D");
   assert.equal(note.fields.Front, "&lt;b&gt;");
   assert.match(note.fields.Back, /class="sentence">本を&quot;読んだ&quot;。/);
+});
+
+test("notebook filter for annotation layers (statuses, English inflections, Japanese lemma / forms)", () => {
+  const items = [
+    { id: "en:fox", lang: "en", text: "fox", kind: "word", status: "new" },
+    { id: "en:lazy", lang: "en", text: "lazy", kind: "word", status: "known" },
+    { id: "en:take off", lang: "en", text: "take off", kind: "phrase", status: "new" },
+    { id: "ja:読む", lang: "ja", text: "読む", kind: "word", status: "learning", forms: ["読み"] },
+  ];
+  const en = notebookMatcher(items, { lang: "en", statuses: ["new", "learning"] });
+  assert.equal(en({ key: "fox", surface: "fox" }), true);
+  assert.equal(en({ key: "foxes", surface: "Foxes" }), true, "inflection of a saved word");
+  assert.equal(en({ key: "lazy", surface: "lazy" }), false, "status not wanted");
+  assert.equal(en({ key: "take", surface: "take" }), false, "phrases are not single words");
+  assert.equal(en.size, 1);
+  const ja = notebookMatcher(items, { lang: "ja", statuses: ["learning"] });
+  assert.equal(ja({ key: "読む", surface: "読" }), true, "dictionary form of the token");
+  assert.equal(ja({ key: "", surface: "読み" }), true, "saved surface form");
+  assert.equal(ja({ key: "読書", surface: "読書" }), false);
+  assert.equal(notebookMatcher(items, { lang: "ja", statuses: ["new"] }).size, 0);
 });

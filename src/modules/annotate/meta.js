@@ -1,9 +1,14 @@
 export default {
   id: "annotate",
   title: "Chú thích",
-  description: "chú thích trên chữ theo ngôn ngữ của từng đoạn: furigana, Hán Việt (Nhật), IPA (Anh)… nhiều lớp cùng lúc",
-  // offscreenReasons: ["WORKERS"], // only if this module has offscreen handlers
+  description: "chú thích trên chữ theo ngôn ngữ của từng đoạn: furigana, Hán Việt (Nhật), IPA (Anh)… nhiều lớp cùng lúc, kể cả trong iframe / shadow DOM.",
   defaults: {
     enabled: true,
+    autoStart: true, // chú thích mọi trang khi tải (tắt → bật từng tab bằng menu / Alt+Shift+F)
+    maxEntries: 5000, // số đoạn văn bản được chú thích tối đa mỗi khung trang
+    detectLanguage: true, // đoạn chữ Latin / chỉ chữ Hán không rõ ngôn ngữ → chrome.i18n.detectLanguage
+    // { [layerId]: { on, position: "over"|"under", hoverOnly, unselectable, notebook, statuses[] } } — chỉ phần khác mặc định của lớp
+    layers: {},
+    migrated: 0, // 1 = đã chuyển cài đặt cũ của furigana / sổ từ
   },
 };

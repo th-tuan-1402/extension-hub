@@ -28,7 +28,7 @@ export default async function (h) {
   h.route("/cap-long", LONG);
   h.route("/cap-inner", INNER);
   h.route("/cap-huge", HUGE);
-  await h.setSettings("furigana", { autoStart: false });
+  await h.setSettings("annotate", { autoStart: false });
   await h.setSettings("capture", { after: "editor", delay: 30 });
   const pg = await h.ctx.newPage();
   await pg.goto(h.urlA("/cap-long"));
@@ -262,6 +262,6 @@ export default async function (h) {
   await opt.close();
 
   for (const e of editors) await e.close().catch(() => {});
-  await h.setSettings("furigana", { autoStart: true });
+  await h.setSettings("annotate", { autoStart: true });
   await pg.close();
 }

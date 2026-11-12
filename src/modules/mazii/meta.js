@@ -10,6 +10,21 @@ export default {
     { id: "kanji", label: "Chữ Hán" },
     { id: "level", label: "JLPT" },
   ],
+  // Layer drawn by the annotate module (contract: docs/MODULES.md › Annotation layers).
+  annotationLayers: [
+    {
+      id: "ja.hanviet",
+      lang: "ja",
+      label: "Hán Việt",
+      method: "hanvietLayer",
+      status: "hanvietStatus",
+      defaultOn: false,
+      position: "under",
+      chars: "[㐀-䶿一-鿿豈-﫿々]|[\\uD840-\\uD87E][\\uDC00-\\uDFFF]",
+      order: 20,
+      hint: "Âm Hán Việt từng chữ Hán (API chữ Hán của Mazii, lưu lại trên máy), ghép theo từ: 勉強 → MIỄN CƯỜNG.",
+    },
+  ],
   defaults: {
     enabled: true,
     dict: "javi", // "ja" + target language: javi | jaen
