@@ -367,10 +367,221 @@ export default async function (h) {
   const back = await until(async () => ((await texts(top)).includes("fox") ? true : null));
   h.check("vocab: module off removes marks, on brings them back", off && back);
 
+  // ---------- 11. auto-collection by URL rules ----------
+  await collectSuite(h, { store, item, sightings, ext });
+
   // restore
   await h.setSettings("vocab", { annotateStatuses: ["new", "learning"] });
   for (const id of ["mazii", "translate", "capture", "highlight"]) await h.setSettings(id, { enabled: true });
   await h.setSettings("ipa", { online: true });
   await pg.close();
   await ext.close();
+}
+
+// ---------------- auto-collection by URL rules ----------------
+
+const RULE_PAGE = (title) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>
+<body style="font-size:20px;padding:120px 40px;max-width:900px">
+<p id="en">The economy shows remarkable resilience despite the turbulent markets.</p>
+<p id="ja" lang="ja">私は毎日経済の勉強をしています。複雑な問題を解決した。</p></body></html>`;
+const AUTO_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Auto page</title></head>
+<body style="font-size:20px;padding:120px 40px"><p>The scholarly treatise examines ephemeral phenomena carefully.</p></body></html>`;
+const OTHER_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Other</title></head>
+<body style="font-size:20px;padding:120px 40px"><p>A turbulent and ephemeral treatise about obscure phenomena.</p></body></html>`;
+
+const newRows = (pg) =>
+  pg.evaluate(() => {
+    const p = document.querySelector("lens-hub-vocab-panel")?.shadowRoot?.querySelector(".p");
+    if (!p || p.hidden) return null;
+    return [...p.querySelectorAll(".cand")].map((c) => ({ id: c.dataset.id, item: c.dataset.item, t: c.querySelector(".t").textContent, lang: c.dataset.lang }));
+  });
+/** Run `body` (a function source taking (root, a)) against the panel's shadow root. */
+const panelDo = (pg, body, arg) => pg.evaluate(([f, a]) => new Function("root", "a", f)(document.querySelector("lens-hub-vocab-panel").shadowRoot, a), [body, arg]);
+
+async function collectSuite(h, { store, item, sightings, ext }) {
+  const until = async (fn, ms = 15000, step = 200) => {
+    const end = Date.now() + ms;
+    let v;
+    while (Date.now() < end) {
+      v = await fn().catch(() => null);
+      if (v) return v;
+      await new Promise((r) => setTimeout(r, step));
+    }
+    return v;
+  };
+  h.route("/c-page/news", RULE_PAGE("Rule page"));
+  h.route("/c-page/second", RULE_PAGE("Rule page 2"));
+  h.route("/c-auto/x", AUTO_PAGE);
+  h.route("/c-other", OTHER_PAGE);
+  const rules = [
+    { id: "r1", name: "Kinh tế", enabled: true, pattern: "/c-page/", flags: "i", tags: ["kinh-te"], langs: [], mode: "suggest", status: "learning", maxPerPage: 50, minLen: 4 },
+    { id: "r2", name: "Tự động", enabled: true, pattern: "/c-auto/", flags: "i", tags: ["tu-dong"], langs: [], mode: "auto", status: "new", maxPerPage: 2, minLen: 4 },
+  ];
+  await h.setSettings("vocab", { rules, collectLangs: ["ja", "en"], jaLevel: 3 });
+  // a word already known: never suggested, only tagged
+  await ext.evaluate(() =>
+    chrome.runtime.sendMessage({ hub: "call", mod: "vocab", method: "save", payload: { query: { text: "resilience", surface: "resilience", lang: "en" }, status: "known" } }),
+  );
+
+  // ---- suggest mode ----
+  const pg = await h.ctx.newPage();
+  await pg.goto(h.urlA("/c-page/news"));
+  await pg.waitForTimeout(800);
+  await (await h.menuButton(pg, "vocab:newWords")).evaluate((b) => b.click());
+  const want = ["remarkable", "turbulent", "経済", "複雑", "解決"];
+  let rows = await until(async () => {
+    await panelDo(pg, `root.querySelector('[data-tab="new"]').click()`);
+    await pg.waitForTimeout(150);
+    const r = await newRows(pg);
+    return r && want.every((w) => r.some((x) => x.t === w)) ? r : null;
+  });
+  const texts = rows?.map((r) => r.t) ?? (await newRows(pg))?.map((r) => r.t);
+  h.check("vocab collect: suggest mode lists new words (en + ja) in panel “Từ mới”", !!rows, JSON.stringify(texts));
+  h.check(
+    "vocab collect: known word and common / easy words excluded (resilience, the, shows, 毎日, 勉強, 問題, 私)",
+    !!texts && !["resilience", "the", "shows", "show", "毎日", "勉強", "問題", "私", "する"].some((w) => texts.includes(w)),
+    JSON.stringify(texts),
+  );
+  const res = await until(async () => ((await item("en:resilience"))?.tags?.includes("kinh-te") ? item("en:resilience") : null));
+  h.check("vocab collect: word already in the notebook gets the rule tag (status kept)", res?.status === "known", JSON.stringify(res));
+  const jaOnly = await panelDo(pg, `root.querySelector('.bar [data-lang="ja"]').click(); return [...root.querySelectorAll(".cand")].map((c) => c.dataset.lang);`);
+  await panelDo(pg, `root.querySelector('.bar [data-lang="ja"]').click()`);
+  h.check("vocab collect: panel language filter", jaOnly?.length >= 3 && jaOnly.every((l) => l === "ja"), JSON.stringify(jaOnly));
+
+  // add selected → items with the rule's tags / status / source
+  await panelDo(pg, `for (const id of a) root.querySelector('.cand[data-item="' + id + '"] input').click(); root.querySelector('[data-act="add"]').click();`, ["en:turbulent", "ja:経済"]);
+  const added = await until(async () => {
+    const a = await item("en:turbulent");
+    const b = await item("ja:経済");
+    return a && b ? [a, b] : null;
+  });
+  h.check(
+    "vocab collect: “Thêm đã chọn” adds items with rule tags + status + source",
+    added?.every((x) => x.tags?.includes("kinh-te") && x.rules?.includes("r1") && x.status === "learning" && x.url === h.urlA("/c-page/news")) && added[0].sentence?.includes("turbulent"),
+    JSON.stringify(added),
+  );
+  rows = await until(async () => {
+    const r = await newRows(pg);
+    return r && !r.some((x) => x.item === "en:turbulent") ? r : null;
+  }, 5000);
+  h.check("vocab collect: added words leave the suggestion list", !!rows, JSON.stringify(rows?.map((r) => r.t)));
+
+  // ignore → never suggested again (also after reload)
+  await panelDo(pg, `root.querySelector('.cand[data-item="en:remarkable"] input').click(); root.querySelector('[data-act="ignore"]').click();`);
+  const ign = await until(async () => (await store("get", { collection: "vocab.ignored", id: "en:remarkable" })) ?? null, 5000);
+  await pg.reload();
+  await pg.waitForTimeout(2500);
+  await (await h.menuButton(pg, "vocab:newWords")).evaluate((b) => b.click());
+  rows = await until(async () => {
+    const r = await newRows(pg);
+    return r?.length ? r : null;
+  }, 8000);
+  h.check(
+    "vocab collect: “Bỏ qua” remembers the word (not suggested after reload)",
+    ign?.syncExclude === true && rows && !rows.some((x) => x.item === "en:remarkable") && rows.some((x) => x.item === "ja:複雑"),
+    JSON.stringify({ ign, rows: rows?.map((r) => r.t) }),
+  );
+  await pg.close();
+
+  // ---- language setting excludes a language ----
+  await h.setSettings("vocab", { collectLangs: ["en"] });
+  const p2 = await h.ctx.newPage();
+  await p2.goto(h.urlA("/c-page/second"));
+  const c2 = await until(async () => {
+    const l = await store("list", { collection: "vocab.candidates", key: h.urlA("/c-page/second") });
+    return l?.length ? l : null;
+  });
+  h.check(
+    "vocab collect: “Ngôn ngữ cần thu thập” = en → no Japanese candidates",
+    c2?.length && c2.every((c) => c.lang === "en") && c2.some((c) => c.text === "economy"),
+    JSON.stringify(c2?.map((c) => c.text)),
+  );
+  await p2.close();
+  await h.setSettings("vocab", { collectLangs: ["ja", "en"] });
+
+  // ---- auto mode ----
+  const p3 = await h.ctx.newPage();
+  await p3.goto(h.urlA("/c-auto/x"));
+  const autoItems = await until(async () => {
+    const l = (await store("list", { collection: "vocab.items" })).filter((i) => i.tags?.includes("tu-dong"));
+    return l.length >= 2 ? l : null;
+  });
+  await p3.waitForTimeout(1500);
+  const autoAll = (await store("list", { collection: "vocab.items" })).filter((i) => i.tags?.includes("tu-dong"));
+  const s3 = autoItems ? await until(async () => (await sightings(autoItems[0].id)).find((s) => s.url === h.urlA("/c-auto/x"))) : null;
+  h.check(
+    "vocab collect: auto mode adds up to maxPerPage words with tags, rule, sighting (url/title/sentence)",
+    autoAll.length === 2 && autoAll.every((i) => i.status === "new" && i.rules?.includes("r2")) && s3?.title === "Auto page" && s3.sentence.includes("treatise"),
+    JSON.stringify({ items: autoAll.map((i) => i.text), s3 }),
+  );
+  const toast = await until(() => p3.evaluate(() => document.querySelector("lens-hub-vocab-toast")?.textContent ?? null), 5000);
+  h.check("vocab collect: toast “Đã thêm N từ (thẻ …)” with undo", /Đã thêm 2 từ \(thẻ tu-dong\)/.test(toast ?? "") && toast.includes("Hoàn tác"), toast);
+  await p3.evaluate(() => document.querySelector('lens-hub-vocab-toast [data-act="undo"]').click());
+  const undone = await until(async () => ((await store("list", { collection: "vocab.items" })).filter((i) => i.tags?.includes("tu-dong")).length === 0 ? true : null), 5000);
+  h.check("vocab collect: undo removes the auto-added words", !!undone);
+  await p3.close();
+
+  // ---- non-matching page: nothing ----
+  const before = (await store("list", { collection: "vocab.items" })).length;
+  const p4 = await h.ctx.newPage();
+  await p4.goto(h.urlA("/c-other"));
+  await p4.waitForTimeout(4000);
+  const c4 = await store("list", { collection: "vocab.candidates", key: h.urlA("/c-other") });
+  const after = (await store("list", { collection: "vocab.items" })).length;
+  h.check("vocab collect: a page no rule matches collects nothing", c4.length === 0 && after === before, JSON.stringify({ c4: c4.length, before, after }));
+  await p4.close();
+
+  // ---- notebook: rule tag + "nguồn: luật" filters ----
+  const nb = await h.ctx.newPage();
+  await nb.goto(`chrome-extension://${h.extId}/modules/vocab/notebook.html`);
+  await until(async () => nb.evaluate(() => !!document.querySelector('[data-f="rule"] [data-v="r1"]')), 5000);
+  await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').click());
+  await nb.waitForTimeout(200);
+  const byRule = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort());
+  const ruleLabel = await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').textContent);
+  await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').click());
+  await nb.evaluate(() => document.querySelector('[data-f="tag"] [data-v="kinh-te"]').click());
+  await nb.waitForTimeout(200);
+  const byTag = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort());
+  h.check(
+    "vocab collect: notebook filters “nguồn: luật …” and rule tag",
+    JSON.stringify(byRule) === JSON.stringify(["turbulent", "経済"].sort()) && ruleLabel.includes("luật Kinh tế") && JSON.stringify(byTag) === JSON.stringify(["resilience", "turbulent", "経済"].sort()),
+    JSON.stringify({ byRule, ruleLabel, byTag }),
+  );
+  await nb.close();
+
+  // ---- options: rules editor, invalid regex, "Thử URL" ----
+  const op = await h.ctx.newPage();
+  await op.goto(`chrome-extension://${h.extId}/options.html#vocab`);
+  await until(async () => op.evaluate(() => document.querySelectorAll("#panel-vocab fieldset.rule").length === 2), 8000);
+  await op.evaluate(() => document.querySelector('#panel-vocab [data-act="add-rule"]').click());
+  const errText = await op.evaluate(() => {
+    const f = [...document.querySelectorAll("#panel-vocab fieldset.rule")].at(-1);
+    const inp = f.querySelector('input[data-field="pattern"]');
+    inp.value = "(abc";
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+    return f.querySelector("[data-err]").textContent;
+  });
+  h.check("vocab collect: options show an error for an invalid regex", /Regex lỗi/.test(errText), errText);
+  const tried = await op.evaluate((u) => {
+    const inp = document.querySelector('#panel-vocab [data-try="url"]');
+    inp.value = u;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    return document.querySelector('#panel-vocab [data-try="result"]').textContent;
+  }, h.urlA("/c-page/news"));
+  h.check("vocab collect: “Thử URL” lists matching rules and skips the broken one", tried.includes("Khớp: Kinh tế") && !tried.includes("Tự động") && tried.includes("Bỏ qua luật lỗi"), tried);
+  const savedRules = await until(async () => {
+    const s = await h.sw.evaluate(async () => (await chrome.storage.sync.get("m:vocab"))["m:vocab"]);
+    return s?.rules?.length === 3 && s.rules.at(-1).pattern === "(abc" ? s.rules : null;
+  }, 5000);
+  h.check("vocab collect: rules editor saves (invalid rule kept)", !!savedRules, JSON.stringify(savedRules?.map((r) => r.pattern)));
+  const pg5 = await h.ctx.newPage();
+  await pg5.goto(h.urlA("/c-page/news"));
+  await pg5.waitForTimeout(3000);
+  const stillOk = await pg5.evaluate(() => !!document.querySelector("lens-hub-fab"));
+  h.check("vocab collect: an invalid rule never breaks pages", stillOk);
+  await pg5.close();
+  await op.close();
+  await h.setSettings("vocab", { rules: [] });
 }

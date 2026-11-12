@@ -10,12 +10,15 @@ import { detectLang, langHint, LATIN_WORD } from "../../core/lang.js";
 import { ITEMS, STATUSES, STATUS_LABEL, itemId, sentenceAround, clip } from "./model.js";
 import { createMarker } from "./marker.js";
 import { createPanel } from "./panel.js";
+import { createCollector } from "./collector.js";
+import { CANDIDATES } from "./collect.js";
 
 const COUNT_KEY = "vocab:n";
 const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false'])";
 const TINY = 2500; // px² — tracking pixels / hidden frames are not scanned until they get a real size
 const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICON_SAVE = svg('<path d="M6 3h12v18l-6-4-6 4z"/><path d="M12 7v6M9 10h6"/>');
+const ICON_NEW = svg('<path d="M12 3l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L4.8 8.3l5-.7z"/>');
 const ICON_LIST = svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>');
 
 const POPUP_CSS = `
@@ -48,6 +51,10 @@ function init(ctx) {
         colors: () => settings.colors ?? {},
         setStatus: (id, status) => ctx.call("setStatus", { id, status }),
         jump: (id, n) => (marker.count(id) ? marker.jump(id, n) : ctx.call("jump", { id, n })),
+        candidates: () => ctx.call("pageCandidates"),
+        addCandidates: (ids) => ctx.call("addCandidates", { ids }),
+        ignoreCandidates: (ids) => ctx.call("ignoreCandidates", { ids }),
+        rescan: () => ctx.call("recollectTab"),
       })
     : null;
   let running = false; // marking active in this frame
@@ -285,13 +292,17 @@ function init(ctx) {
   // the background gets is from the frame that saved (if any).
   ctx.onMessage("saveSelection", async () => (await saveSelection()) || new Promise((ok) => setTimeout(() => ok(false), 1500)));
   ctx.onMessage("jump", ({ id, n }) => marker.jump(id, n));
+  ctx.onMessage("recollect", () => collector.run(true).then(() => true));
   if (ctx.isTop) {
     ctx.onMessage("panel", () => panel.toggle());
     ctx.onMessage("hitsChanged", () => panel.isOpen() && panel.refresh());
+    ctx.onMessage("candidatesChanged", () => panel.isOpen() && panel.refresh());
+    ctx.onMessage("collected", (p) => collectedToast(p));
   }
 
   let reloadTimer = 0;
   ctx.onEvent("store:changed", ({ collection } = {}) => {
+    if (collection === CANDIDATES && panel?.isOpen()) return panel.refresh();
     if (collection !== ITEMS && collection != null) return;
     if (panel?.isOpen()) panel.refresh();
     if (!running) return;
@@ -302,8 +313,12 @@ function init(ctx) {
   ctx.onSettings((s) => {
     const prev = settings;
     settings = s;
+    if (s.enabled !== false && JSON.stringify(prev.rules) !== JSON.stringify(s.rules)) collector.schedule(300, true);
     if (s.enabled === false || !s.mark) return stopMarking();
-    if (!running) return startMarking();
+    if (!running) {
+      collector.schedule(500);
+      return startMarking();
+    }
     if (JSON.stringify(prev.markLangs) !== JSON.stringify(s.markLangs) || JSON.stringify(prev.markStatuses) !== JSON.stringify(s.markStatuses)) loadIndex(true).catch(() => {});
     marker.refreshStyle();
   });
@@ -328,25 +343,74 @@ function init(ctx) {
       },
     });
     ctx.menu.add({ id: "notebook", label: "Sổ từ", icon: ICONS.note, type: "action", order: 52, run: () => ctx.call("openNotebook") });
+    ctx.menu.add({ id: "newWords", label: "Từ mới trên trang này (luật thu thập)", short: "Từ mới", icon: ICON_NEW, type: "action", order: 53, run: () => panel.toggle(true, "new") });
   }
 
-  // SPA navigation: sightings count again on the new page
+  // SPA navigation: sightings count again; collection rules are evaluated again in every frame
   let lastHref = location.href;
   if (ctx.isTop)
     setInterval(() => {
-      if (location.href === lastHref) return;
+      if (location.href === lastHref || settings.enabled === false) return;
       lastHref = location.href;
       marker.resetReported();
+      setTimeout(() => ctx.call("recollectTab").catch(() => {}), 1000);
     }, 1500);
+
+  // ---------- auto-collection by URL rules ----------
+
+  const collector = createCollector({ ctx, settings: () => settings });
+
+  /** "Đã thêm N từ (thẻ …) · Hoàn tác" — frames report separately, so additions are summed briefly. */
+  let added = [];
+  let addedTags = [];
+  let addTimer = 0;
+  function collectedToast(p) {
+    added.push(...(p?.added ?? []));
+    addedTags = [...new Set([...addedTags, ...(p?.tags ?? [])])];
+    clearTimeout(addTimer);
+    addTimer = setTimeout(() => {
+      const list = added;
+      const tags = addedTags;
+      added = [];
+      addedTags = [];
+      if (!list.length) return;
+      const t = document.createElement("lens-hub-vocab-toast");
+      t.setAttribute("data-lh-ui", "");
+      t.setAttribute("role", "status");
+      t.style.cssText =
+        "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483646;background:#1f1f1f;color:#fff;font:13px/1.4 system-ui,sans-serif;" +
+        "padding:8px 10px 8px 14px;border-radius:8px;box-shadow:0 4px 14px rgb(0 0 0/.3);display:flex;gap:10px;align-items:center;max-width:420px";
+      const undo = document.createElement("button");
+      undo.textContent = "Hoàn tác";
+      undo.dataset.act = "undo";
+      undo.style.cssText = "all:initial;font:600 13px system-ui,sans-serif;color:#ffb35c;cursor:pointer;padding:2px 4px";
+      const msg = document.createElement("span");
+      msg.textContent = `Đã thêm ${list.length} từ${tags.length ? ` (thẻ ${tags.join(", ")})` : ""}: ${list.slice(0, 5).map((x) => x.text).join(", ")}${list.length > 5 ? "…" : ""}`;
+      undo.addEventListener("click", async () => {
+        undo.disabled = true;
+        await ctx.call("undoAuto", { ids: list.map((x) => x.id) }).catch(() => {});
+        msg.textContent = `Đã hoàn tác ${list.length} từ`;
+        undo.remove();
+        setTimeout(() => t.remove(), 1500);
+      });
+      t.append(msg, undo);
+      (document.documentElement || document.body).append(t);
+      setTimeout(() => t.isConnected && t.remove(), 8000);
+    }, 800);
+  }
 
   instance = {
     stop() {
       stopMarking();
+      collector.stop();
       panel?.destroy();
     },
   };
 
-  if (settings.enabled !== false) startMarking().catch((e) => console.debug("[Lens Hub] vocab", e));
+  if (settings.enabled !== false) {
+    startMarking().catch((e) => console.debug("[Lens Hub] vocab", e));
+    collector.schedule(1500);
+  }
 }
 
 function whenSized() {

@@ -7,6 +7,8 @@
 import { getSettings } from "../../core/settings.js";
 import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk } from "./model.js";
 import { normalizeUrl, siteOf } from "./url.js";
+import { CANDIDATES, IGNORED, matchRules, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
+import { hash } from "./model.js";
 
 let hub = null;
 const NOTEBOOK = "modules/vocab/notebook.html";
@@ -114,14 +116,30 @@ async function snapshot(q) {
 
 function where(p, sender) {
   const top = sender?.frameId === 0 || p?.top;
-  const url = (top && p?.url) || sender?.tab?.url || p?.url || "";
+  const url0 = (top && p?.url) || sender?.tab?.url || p?.url || "";
+  const url = /^(https?|file):/i.test(url0) ? url0 : ""; // not extension pages (notebook / options)
   let frame = "";
   if (!top && sender?.url) frame = /^(about|data|blob|javascript):/.test(sender.url) ? sender.url.split("#")[0] : normalizeUrl(sender.url);
   return { url, pageKey: normalizeUrl(url), title: (top ? p?.title : sender?.tab?.title) || p?.title || "", site: siteOf(url), frame };
 }
 
-/** hits: [{ id, sentence, form, lang, count? }] → one merge (one store broadcast) for all of them. */
-async function recordSightings(hits, w) {
+// once per page load per (tab, frame, page, item): the marker and the collector may both report
+const sighted = new Map(); // "tab|frame|pageKey" → Set(itemId)
+function freshHits(hits, w, sender) {
+  const tabId = sender?.tab?.id;
+  if (tabId == null) return hits;
+  const k = `${tabId}|${sender.frameId ?? 0}|${w.pageKey}`;
+  const set = sighted.get(k) ?? new Set();
+  sighted.set(k, set);
+  return hits.filter((h) => !set.has(h.id) && set.add(h.id));
+}
+const forgetTab = (tabId) => {
+  for (const k of sighted.keys()) if (k.startsWith(`${tabId}|`)) sighted.delete(k);
+};
+
+/** hits: [{ id, sentence, form, lang }] → one merge (one store broadcast) for all of them. */
+async function recordSightings(hits0, w, sender) {
+  const hits = freshHits(hits0, w, sender);
   if (!hits.length) return 0;
   const now = Date.now();
   const records = [];
@@ -170,9 +188,162 @@ async function anki(action, params = {}) {
   return body.result;
 }
 
+// ---------- auto-collection by URL rules ----------
+
+let data = null; // Promise<{ levels, common }>
+function collectData() {
+  data ??= Promise.all([
+    fetch(chrome.runtime.getURL("modules/vocab/data/kanji-jlpt.json")).then((r) => (r.ok ? r.json() : null)).then(levelsFrom).catch(() => null),
+    fetch(chrome.runtime.getURL("modules/vocab/data/en-common.txt")).then((r) => (r.ok ? r.text() : "")).then(commonFrom).catch(() => null),
+  ]).then(([levels, common]) => ({ levels: levels && Object.keys(levels).length ? levels : null, common }));
+  return data;
+}
+
+/** Rules of the sender's tab (the top page URL decides, also for cross-origin iframes). */
+async function rulesFor(sender, url) {
+  const s = await hub.getSettings();
+  if (s.enabled === false || !(s.rules ?? []).some((r) => r.enabled !== false)) return null;
+  const pageUrl = (sender?.frameId === 0 && url) || sender?.tab?.url || url || "";
+  const cfg = mergeRules(matchRules(pageUrl, s.rules), s);
+  return cfg && { ...cfg, jaLevel: Number(s.jaLevel) || 3, katakana: s.collectKatakana !== false, skipCommon: s.enSkipCommon !== false, pageUrl };
+}
+
+const candId = (pageKey, id) => `${hash(pageKey)}|${id}`;
+const autoCount = new Map(); // tabId → { pageKey, n } — auto additions per page load (all frames)
+const ignoredIds = async () => new Set((await store("list", { collection: IGNORED })).map((r) => r.id));
+
+/** Keep suggestions of the latest `keepPages` pages only. */
+async function pruneCandidates(keepPages = 30) {
+  const all = await store("list", { collection: CANDIDATES });
+  const pages = new Map();
+  for (const c of all) pages.set(c.key, Math.max(pages.get(c.key) ?? 0, c.at ?? 0));
+  if (pages.size <= keepPages) return;
+  const old = new Set([...pages].sort((a, b) => b[1] - a[1]).slice(keepPages).map(([k]) => k));
+  const now = Date.now();
+  const records = all
+    .filter((c) => old.has(c.key))
+    .map((c) => ({ collection: CANDIDATES, id: c.id, key: c.key, createdAt: c.createdAt, updatedAt: now, deleted: true, syncExclude: true }));
+  if (records.length) await store("merge", { records });
+}
+
+/**
+ * A frame's sentences on a rule page → candidates. Words already in the notebook get the rules'
+ * tags + a sighting; new words become suggestions (local) or, in auto mode, notebook items.
+ * p: { sentences: [{ t, h }], url, title, top }
+ */
+async function collect(p, sender) {
+  const cfg = await rulesFor(sender, p?.url);
+  if (!cfg) return null;
+  const sentences = (p.sentences ?? []).slice(0, 4000);
+  const w = where(p, sender);
+  const d = await collectData();
+  const jaSentences = cfg.langs.includes("ja") ? sentences.filter(isJaSentence) : [];
+  let jaTokens = [];
+  if (jaSentences.length) jaTokens = await callMod("furigana", "tokens", { texts: jaSentences.map((x) => x.t) }).catch(() => []);
+  const jaSet = new Set(jaSentences);
+  const raw = extractCandidates({ sentences: sentences.filter((x) => !jaSet.has(x)), jaSentences, jaTokens }, cfg, cfg.skipCommon ? d : { ...d, common: null });
+  const items = await allItems();
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const { fresh, saved } = pickCandidates(raw, { saved: new Set(byId.keys()), ignored: await ignoredIds() });
+  const out = { mode: cfg.mode, rules: cfg.names, tags: cfg.tags, saved: saved.length, candidates: 0, added: [] };
+
+  // already in the notebook: the rules' tags + a sighting
+  const tagPatch = saved.filter((id) => cfg.tags.some((t) => !(byId.get(id).tags ?? []).includes(t)));
+  for (const id of tagPatch) await store("patch", { collection: ITEMS, id, patch: { tags: [...new Set([...(byId.get(id).tags ?? []), ...cfg.tags])] } });
+  if (tagPatch.length) invalidate();
+  const firstOf = new Map(pickCandidates(raw).fresh.map((c) => [c.id, c]));
+  await recordSightings(saved.map((id) => ({ id, sentence: firstOf.get(id)?.sentence, form: firstOf.get(id)?.surface, lang: byId.get(id).lang })), w, sender);
+
+  if (cfg.mode === "auto") {
+    const tabId = sender?.tab?.id ?? -1;
+    let st = autoCount.get(tabId);
+    if (!st || st.pageKey !== w.pageKey) autoCount.set(tabId, (st = { pageKey: w.pageKey, n: 0 }));
+    const take = fresh.slice(0, Math.max(0, cfg.maxPerPage - st.n));
+    st.n += take.length;
+    for (const c of take) {
+      const it = await save(
+        { query: { text: c.text, surface: c.surface, reading: c.reading, pos: c.pos, lang: c.lang, sentence: c.sentence, url: w.url, title: w.title }, status: cfg.status, tags: cfg.tags, rules: cfg.ruleIds, quick: true },
+        sender,
+      );
+      out.added.push({ id: it.id, text: it.text });
+    }
+    if (out.added.length && sender?.tab?.id != null) hub.sendTab(sender.tab.id, "collected", { added: out.added, tags: cfg.tags }, 0).catch(() => {});
+    return out;
+  }
+
+  // suggest: local candidates of this page (merged across frames, capped per page)
+  const existing = await store("list", { collection: CANDIDATES, key: w.pageKey });
+  const have = new Set(existing.map((c) => c.id));
+  const room = Math.max(0, cfg.maxPerPage - existing.length);
+  const now = Date.now();
+  const records = fresh
+    .filter((c) => !have.has(candId(w.pageKey, c.id)))
+    .slice(0, room)
+    .map((c) => ({
+      collection: CANDIDATES,
+      id: candId(w.pageKey, c.id),
+      key: w.pageKey,
+      item: c.id,
+      lang: c.lang,
+      text: c.text,
+      surface: c.surface,
+      ...(c.reading ? { reading: c.reading } : {}),
+      ...(c.pos ? { pos: c.pos } : {}),
+      sentence: c.sentence,
+      count: c.count,
+      url: w.url,
+      title: w.title,
+      frame: w.frame,
+      rules: cfg.ruleIds,
+      tags: cfg.tags,
+      status: cfg.status,
+      at: now,
+      createdAt: now,
+      updatedAt: now,
+      deleted: false,
+      syncExclude: true,
+    }));
+  if (records.length) {
+    await store("merge", { records });
+    pruneCandidates().catch(() => {});
+    if (sender?.tab?.id != null) hub.sendTab(sender.tab.id, "candidatesChanged", { n: records.length }, 0).catch(() => {});
+  }
+  out.candidates = existing.length + records.length;
+  return out;
+}
+
+/** Suggestions of the sender's page, minus words saved / ignored since. */
+async function pageCandidates(_, sender) {
+  const pageKey = normalizeUrl(sender?.tab?.url ?? "");
+  const [list, items, ign] = await Promise.all([store("list", { collection: CANDIDATES, key: pageKey }), allItems(true), ignoredIds()]);
+  const saved = new Set(items.map((i) => i.id));
+  return list.filter((c) => !saved.has(c.item) && !ign.has(c.item)).sort((a, b) => (b.count ?? 1) - (a.count ?? 1) || a.text.localeCompare(b.text));
+}
+
+async function candidatesById(ids, sender) {
+  const pageKey = normalizeUrl(sender?.tab?.url ?? "");
+  const want = new Set(ids);
+  return (await store("list", { collection: CANDIDATES, key: pageKey })).filter((c) => want.has(c.id));
+}
+
+/** Bounded parallelism (meaning snapshots for several words). */
+async function each(list, n, fn) {
+  const out = [];
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, list.length) }, async () => {
+      while (i < list.length) {
+        const k = i++;
+        out[k] = await fn(list[k]).catch(() => null);
+      }
+    }),
+  );
+  return out;
+}
+
 // ---------- handlers ----------
 
-async function save({ query, status } = {}, sender) {
+async function save({ query, status, tags, rules, quick } = {}, sender) {
   if (!query?.text) throw new Error("Không có từ để lưu");
   const lang = query.lang || "und";
   const id = itemId(lang, query.text);
@@ -182,16 +353,20 @@ async function save({ query, status } = {}, sender) {
     if (status && status !== cur.status) patch.status = status;
     const surf = normalizeText(query.surface ?? "", lang);
     if (surf && surf !== cur.text && !(cur.forms ?? []).includes(surf) && (cur.forms?.length ?? 0) < 8) patch.forms = [...(cur.forms ?? []), surf];
+    if (tags?.some((t) => !(cur.tags ?? []).includes(t))) patch.tags = [...new Set([...(cur.tags ?? []), ...tags])];
+    if (rules?.some((r) => !(cur.rules ?? []).includes(r))) patch.rules = [...new Set([...(cur.rules ?? []), ...rules])];
     invalidate();
     return Object.keys(patch).length ? store("patch", { collection: ITEMS, id, patch }) : cur;
   }
   const w = where(query, sender);
-  const { now, late } = await snapshot({ ...query, lang });
+  const { now, late } = quick ? { now: {}, late: null } : await snapshot({ ...query, lang });
   const rec = shapeItem({ ...query, lang, status, url: w.url || query.url }, now);
+  if (tags?.length) rec.tags = [...new Set(tags)];
+  if (rules?.length) rec.rules = [...new Set(rules)];
   const saved = await store("put", { collection: ITEMS, record: rec });
   invalidate();
   // where it was saved = the first sighting
-  recordSightings([{ id: saved.id, sentence: query.sentence, form: query.surface, lang }], w).catch(() => {});
+  if (w.url) recordSightings([{ id: saved.id, sentence: query.sentence, form: query.surface, lang }], w, sender).catch(() => {});
   late?.then(async (more) => {
     const r = await store("get", { collection: ITEMS, id });
     if (!r) return;
@@ -219,9 +394,16 @@ export default {
   init(h) {
     hub = h;
     chrome.tabs.onUpdated.addListener((tabId, info) => {
-      if (info.status === "loading") withLock(tabId, () => session.remove(HITS(tabId))).catch(() => {});
+      if (info.status !== "loading") return;
+      withLock(tabId, () => session.remove(HITS(tabId))).catch(() => {});
+      forgetTab(tabId);
+      autoCount.delete(tabId);
     });
-    chrome.tabs.onRemoved.addListener((tabId) => withLock(tabId, () => session.remove(HITS(tabId))).catch(() => {}));
+    chrome.tabs.onRemoved.addListener((tabId) => {
+      withLock(tabId, () => session.remove(HITS(tabId))).catch(() => {});
+      forgetTab(tabId);
+      autoCount.delete(tabId);
+    });
   },
   handlers: {
     index,
@@ -247,7 +429,7 @@ export default {
     /** A frame saw notebook words: [{ id, sentence, form, lang }] (once per page load per item). */
     async sight(p, sender) {
       if (!(await hub.getSettings()).recordSightings) return 0;
-      return recordSightings(p?.hits ?? [], where(p, sender));
+      return recordSightings(p?.hits ?? [], where(p, sender), sender);
     },
     /** Notebook / panel: local stats per item. */
     async stats() {
@@ -291,6 +473,45 @@ export default {
     togglePanel: (_, sender) => hub.sendTab(sender.tab.id, "panel", {}, 0),
     /** Menu "Lưu từ": ask every frame of the tab; the one holding a selection saves it. */
     saveSelectionInTab: (_, sender) => hub.sendTab(sender.tab.id, "saveSelection", {}),
+
+    // ---- auto-collection by URL rules ----
+    /** Does a rule match this tab's page? (frames ask before reading their text) */
+    async collectCheck({ url } = {}, sender) {
+      const cfg = await rulesFor(sender, url);
+      return cfg ? { mode: cfg.mode, langs: cfg.langs } : null;
+    },
+    collect,
+    pageCandidates,
+    /** Panel "Thêm đã chọn": suggestions → items with the rules' tags / status (meaning snapshot each). */
+    async addCandidates({ ids = [] } = {}, sender) {
+      const cands = await candidatesById(ids, sender);
+      const added = await each(cands, 4, (c) =>
+        save({ query: { text: c.text, surface: c.surface, reading: c.reading, pos: c.pos, lang: c.lang, sentence: c.sentence, url: c.url, title: c.title }, status: c.status, tags: c.tags, rules: c.rules }, sender),
+      );
+      return added.filter(Boolean).map((it) => it.id);
+    },
+    /** Panel "Bỏ qua": never suggest these words again (local list). */
+    async ignoreCandidates({ ids = [] } = {}, sender) {
+      const cands = await candidatesById(ids, sender);
+      const now = Date.now();
+      if (cands.length)
+        await store("merge", {
+          records: cands.map((c) => ({ collection: IGNORED, id: c.item, key: c.lang, lang: c.lang, text: c.text, at: now, createdAt: now, updatedAt: now, deleted: false, syncExclude: true })),
+        });
+      return cands.length;
+    },
+    ignoredList: () => store("list", { collection: IGNORED }),
+    async unignore({ ids = [] } = {}) {
+      for (const id of ids) await store("remove", { collection: IGNORED, id });
+      return ids.length;
+    },
+    /** Toast "Hoàn tác": remove the items an auto rule just added. */
+    async undoAuto({ ids = [] } = {}) {
+      for (const id of ids) await remove({ id });
+      return ids.length;
+    },
+    /** Panel "Quét lại" / SPA navigation: every frame of the tab collects again. */
+    recollectTab: (_, sender) => hub.sendTab(sender.tab.id, "recollect", {}).then(() => true, () => false),
 
     // ---- Japanese: confirm candidates with furigana's tokenizer (one batched call) ----
     /** { cands: [{ text, offset }] } → [token covering text[offset] | null] */

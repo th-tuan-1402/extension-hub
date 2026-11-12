@@ -146,7 +146,7 @@ export function matchLatin(text, index, { max = Infinity } = {}) {
   return out;
 }
 
-const KANJI = /[㐀-䶿一-鿿豈-﫿々〆ヵヶ]/;
+const KANJI = /[㐀-䶿一-鿿豈-﫿々〆ヵヶ]/;
 const KANA = /^[ぁ-ゖァ-ヺー]+$/;
 const INFLECTING = /^(動詞|形容詞)/;
 
@@ -359,13 +359,15 @@ export function statsOf(sightings) {
 
 // ---------------- notebook filters ----------------
 
-/** f = { q, langs:Set, statuses:Set, sites:Set, from, to (ms), sort } ; stats from statsOf(). */
+/** f = { q, langs:Set, statuses:Set, tags:Set, rules:Set, sites:Set, from, to (ms), sort } ; stats from statsOf(). */
 export function applyFilter(items, f = {}, stats = {}) {
   const q = normalizeText(f.q ?? "", "en");
   let out = items.filter((it) => {
     if (it.deleted) return false;
     if (f.langs?.size && !f.langs.has(it.lang)) return false;
     if (f.statuses?.size && !f.statuses.has(it.status)) return false;
+    if (f.tags?.size && !(it.tags ?? []).some((t) => f.tags.has(t))) return false;
+    if (f.rules?.size && !(it.rules ?? []).some((r) => f.rules.has(r))) return false;
     const t = it.firstSeen ?? it.createdAt ?? 0;
     if (f.from && t < f.from) return false;
     if (f.to && t > f.to) return false;

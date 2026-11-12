@@ -22,6 +22,12 @@ export default {
     maxMarks: 300, // số chỗ đánh dấu tối đa mỗi khung trang
     maxScanChars: 200000, // chỉ quét chừng này ký tự đầu của mỗi khung trang
     recordSightings: true, // ghi lại trang / câu mỗi lần gặp từ (chỉ trên máy này)
+    // Thu thập từ tự động theo URL (regex)
+    rules: [], // [{ id, name, enabled, pattern, flags, tags[], langs[], mode: "suggest"|"auto", status, maxPerPage, minLen }]
+    collectLangs: ["ja", "en"], // ngôn ngữ cần thu thập (luật có langs riêng thì dùng của luật)
+    jaLevel: 3, // chỉ lấy từ tiếng Nhật có chữ Hán từ mức JLPT này trở lên (5 = N5 = lấy hết … 1 = chỉ N1)
+    collectKatakana: true, // lấy cả từ katakana (từ mượn) ≥ 3 ký tự
+    enSkipCommon: true, // bỏ từ tiếng Anh thông dụng (danh sách data/en-common.txt)
     // AnkiConnect (tắt mặc định)
     ankiEnabled: false,
     ankiUrl: "http://127.0.0.1:8765",

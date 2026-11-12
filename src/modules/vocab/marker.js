@@ -14,7 +14,7 @@ import { buildLatinIndex, buildCjkIndex, matchLatin, findCjk, resolveOverlaps, s
 export const MARK = "lhv-m";
 const STYLE_ID = "lens-hub-vocab-style";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-const KANJI = /[㐀-䶿一-鿿豈-﫿々〆ヵヶ]/;
+const KANJI = /[㐀-䶿一-鿿豈-﫿々〆ヵヶ]/;
 const SKIP = new Set([
   "SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "INPUT", "SELECT", "OPTION", "TITLE", "RT", "RP",
   "IFRAME", "OBJECT", "EMBED", "CANVAS", "VIDEO", "AUDIO", "BUTTON", "CODE", "PRE", "KBD", "SAMP",
@@ -24,7 +24,7 @@ const INLINE = new Set([
   "S", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "WBR", "INS", "DEL",
 ]);
 
-function skipEl(el) {
+export function skipEl(el) {
   const tag = el.tagName;
   return (
     SKIP.has(tag) ||
@@ -36,7 +36,7 @@ function skipEl(el) {
 }
 
 /** Closest ancestor that starts a new line (block boundary → "\n" between text runs). */
-function blockOf(el) {
+export function blockOf(el) {
   while (el && (INLINE.has(el.tagName) || el.tagName.includes("-"))) el = el.parentElement;
   return el;
 }

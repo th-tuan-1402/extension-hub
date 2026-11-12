@@ -15,7 +15,7 @@ let items = [];
 let sightings = new Map(); // itemId → sightings
 let stats = {};
 let shown = [];
-const f = { q: "", langs: new Set(), statuses: new Set(), sites: new Set(), from: 0, to: 0, sort: "recent" };
+const f = { q: "", langs: new Set(), statuses: new Set(), tags: new Set(), rules: new Set(), sites: new Set(), from: 0, to: 0, sort: "recent" };
 
 function toast(text) {
   $("toast").textContent = text;
@@ -53,6 +53,11 @@ function drawFilters() {
     const all = new Set([siteOf(it.url ?? ""), ...(stats[it.id]?.sites ?? [])].filter(Boolean));
     for (const s of all) sites.set(s, (sites.get(s) ?? 0) + 1);
   }
+  const tagN = new Map();
+  for (const it of items) for (const t of it.tags ?? []) tagN.set(t, (tagN.get(t) ?? 0) + 1);
+  const ruleN = new Map();
+  for (const it of items) for (const r of it.rules ?? []) ruleN.set(r, (ruleN.get(r) ?? 0) + 1);
+  const ruleName = (id) => (settings.rules ?? []).find((r) => r.id === id)?.name ?? `(luật đã xoá: ${id})`;
   const day = (key, end) =>
     h("input", {
       type: "date",
@@ -69,6 +74,10 @@ function drawFilters() {
     h("div", { class: "opts", dataset: { f: "status" } }, ...STATUSES.map((st) => opt(STATUS_LABEL[st], f.statuses, st, count((i) => i.status === st)))),
     h("h3", {}, "Ngôn ngữ"),
     h("div", { class: "opts", dataset: { f: "lang" } }, ...langs.map((l) => opt(LANG_LABEL[l] ?? l, f.langs, l, count((i) => i.lang === l)))),
+    tagN.size ? h("h3", {}, "Thẻ") : null,
+    tagN.size ? h("div", { class: "opts", dataset: { f: "tag" } }, ...[...tagN].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t, k]) => opt(`#${t}`, f.tags, t, k))) : null,
+    ruleN.size ? h("h3", {}, "Nguồn: luật thu thập") : null,
+    ruleN.size ? h("div", { class: "opts", dataset: { f: "rule" } }, ...[...ruleN].map(([r, k]) => opt(`luật ${ruleName(r)}`, f.rules, r, k))) : null,
     sites.size ? h("h3", {}, "Trang web") : null,
     sites.size
       ? h("div", { class: "opts", dataset: { f: "site" } }, ...[...sites].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([s, n]) => opt(s, f.sites, s, n)))

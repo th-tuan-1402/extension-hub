@@ -1,5 +1,6 @@
 // Options tab "Sổ từ": marking, annotations per language, colors, limits, AnkiConnect.
 import { STATUSES, STATUS_LABEL } from "./model.js";
+import { rulesCard, ignoredCard } from "./options-rules.js";
 
 const LANGS = [
   ["ja", "Nhật"],
@@ -82,6 +83,8 @@ export default {
         ui.row("Nhật: Hán Việt", "Lấy từ Mazii khi lưu (nếu có).", annot("ja", "hanviet")),
         ui.row("Anh: IPA", "Phiên âm Mỹ sau từ.", annot("en", "ipa")),
       ),
+      rulesCard(api, () => s, save),
+      ignoredCard(api),
       ankiCard(api, () => s, save),
     );
   },
