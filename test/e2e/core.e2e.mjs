@@ -62,6 +62,40 @@ export default async function (h) {
   h.check("core: toggle item reflects state", (await lookupBtn.evaluate((b) => b.getAttribute("aria-checked"))) === "true");
   await pg.keyboard.press("Escape");
 
+  // menu layout: group a module → group button on the ring, its items in the arc; pinning one to the
+  // ring takes it out of the group
+  await h.setSettings("core", { menu: { "furigana:toggle": "group" } });
+  await pg.waitForTimeout(300);
+  await h.menuButton(pg, "core:lookup");
+  const grouped = await pg.evaluate(() => {
+    const root = document.querySelector("lens-hub-fab").shadowRoot;
+    return {
+      onRing: !!root.querySelector('.menu [data-id="furigana:toggle"]'),
+      group: !!root.querySelector('.menu [data-group="furigana"]'),
+    };
+  });
+  const inArc = await (await h.menuButton(pg, "furigana:toggle")).evaluate((b) => !!b?.closest(".sub"));
+  await pg.keyboard.press("Escape"); // closes the arc
+  const arcClosed = await pg.evaluate(() => document.querySelector("lens-hub-fab").shadowRoot.querySelector(".sub").hidden);
+  await pg.keyboard.press("Escape"); // closes the ring
+  h.check("core: grouped module → group button + arc", !grouped.onRing && grouped.group && inArc && arcClosed, JSON.stringify({ ...grouped, inArc, arcClosed }));
+  await h.setSettings("core", { menu: { "furigana:toggle": "hidden" } });
+  await pg.waitForTimeout(300);
+  await h.menuButton(pg, "core:lookup");
+  const hiddenState = await pg.evaluate(() => {
+    const root = document.querySelector("lens-hub-fab").shadowRoot;
+    return {
+      item: !!root.querySelector('[data-id="furigana:toggle"]'),
+      group: !!root.querySelector('[data-group="furigana"]'),
+      ring: [...root.querySelectorAll(".menu .item")].map((n) => n.dataset.id),
+    };
+  });
+  await pg.keyboard.press("Escape");
+  h.check("core: hidden menu item", !hiddenState.item && !hiddenState.group, JSON.stringify(hiddenState));
+  await h.setSettings("core", { menu: {} });
+  const catalog = await h.sw.evaluate(async () => (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"]?.map((i) => `${i.module}:${i.id}`));
+  h.check("core: menu catalog published for options", catalog?.includes("furigana:toggle") && catalog?.includes("core:options"), String(catalog));
+
   // module manager: turning a module off hides its menu item live
   await h.setSettings("furigana", { enabled: false });
   await pg.waitForTimeout(300);

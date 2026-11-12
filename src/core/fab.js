@@ -4,6 +4,9 @@
 //   label = full name; shown under the icon when ≤ SHORT_MAX chars (or `short` given), else as a hover tip
 import { h } from "./dom.js";
 import { setSettings } from "./settings.js";
+import { layout, arcAngles } from "./menu-layout.js";
+import { META } from "./registry.meta.js";
+import { MODULE_ICONS } from "./icons.js";
 
 const SHORT_MAX = 9;
 const BTN = 46; // item diameter
@@ -36,6 +39,16 @@ const STYLE = `
 .close { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; border-radius: 50%;
   border: 0; background: rgb(255 255 255 / .08); color: #bbb; font-size: 18px; cursor: pointer; }
 .close:hover { color: #fff; background: rgb(255 255 255 / .16); }
+.grp .ib { position: relative; }
+.grp .ib::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px;
+  border-radius: 50%; background: currentColor; opacity: .75; }
+.grp.active .ib { background: rgb(255 255 255 / .3); box-shadow: 0 0 0 2px rgb(255 255 255 / .5); }
+.sub { position: fixed; inset: 0; pointer-events: none; }
+.sub[hidden] { display: none; }
+.sub svg.band { position: fixed; overflow: visible; pointer-events: none; filter: drop-shadow(0 8px 18px rgb(0 0 0 / .3)); }
+.sub svg.band path { fill: var(--ring); pointer-events: auto; }
+.sub .item { position: fixed; pointer-events: auto; animation: pop .14s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
 `;
 
 const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="7" height="9" rx="1.5"/><rect x="13" y="10" width="7" height="9" rx="1.5"/><path d="M6 6h12"/></svg>`;
@@ -55,7 +68,11 @@ export function createFab(core, isEnabled = () => true) {
   let host = null;
   let wrap = null;
   let menu = null;
+  let sub = null; // group arc layer
   let isOpen = false;
+  let openGroup = null; // module whose arc is showing
+  let geom = null; // { cx, cy, r } of the open ring (viewport coords)
+  let groups = {};
 
   function build() {
     host = document.createElement("lens-hub-fab");
@@ -63,7 +80,8 @@ export function createFab(core, isEnabled = () => true) {
     const fab = h("button", { class: "fab", title: "Lens Hub", "aria-label": "Lens Hub", "aria-haspopup": "menu" });
     fab.innerHTML = LOGO;
     menu = h("div", { class: "menu", role: "menu" });
-    wrap = h("div", { class: "wrap" }, menu, fab);
+    sub = h("div", { class: "sub", role: "menu", hidden: true });
+    wrap = h("div", { class: "wrap" }, menu, sub, fab);
     root.append(h("style", {}, STYLE), wrap);
     document.documentElement.append(host);
     position(cfg.fabPos);
@@ -72,7 +90,8 @@ export function createFab(core, isEnabled = () => true) {
       if (isOpen && e.target !== host) close();
     });
     document.addEventListener("keydown", (e) => {
-      if (isOpen && e.key === "Escape") close();
+      if (!isOpen || e.key !== "Escape") return;
+      openGroup ? closeGroup() : close();
     });
   }
 
@@ -151,8 +170,93 @@ export function createFab(core, isEnabled = () => true) {
     return node;
   }
 
+  function groupNode(g, x, y) {
+    const short = g.label.length <= SHORT_MAX ? g.label : null;
+    const node = h("div", { class: "item grp", style: { left: `${x}px`, top: `${y}px` }, dataset: { id: g.id, group: g.group } });
+    const btn = h("button", { class: "ib", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": `${g.label} (nhóm)` });
+    btn.append(iconNode(g.icon, g.label));
+    btn.addEventListener("click", () => (openGroup === g.group ? closeGroup() : showGroup(g.group)));
+    node.append(btn);
+    if (short) node.append(h("span", { class: "lbl" }, short));
+    node.append(h("span", { class: "tip", role: "tooltip" }, `${g.label} — ${groups[g.group].length} mục`));
+    return node;
+  }
+
+  /**
+   * Direction of a group arc: straight up if every item fits on screen, else rotate step by step
+   * toward the screen centre (both ways) until it fits; last resort: face the centre.
+   */
+  function arcDirection(cx, cy, rMid, n) {
+    const m = BTN / 2 + 14;
+    const fits = (dir) =>
+      arcAngles(n, rMid, dir, BTN + 20).every((a) => {
+        const x = cx + rMid * Math.cos(a);
+        const y = cy + rMid * Math.sin(a);
+        return x > m && x < innerWidth - m && y > m && y < innerHeight - m;
+      });
+    const up = -Math.PI / 2;
+    for (let k = 0; k <= 12; k++) {
+      for (const d of k ? [up + (k * Math.PI) / 12, up - (k * Math.PI) / 12] : [up]) if (fits(d)) return d;
+    }
+    return Math.atan2(innerHeight / 2 - cy, innerWidth / 2 - cx);
+  }
+
+  /** The module's arc: a band just outside the ring (see arcDirection). */
+  function showGroup(mod) {
+    const list = groups[mod] ?? [];
+    if (!list.length || !geom) return;
+    openGroup = mod;
+    for (const n of menu.querySelectorAll(".grp")) {
+      const on = n.dataset.group === mod;
+      n.classList.toggle("active", on);
+      n.querySelector(".ib").setAttribute("aria-expanded", String(on));
+    }
+    const { cx, cy, r } = geom;
+    const rIn = r + 6;
+    const rMid = rIn + 36;
+    const rOut = rIn + 72;
+    const angles = arcAngles(list.length, rMid, arcDirection(cx, cy, rMid, list.length), BTN + 20);
+    const pad = (BTN / 2 + 10) / rMid;
+    const a0 = angles[0] - pad;
+    const a1 = angles.at(-1) + pad;
+    const pt = (rad, a) => `${(rad * Math.cos(a)).toFixed(1)} ${(rad * Math.sin(a)).toFixed(1)}`;
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "band");
+    svg.setAttribute("width", "1");
+    svg.setAttribute("height", "1");
+    Object.assign(svg.style, { left: `${cx}px`, top: `${cy}px` });
+    const path = document.createElementNS(svgNS, "path");
+    path.setAttribute("d", `M ${pt(rOut, a0)} A ${rOut} ${rOut} 0 ${large} 1 ${pt(rOut, a1)} L ${pt(rIn, a1)} A ${rIn} ${rIn} 0 ${large} 0 ${pt(rIn, a0)} Z`);
+    svg.append(path);
+    const nodes = list.map((it, i) => itemNode(it, cx + rMid * Math.cos(angles[i]), cy + rMid * Math.sin(angles[i]) - 6));
+    sub.replaceChildren(svg, ...nodes);
+    sub.dataset.group = mod;
+    sub.hidden = false;
+  }
+
+  function closeGroup() {
+    openGroup = null;
+    if (sub) {
+      sub.hidden = true;
+      sub.replaceChildren();
+      delete sub.dataset.group;
+    }
+    for (const n of menu?.querySelectorAll(".grp") ?? []) {
+      n.classList.remove("active");
+      n.querySelector(".ib").setAttribute("aria-expanded", "false");
+    }
+  }
+
   function render() {
-    const list = items.filter((it) => isEnabled(it.module)).sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+    const enabledItems = items.filter((it) => isEnabled(it.module));
+    const modules = Object.fromEntries(
+      Object.values(META).map((m) => [m.id, { title: m.title, icon: m.icon ?? MODULE_ICONS[m.id] }]),
+    );
+    const res = layout(enabledItems, cfg.menu ?? {}, modules);
+    groups = res.groups;
+    const list = res.ring;
     const n = Math.max(list.length, 1);
     const R = Math.max(74, Math.ceil((n * (BTN + 22)) / (2 * Math.PI))); // ring radius fits all items
     const D = 2 * R + BTN + 34; // menu diameter (room for labels)
@@ -163,9 +267,12 @@ export function createFab(core, isEnabled = () => true) {
     const left = Math.min(Math.max(8, bx - c), innerWidth - D - 8);
     const top = Math.min(Math.max(8, by - c), innerHeight - D - 8);
     Object.assign(menu.style, { width: `${D}px`, height: `${D}px`, left: `${left}px`, top: `${top}px` });
+    geom = { cx: left + c, cy: top + c, r: c };
     const nodes = list.map((it, i) => {
       const a = -Math.PI / 2 + (2 * Math.PI * i) / n; // start at 12 o'clock, clockwise
-      return itemNode(it, c + R * Math.cos(a), c + R * Math.sin(a) - 6);
+      const x = c + R * Math.cos(a);
+      const y = c + R * Math.sin(a) - 6;
+      return it.group ? groupNode(it, x, y) : itemNode(it, x, y);
     });
     menu.replaceChildren(h("button", { class: "close", "aria-label": "Đóng", onclick: close }, "×"), ...nodes);
   }
@@ -173,12 +280,14 @@ export function createFab(core, isEnabled = () => true) {
   function open() {
     if (!host) build();
     host.hidden = false;
+    closeGroup();
     render();
     isOpen = true;
     wrap.classList.add("open");
   }
   function close() {
     if (!wrap) return;
+    closeGroup();
     isOpen = false;
     wrap.classList.remove("open");
     if (!cfg.showFab) host.hidden = true;
@@ -194,8 +303,16 @@ export function createFab(core, isEnabled = () => true) {
       for (let i = items.length - 1; i >= 0; i--) if (items[i].module === module) items.splice(i, 1);
     },
     open,
+    /** Items as registered (for the options page's "Menu nổi" card). */
+    catalog: () =>
+      items.map(({ module, id, label, short, icon, type, order }) => ({ module, id, label, short, icon, type, order })),
     update(s) {
+      const relayout = JSON.stringify(s.menu ?? {}) !== JSON.stringify(cfg.menu ?? {});
       cfg = s;
+      if (relayout && isOpen) {
+        closeGroup();
+        render();
+      }
       if (cfg.showFab && !host) build();
       if (host) host.hidden = !cfg.showFab && !isOpen;
       if (host && s.fabPos) position(s.fabPos);

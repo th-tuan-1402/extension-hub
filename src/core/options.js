@@ -6,6 +6,7 @@ import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
 import { call } from "./rpc.js";
 import { h } from "./dom.js";
 import { normalizeCombo, comboOf } from "./shortcuts.js";
+import { defaultPlacement, placementOf, GROUP_FROM } from "./menu-layout.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,6 +83,7 @@ async function renderCore(el) {
       ui.row("Hiện nút nổi", "Ẩn đi thì bấm nút Lens Hub trên thanh công cụ để mở menu.", ui.switch(s.showFab, (v) => api.save({ showFab: v }))),
       ui.row("Vị trí", "Kéo nút trên trang để đổi chỗ.", h("button", { class: "btn", onclick: () => api.save({ fabPos: null }) }, "Về mặc định")),
     ),
+    await menuCard(),
   );
 }
 
@@ -122,6 +124,64 @@ async function partsCard() {
     );
   }
   return ui.card("Nội dung trong popup", h("p", { class: "hint" }, "Bỏ chọn để ẩn. Cũng bật / tắt nhanh được bằng các chip ở đầu popup."), ...rows);
+}
+
+// ---------- floating menu layout (in tab "Chung") ----------
+
+async function menuCard() {
+  const api = apiFor("core");
+  const box = h("div");
+  const catalog = (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"] ?? [];
+  async function draw() {
+    const menu = (await api.getSettings()).menu ?? {};
+    const count = {};
+    for (const it of catalog) count[it.module] = (count[it.module] ?? 0) + 1;
+    const byModule = {};
+    for (const it of catalog) (byModule[it.module] ??= []).push(it);
+    const label = { main: "Menu chính", group: "Gom theo module", hidden: "Ẩn" };
+    box.replaceChildren(
+      ...Object.entries(byModule).map(([mod, list]) =>
+        h(
+          "div",
+          { class: "menu-mod" },
+          h("h3", {}, META[mod]?.title ?? mod),
+          ...list
+            .sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
+            .map((it) => {
+              const key = `${mod}:${it.id}`;
+              const fixed = key === "core:options";
+              const def = defaultPlacement(it, count);
+              const cur = placementOf(it, menu, count);
+              const select = h(
+                "select",
+                {
+                  dataset: { menuItem: key },
+                  disabled: fixed,
+                  onchange: async (e) => {
+                    const next = { ...menu };
+                    if (e.target.value === def) delete next[key];
+                    else next[key] = e.target.value;
+                    await api.save({ menu: next });
+                    draw();
+                  },
+                },
+                ...(mod === "core" ? ["main", "hidden"] : ["main", "group", "hidden"]).map((v) =>
+                  h("option", { value: v, selected: v === cur }, `${label[v]}${v === def ? " (mặc định)" : ""}`),
+                ),
+              );
+              return ui.row(it.label, fixed ? "Luôn ở menu chính." : null, select);
+            }),
+        ),
+      ),
+    );
+  }
+  await draw();
+  return ui.card(
+    "Menu nổi",
+    h("p", { class: "hint" }, `Chọn vị trí từng nút: ngay trên menu chính, gom vào nút của module (bấm vào sẽ mở một cung phía trên menu), hoặc ẩn. Mặc định: module có từ ${GROUP_FROM} nút trở lên được gom. Nút đã ở menu chính sẽ không lặp lại trong nhóm.`),
+    catalog.length ? box : h("p", { class: "hint" }, "Mở một trang web bất kỳ một lần để danh sách nút hiện ở đây."),
+    h("div", { class: "row" }, h("span"), h("button", { class: "btn", onclick: async () => (await api.save({ menu: {} }), draw()) }, "Về mặc định")),
+  );
 }
 
 // ---------- module manager (in tab "Chung") ----------

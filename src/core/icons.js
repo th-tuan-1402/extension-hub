@@ -16,3 +16,14 @@ export const ICONS = {
   translate: svg('<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 3-3 7-6 9"/><path d="m13 21 4-9 4 9M14.5 18h5"/>'),
   sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>'),
 };
+
+/** Icon of a module's group button in the floating menu (meta.icon overrides). */
+export const MODULE_ICONS = {
+  furigana: ICONS.ruby,
+  capture: ICONS.camera,
+  highlight: ICONS.highlight,
+  store: ICONS.sync,
+  translate: ICONS.translate,
+  mazii: ICONS.search,
+  ipa: ICONS.sound,
+};

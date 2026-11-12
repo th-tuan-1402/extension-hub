@@ -99,4 +99,15 @@ async function main() {
     });
     await start(id);
   }
+
+  // Let the options page list the menu items modules registered (they exist only at runtime).
+  if (fab) {
+    const KEY = "core:menuCatalog";
+    const now = fab.catalog();
+    const prev = (await chrome.storage.local.get(KEY))[KEY] ?? [];
+    const merged = new Map(prev.map((i) => [`${i.module}:${i.id}`, i]));
+    for (const i of now) merged.set(`${i.module}:${i.id}`, i);
+    const next = [...merged.values()];
+    if (JSON.stringify(next) !== JSON.stringify(prev)) await chrome.storage.local.set({ [KEY]: next });
+  }
 }

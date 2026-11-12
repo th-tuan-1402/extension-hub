@@ -88,6 +88,16 @@ export async function createHarness({ headed = false } = {}) {
         fab.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
       });
       await page.waitForTimeout(250);
+      // grouped items live in the module's arc: open the group first
+      const found = await page.evaluate((id) => {
+        const root = document.querySelector("lens-hub-fab").shadowRoot;
+        if (root.querySelector(`[data-id="${id}"] .ib`)) return true;
+        const grp = root.querySelector(`.menu [data-group="${id.split(":")[0]}"] .ib`);
+        if (!grp) return false;
+        if (root.querySelector(".sub")?.dataset.group !== id.split(":")[0] || root.querySelector(".sub").hidden) grp.click();
+        return true;
+      }, itemId);
+      if (found) await page.waitForTimeout(150);
       return page.evaluateHandle(
         (id) => document.querySelector("lens-hub-fab").shadowRoot.querySelector(`[data-id="${id}"] .ib`),
         itemId,

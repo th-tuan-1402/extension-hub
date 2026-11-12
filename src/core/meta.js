@@ -15,5 +15,6 @@ export default {
     fabPos: null, // { x, y } tỉ lệ 0..1 của viewport
     providerOrder: ["mazii", "translate", "ipa"], // thứ tự thẻ trong popup
     shortcuts: {}, // { "<module>:<id>": "Alt+Shift+S" | "" } — ghi đè meta.shortcuts[].default
+    menu: {}, // { "<module>:<id>": "main" | "group" | "hidden" } — vị trí nút trong menu nổi (menu-layout.js)
   },
 };
