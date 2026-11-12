@@ -63,10 +63,7 @@ export default async function (h) {
   h.check("furigana: page-updated text node re-furiganated", react.includes("新") && !react.includes("最初"), react);
 
   // Toggle off via the floating menu item (top frame) → all frames revert.
-  await pg.evaluate(() => document.querySelector("lens-hub-fab").shadowRoot.querySelector(".btn").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })));
-  await pg.evaluate(() => document.querySelector("lens-hub-fab").shadowRoot.querySelector(".btn").dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })));
-  await pg.waitForTimeout(300);
-  const item = await pg.evaluateHandle(() => document.querySelector("lens-hub-fab").shadowRoot.querySelector('[data-id="furigana:toggle"]'));
+  const item = await h.menuButton(pg, "furigana:toggle");
   const wasOn = await item.evaluate((e) => e?.getAttribute("aria-checked"));
   await item.evaluate((e) => e.click());
   await pg.waitForTimeout(600);

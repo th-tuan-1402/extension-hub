@@ -36,6 +36,7 @@ hub.offscreen(method, payload)      // call this module's offscreen handler
 hub.getSettings() / hub.setSettings(patch)
 hub.getSecret() / hub.setSecret(patch)
 hub.sendTab(tabId, method, payload, frameId?)   // → this module's ctx.onMessage in that tab
+hub.broadcast(type, payload)                     // → ctx.onEvent / api.onEvent everywhere
 hub.injectContent(tabId)
 ```
 
@@ -50,9 +51,38 @@ ctx.onSettings(cb)                      // settings changed (ctx.settings update
 ctx.call(method, payload)               // → this module's background handler (Promise)
 ctx.callModule(mod, method, payload)    // → another module's background handler
 ctx.onMessage(method, fn)               // handle hub.sendTab(...)
-ctx.menu.add({ id, label, type: "toggle"|"action", get?, set?(on), run?, order? })   // top frame only
+ctx.onEvent(type, fn)                   // handle hub.broadcast(type, payload) — e.g. "store:changed"
+ctx.menu.add({ id, label, icon, short?, type: "toggle"|"action", get?, set?(on), run?, order? })   // top frame only
 ctx.lookup.provide({ id, label, langs: ["ja"|"en"|"*"], css?, lookup(query) => Node|null })
+ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 ```
+
+### Enable / disable
+
+`meta.defaults.enabled` (default `true`) is the module switch shown in options › Chung › Module.
+The core does not start a disabled module, starts it live when it is turned on, and on turn-off
+calls the optional `export default { destroy() }` of `content.js` (remove your DOM / listeners there)
+while hiding its menu items, popup sections, shortcuts and tab messages.
+
+### Floating menu items
+
+The menu is a ring of round icon buttons. `icon` = extension-owned SVG markup (24×24, `stroke="currentColor"`;
+shared set in `src/core/icons.js`) or 1–2 characters. `label` ≤ 9 characters is written under the icon;
+longer labels show as a hover tip — or give a `short` text for under the icon and keep `label` for the tip.
+Toggle items show their on state in accent color.
+
+### Shortcuts
+
+Declare in `meta.js` so the options tab "Phím tắt" can list and rebind them:
+
+```js
+shortcuts: [{ id: "visible", label: "Chụp vùng đang xem", default: "Alt+Shift+V", hint?: "…" }]
+```
+
+Handle in content: `ctx.shortcuts.on("visible", () => ctx.call("captureVisible"))`. Combos are
+`Ctrl+Alt+Shift+Meta+<Key>` (letters/digits by physical key), need a modifier or F1–F12; user overrides
+live in core settings. They fire in the focused frame of a normal web page (not on chrome:// pages).
+Chrome-level commands (work without page focus) can only be declared in `manifest.json` → ask the maintainer.
 
 ### Lookup providers (the shared popup)
 
@@ -78,6 +108,28 @@ query = {
 - Do slow work in background via `ctx.call("lookup", query)` and render the result in content.
 - Japanese tokenization is available to any module: `ctx.callModule("furigana", "wordAt", { text, offset })`
   and `ctx.callModule("furigana", "tokenize", { texts, mode })`.
+
+## Data: the `store` module
+
+Shared local database (IndexedDB in the service worker) — the single source of truth that sync
+channels replicate. Call from content `ctx.callModule("store", m, p)`, from options `api.callModule(...)`,
+from another background via messaging is not needed (import nothing from other modules).
+
+```js
+put({ collection, record })            → record   // id auto (uuid) if missing; sets createdAt/updatedAt
+patch({ collection, id, patch })       → record
+get({ collection, id, includeDeleted? }) → record | null
+list({ collection, key?, since?, includeDeleted? }) → record[]   // key = your secondary lookup (e.g. page URL)
+remove({ collection, id })             → tombstone               // deletions are tombstones so they sync
+changes({ since })                     → record[] across collections (sync / export)
+merge({ records })                     → { applied, skipped }     // last-write-wins by updatedAt
+collections()                          → { [collection]: { total, deleted } }
+```
+
+- Name collections `<module>.<thing>` (e.g. `highlight.items`, `capture.history`).
+- Record fields are yours; reserved: `collection id key createdAt updatedAt deleted syncExclude`.
+- `syncExclude: true` → stays on this device (big blobs such as screenshots).
+- Every write broadcasts `store:changed` `{ collection, ids }` → `ctx.onEvent("store:changed", …)`.
 
 ## Options: `api`
 

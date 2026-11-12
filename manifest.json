@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub",
-  "version": "0.2.0",
-  "description": "Gom công cụ đọc & học ngôn ngữ: furigana, tra từ Nhật (Mazii), dịch, IPA — một nút nổi, một popup.",
+  "version": "0.3.0",
+  "description": "Gom công cụ đọc & học: furigana, tra từ Nhật (Mazii), dịch, IPA, chụp màn hình, highlight, đồng bộ — một nút nổi, một popup.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "scripting", "offscreen", "cookies", "tts", "contextMenus"],
+  "permissions": ["storage", "unlimitedStorage", "scripting", "offscreen", "cookies", "tts", "contextMenus", "downloads", "tabs"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },
   "action": {

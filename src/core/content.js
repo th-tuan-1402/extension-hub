@@ -1,10 +1,15 @@
 // Content bootstrap — runs in every frame (all_frames + match_origin_as_fallback).
 // Builds one `ctx` per module and calls module.init(ctx). See docs/MODULES.md.
+// Modules whose settings say `enabled: false` are not started; turning one on later starts it live,
+// turning one off calls its optional `destroy()` and hides its menu items, providers and shortcuts.
 import { CONTENT } from "./registry.content.js";
+import { META } from "./registry.meta.js";
 import { getAllSettings, getSettings, setSettings, onSettings } from "./settings.js";
 import { call, serve } from "./rpc.js";
 import { createLookup } from "./lookup.js";
 import { createFab } from "./fab.js";
+import { createShortcuts } from "./shortcuts.js";
+import { ICONS } from "./icons.js";
 
 if (!globalThis.__lensHub) {
   globalThis.__lensHub = true;
@@ -15,36 +20,43 @@ async function main() {
   const all = await getAllSettings();
   const isTop = window === window.top;
   const tabHandlers = {}; // mod → method → fn
+  const enabled = (id) => id === "core" || all[id]?.enabled !== false;
 
-  const lookup = createLookup(all.core);
-  const fab = isTop ? createFab(all.core) : null;
+  const lookup = createLookup(all.core, enabled);
+  const fab = isTop ? createFab(all.core, enabled) : null;
+  const shortcuts = createShortcuts(META, all.core, enabled);
 
-  serve("tab", (mod, method) => tabHandlers[mod]?.[method]);
+  serve("tab", (mod, method) => (enabled(mod) ? tabHandlers[mod]?.[method] : undefined));
+  const eventSubs = {}; // type → [{ module, fn }]
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.hub !== "event") return false;
+    for (const s of eventSubs[msg.type] ?? []) if (enabled(s.module)) Promise.resolve().then(() => s.fn(msg.payload)).catch(() => {});
+    return false;
+  });
   tabHandlers.core = { openPanel: () => fab?.open() };
   onSettings("core", (s) => {
+    all.core = s;
     lookup.update(s);
     fab?.update(s);
+    shortcuts.update(s);
   });
 
   fab?.add({
     module: "core",
     id: "lookup",
-    label: "Tra từ (rê chuột / bôi đen)",
+    label: "Tra từ",
+    icon: ICONS.search,
     type: "toggle",
     order: 10,
     get: async () => (await getSettings("core")).lookupEnabled,
     set: (on) => setSettings("core", { lookupEnabled: on }),
   });
-  fab?.add({
-    module: "core",
-    id: "options",
-    label: "Cài đặt",
-    type: "action",
-    order: 1000,
-    run: () => call("core", "openOptions"),
-  });
+  fab?.add({ module: "core", id: "options", label: "Cài đặt", icon: ICONS.gear, type: "action", order: 1000, run: () => call("core", "openOptions") });
 
-  for (const [id, mod] of Object.entries(CONTENT)) {
+  const started = new Set();
+  async function start(id) {
+    if (started.has(id) || !enabled(id)) return;
+    started.add(id);
     const ctx = {
       id,
       isTop,
@@ -53,18 +65,36 @@ async function main() {
       onSettings: (cb) =>
         onSettings(id, (s) => {
           ctx.settings = s;
-          cb(s);
+          if (enabled(id)) cb(s);
         }),
       call: (method, payload) => call(id, method, payload),
       callModule: call,
       onMessage: (method, fn) => ((tabHandlers[id] ??= {})[method] = fn),
       menu: { add: (item) => fab?.add({ ...item, module: id }) },
       lookup: { provide: (provider) => lookup.provide({ ...provider, module: id }) },
+      shortcuts: { on: (sid, fn) => shortcuts.on(`${id}:${sid}`, fn) },
+      onEvent: (type, fn) => (eventSubs[type] ??= []).push({ module: id, fn }),
     };
     try {
-      await mod.init?.(ctx);
+      await CONTENT[id].init?.(ctx);
     } catch (e) {
       console.warn(`[Lens Hub] ${id}`, e);
     }
+  }
+
+  for (const id of Object.keys(CONTENT)) {
+    onSettings(id, (s) => {
+      const was = enabled(id);
+      all[id] = s;
+      if (!was && enabled(id)) start(id);
+      if (was && !enabled(id)) {
+        try {
+          CONTENT[id].destroy?.();
+        } catch (e) {
+          console.warn(`[Lens Hub] destroy ${id}`, e);
+        }
+      }
+    });
+    await start(id);
   }
 }

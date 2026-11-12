@@ -1,8 +1,11 @@
 // GENERATED list — one import per module. Modules never edit this file.
 // Order = load order.
+import store from "../modules/store/offscreen.js";
 import furigana from "../modules/furigana/offscreen.js";
 import ipa from "../modules/ipa/offscreen.js";
 import mazii from "../modules/mazii/offscreen.js";
 import translate from "../modules/translate/offscreen.js";
+import capture from "../modules/capture/offscreen.js";
+import highlight from "../modules/highlight/offscreen.js";
 
-export const OFFSCREEN = { furigana, ipa, mazii, translate };
+export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight };

@@ -21,7 +21,7 @@ const EN_CHAR = /[A-Za-z'’-]/;
 const SENTENCE_END = /[。．！？!?\n]|\.(\s|$)/;
 const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false'])";
 
-export function createLookup(initialCore) {
+export function createLookup(initialCore, isEnabled = () => true) {
   let cfg = initialCore;
   const providers = [];
   const popup = createPopup();
@@ -165,7 +165,7 @@ export function createLookup(initialCore) {
       return i < 0 ? order.length : i;
     };
     const list = providers
-      .filter((p) => p.langs.includes("*") || p.langs.includes(query.lang))
+      .filter((p) => isEnabled(p.module) && (p.langs.includes("*") || p.langs.includes(query.lang)))
       .sort((a, b) => rank(a) - rank(b));
     const sections = list.map((p) => ({ key: `${p.module}:${p.id}`, label: p.label, css: p.css }));
     popup.open(query, anchor, sections, source);

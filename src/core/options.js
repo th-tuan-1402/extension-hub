@@ -5,6 +5,7 @@ import { META } from "./registry.meta.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
 import { call } from "./rpc.js";
 import { h } from "./dom.js";
+import { normalizeCombo, comboOf } from "./shortcuts.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +33,11 @@ function apiFor(id) {
     },
     call: (method, payload) => call(id, method, payload),
     callModule: call,
+    onEvent: (type, fn) =>
+      chrome.runtime.onMessage.addListener((msg) => {
+        if (msg?.hub === "event" && msg.type === type) fn(msg.payload);
+        return false;
+      }),
     h,
   };
 }
@@ -64,10 +70,122 @@ async function renderCore(el) {
       ),
       ui.row("Bôi đen để tra", "Thả chuột sau khi bôi đen là tra.", ui.switch(s.selectLookup, (v) => api.save({ selectLookup: v }))),
     ),
+    await moduleCard(),
     ui.card(
       "Nút nổi",
       ui.row("Hiện nút nổi", "Ẩn đi thì bấm nút Lens Hub trên thanh công cụ để mở menu.", ui.switch(s.showFab, (v) => api.save({ showFab: v }))),
       ui.row("Vị trí", "Kéo nút trên trang để đổi chỗ.", h("button", { class: "btn", onclick: () => api.save({ fabPos: null }) }, "Về mặc định")),
+    ),
+  );
+}
+
+// ---------- module manager (in tab "Chung") ----------
+
+async function moduleCard() {
+  const rows = [];
+  for (const m of Object.values(META)) {
+    if (m.id === "core") continue;
+    const s = await getSettings(m.id);
+    const api = apiFor(m.id);
+    rows.push(
+      ui.row(
+        h("span", {}, m.title, m.description === "(not built)" ? h("span", { class: "hint" }, " (chưa build)") : null),
+        m.description && m.description !== "(not built)" ? m.description : null,
+        h("input", {
+          class: "switch",
+          type: "checkbox",
+          checked: s.enabled !== false,
+          dataset: { module: m.id },
+          "aria-label": `Bật module ${m.title}`,
+          onchange: async (e) => {
+            await api.save({ enabled: e.target.checked });
+            const tab = document.getElementById(`tab-${m.id}`);
+            if (tab) tab.classList.toggle("off", !e.target.checked);
+          },
+        }),
+      ),
+    );
+  }
+  return ui.card("Module", h("p", { class: "hint" }, "Bật / tắt từng module như trình quản lý extension — áp dụng ngay trên các tab đang mở."), ...rows);
+}
+
+// ---------- shortcuts tab ----------
+
+async function renderShortcuts(el) {
+  let core = await getSettings("core");
+  const list = Object.values(META).flatMap((m) => (m.shortcuts ?? []).map((sc) => ({ ...sc, module: m, key: `${m.id}:${sc.id}` })));
+  const body = h("div");
+
+  function draw() {
+    const overrides = core.shortcuts ?? {};
+    const counts = {};
+    for (const it of list) {
+      const c = normalizeCombo(it.key in overrides ? overrides[it.key] : it.default);
+      if (c) counts[c] = (counts[c] ?? 0) + 1;
+    }
+    const groups = {};
+    for (const it of list) (groups[it.module.id] ??= []).push(it);
+    body.replaceChildren(
+      ...Object.values(groups).map((items) =>
+        ui.card(
+          items[0].module.title,
+          ...items.map((it) => {
+            const current = normalizeCombo(it.key in overrides ? overrides[it.key] : it.default);
+            const clash = current && counts[current] > 1;
+            const input = h("input", {
+              type: "text",
+              class: `combo${clash ? " clash" : ""}`,
+              readonly: true,
+              value: current || "",
+              placeholder: "— tắt —",
+              title: "Bấm vào rồi nhấn tổ hợp phím mới; Backspace để tắt",
+              dataset: { shortcut: it.key },
+              onkeydown: async (e) => {
+                if (e.key === "Tab") return;
+                e.preventDefault();
+                if (e.key === "Escape") return input.blur();
+                const combo = e.key === "Backspace" || e.key === "Delete" ? "" : comboOf(e);
+                if (e.key !== "Backspace" && e.key !== "Delete" && !combo) return; // modifiers alone
+                // needs a modifier (or F1–F12) so plain typing never triggers it
+                if (combo && !combo.includes("+") && !/^F\d+$/.test(combo)) return;
+                core = await setSettings("core", { shortcuts: { ...overrides, [it.key]: combo } });
+                flashSaved();
+                draw();
+              },
+            });
+            const reset = h(
+              "button",
+              {
+                class: "btn",
+                disabled: !(it.key in overrides),
+                onclick: async () => {
+                  const next = { ...overrides };
+                  delete next[it.key];
+                  core = await setSettings("core", { shortcuts: next });
+                  flashSaved();
+                  draw();
+                },
+              },
+              "Mặc định",
+            );
+            return ui.row(it.label, clash ? `Trùng phím với mục khác.${it.hint ? " " + it.hint : ""}` : (it.hint ?? `Mặc định: ${it.default || "không có"}`), h("div", { class: "combo-row" }, input, reset));
+          }),
+        ),
+      ),
+    );
+  }
+  draw();
+
+  // Chrome-level commands (work even when the page has no focus; set in chrome://extensions/shortcuts)
+  const cmds = (await chrome.commands.getAll()).filter((c) => c.name !== "_execute_action" || c.shortcut);
+  el.append(
+    h("div", { class: "card" }, h("h2", {}, "Phím tắt trong trang"), h("p", { class: "hint" }, "Bấm vào ô rồi nhấn tổ hợp phím mới (cần Ctrl / Alt / Shift kèm theo, hoặc F1–F12). Backspace để tắt. Hoạt động khi trang web đang được focus.")),
+    body,
+    ui.card(
+      "Phím tắt của Chrome",
+      h("p", { class: "hint" }, "Chạy cả khi trang chưa được focus. Chrome chỉ cho đổi trong trang quản lý phím tắt của trình duyệt."),
+      ...cmds.map((c) => ui.row(c.description || c.name, null, h("code", {}, c.shortcut || "— chưa đặt —"))),
+      h("div", { class: "row" }, h("span"), h("button", { class: "btn", onclick: () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }) }, "Mở trang phím tắt của Chrome")),
     ),
   );
 }
@@ -91,6 +209,7 @@ const tabs = [
   ...Object.entries(OPTIONS)
     .filter(([, o]) => o)
     .map(([id, o]) => ({ id, title: o.title ?? META[id].title, render: (el) => o.render(el, { ...apiFor(id), ui }) })),
+  { id: "shortcuts", title: "Phím tắt", render: renderShortcuts },
   { id: "about", title: "Giới thiệu", render: renderAbout },
 ];
 

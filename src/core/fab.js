@@ -1,57 +1,78 @@
-// Floating action button (assistive-touch style), top frame only.
-// Modules add items via ctx.menu.add({ id, label, type: "toggle"|"action", get, set, run, order }).
+// Floating button (assistive-touch style), top frame only. Tap → a round menu of icon buttons.
+// Items: ctx.menu.add({ id, label, icon, short?, type: "toggle"|"action", get, set, run, order })
+//   icon  = extension-owned SVG markup (or 1–2 characters / emoji)
+//   label = full name; shown under the icon when ≤ SHORT_MAX chars (or `short` given), else as a hover tip
 import { h } from "./dom.js";
 import { setSettings } from "./settings.js";
 
+const SHORT_MAX = 9;
+const BTN = 46; // item diameter
 const STYLE = `
 :host { all: initial; }
-.wrap { --bg: rgb(30 30 30 / .78); --fg: #fff; --panel: #fff; --pfg: #1f1f1f; --muted: #6b6b6b; --line: #e6e3dc; --accent: #c8372d;
-  position: fixed; z-index: 2147483646; font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
-@media (prefers-color-scheme: dark) { .wrap { --panel: #222; --pfg: #ececec; --muted: #a3a3a3; --line: #3a3a3a; --accent: #ef6b5f; } }
-.btn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--bg); color: var(--fg);
-  box-shadow: 0 4px 14px rgb(0 0 0 / .25); cursor: grab; display: grid; place-items: center; touch-action: none;
-  opacity: .55; transition: opacity .15s; padding: 0; }
-.btn:hover, .open .btn { opacity: 1; }
-.btn:active { cursor: grabbing; }
-.btn svg { width: 22px; height: 22px; }
-.panel { position: absolute; bottom: 52px; right: 0; min-width: 240px; background: var(--panel); color: var(--pfg);
-  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / .2); padding: 6px; }
-.panel[hidden] { display: none; }
-.below .panel { bottom: auto; top: 52px; }
-.left .panel { right: auto; left: 0; }
-.item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-.item:hover { background: rgb(127 127 127 / .12); }
-.item .lbl { flex: 1; }
-.sw { width: 32px; height: 18px; border-radius: 999px; background: var(--line); position: relative; flex: none; }
-.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
-.on .sw { background: var(--accent); }
-.on .sw::after { transform: translateX(14px); }
-.sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.wrap { --bg: rgb(28 28 28 / .8); --fg: #fff; --ring: rgb(32 32 32 / .92); --item: rgb(255 255 255 / .12);
+  --on: #e5483c; --tip: #111;
+  position: fixed; z-index: 2147483646; font: 12px/1.3 system-ui, "Segoe UI", sans-serif; width: 46px; height: 46px; }
+.fab { position: absolute; inset: 0; border-radius: 50%; border: 0; padding: 0; background: var(--bg); color: var(--fg);
+  box-shadow: 0 4px 14px rgb(0 0 0 / .28); cursor: grab; display: grid; place-items: center; touch-action: none;
+  opacity: .55; transition: opacity .15s, transform .15s; }
+.fab:hover, .open .fab { opacity: 1; }
+.open .fab { opacity: 0; pointer-events: none; transform: scale(.6); }
+.fab svg { width: 22px; height: 22px; }
+.menu { position: fixed; border-radius: 50%; background: var(--ring); box-shadow: 0 14px 40px rgb(0 0 0 / .35);
+  backdrop-filter: blur(6px); transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .16s ease-out, opacity .16s; }
+.open .menu { transform: scale(1); opacity: 1; pointer-events: auto; }
+.item { position: absolute; width: ${BTN}px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transform: translate(-50%, -50%); }
+.ib { width: ${BTN}px; height: ${BTN}px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--item); color: var(--fg); font: 600 16px/1 system-ui, "Noto Sans JP", sans-serif; transition: background .12s, transform .12s; }
+.ib:hover { background: rgb(255 255 255 / .22); transform: scale(1.06); }
+.ib:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+.ib svg { width: 22px; height: 22px; }
+.on .ib { background: var(--on); }
+.lbl { color: #ddd; font-size: 10.5px; white-space: nowrap; text-align: center; pointer-events: none; }
+.tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--tip); color: #fff;
+  padding: 4px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; pointer-events: none; opacity: 0; transition: opacity .1s; }
+.item:hover .tip, .ib:focus-visible + .tip { opacity: 1; }
+.close { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; border-radius: 50%;
+  border: 0; background: rgb(255 255 255 / .08); color: #bbb; font-size: 18px; cursor: pointer; }
+.close:hover { color: #fff; background: rgb(255 255 255 / .16); }
 `;
 
-const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="7" height="9" rx="1.5"/><rect x="13" y="10" width="7" height="9" rx="1.5"/><path d="M6 6h12"/></svg>`;
+const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="7" height="9" rx="1.5"/><rect x="13" y="10" width="7" height="9" rx="1.5"/><path d="M6 6h12"/></svg>`;
 
-export function createFab(core) {
+/** Icon: SVG markup (extension-owned) or plain text. */
+function iconNode(icon, label) {
+  const span = document.createElement("span");
+  span.style.display = "grid";
+  if (typeof icon === "string" && icon.trim().startsWith("<svg")) span.innerHTML = icon;
+  else span.textContent = icon || label.slice(0, 1);
+  return span;
+}
+
+export function createFab(core, isEnabled = () => true) {
   let cfg = core;
   const items = [];
   let host = null;
   let wrap = null;
-  let panel = null;
+  let menu = null;
+  let isOpen = false;
 
   function build() {
     host = document.createElement("lens-hub-fab");
     const root = host.attachShadow({ mode: "open" });
-    const btn = h("button", { class: "btn", title: "Lens Hub", "aria-label": "Lens Hub" });
-    btn.innerHTML = ICON; // static, extension-owned markup
-    panel = h("div", { class: "panel", role: "menu", hidden: true });
-    wrap = h("div", { class: "wrap" }, panel, btn);
+    const fab = h("button", { class: "fab", title: "Lens Hub", "aria-label": "Lens Hub", "aria-haspopup": "menu" });
+    fab.innerHTML = LOGO;
+    menu = h("div", { class: "menu", role: "menu" });
+    wrap = h("div", { class: "wrap" }, menu, fab);
     root.append(h("style", {}, STYLE), wrap);
     document.documentElement.append(host);
     position(cfg.fabPos);
-    drag(btn);
+    drag(fab);
     document.addEventListener("mousedown", (e) => {
-      if (!panel.hidden && e.target !== host) close();
+      if (isOpen && e.target !== host) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (isOpen && e.key === "Escape") close();
     });
   }
 
@@ -59,9 +80,7 @@ export function createFab(core) {
     const p = pos ?? { x: 1, y: 0.7 };
     const x = Math.round(p.x * (innerWidth - 60)) + 8;
     const y = Math.round(p.y * (innerHeight - 60)) + 8;
-    Object.assign(wrap.style, { left: `${Math.min(x, innerWidth - 52)}px`, top: `${Math.min(y, innerHeight - 52)}px` });
-    wrap.classList.toggle("left", x < innerWidth / 2);
-    wrap.classList.toggle("below", y < 300);
+    Object.assign(wrap.style, { left: `${Math.min(x, innerWidth - 54)}px`, top: `${Math.min(y, innerHeight - 54)}px` });
   }
 
   function drag(btn) {
@@ -76,8 +95,9 @@ export function createFab(core) {
       const dy = e.clientY - start.y;
       if (!start.moved && Math.hypot(dx, dy) < 5) return;
       start.moved = true;
-      wrap.style.left = `${Math.min(Math.max(0, start.left + dx), innerWidth - 48)}px`;
-      wrap.style.top = `${Math.min(Math.max(0, start.top + dy), innerHeight - 48)}px`;
+      if (isOpen) close();
+      wrap.style.left = `${Math.min(Math.max(0, start.left + dx), innerWidth - 50)}px`;
+      wrap.style.top = `${Math.min(Math.max(0, start.top + dy), innerHeight - 50)}px`;
     });
     btn.addEventListener("pointerup", () => {
       if (!start) return;
@@ -88,76 +108,81 @@ export function createFab(core) {
         };
         position(pos);
         setSettings("core", { fabPos: pos });
-      } else toggle();
+      } else isOpen ? close() : open();
       start = null;
     });
   }
 
-  async function render() {
-    const sorted = [...items].sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
-    const rows = [];
-    let lastModule = null;
-    for (const it of sorted) {
-      if (lastModule && it.module !== lastModule) rows.push(h("div", { class: "sep" }));
-      lastModule = it.module;
-      if (it.type === "toggle") {
-        let on = false;
-        try {
-          on = !!(await it.get?.());
-        } catch {}
-        const row = h(
-          "button",
-          {
-            class: `item${on ? " on" : ""}`,
-            role: "menuitemcheckbox",
-            "aria-checked": String(on),
-            dataset: { id: `${it.module}:${it.id}` },
-            onclick: async () => {
-              on = !on;
-              row.classList.toggle("on", on);
-              row.setAttribute("aria-checked", String(on));
-              await it.set?.(on);
-            },
-          },
-          h("span", { class: "lbl" }, it.label),
-          h("span", { class: "sw" }),
-        );
-        rows.push(row);
-      } else {
-        rows.push(
-          h(
-            "button",
-            {
-              class: "item",
-              role: "menuitem",
-              dataset: { id: `${it.module}:${it.id}` },
-              onclick: async () => {
-                close();
-                await it.run?.();
-              },
-            },
-            h("span", { class: "lbl" }, it.label),
-          ),
-        );
-      }
+  function itemNode(it, x, y) {
+    const isToggle = it.type === "toggle";
+    const short = it.short ?? (it.label.length <= SHORT_MAX ? it.label : null);
+    const node = h("div", { class: "item", style: { left: `${x}px`, top: `${y}px` }, dataset: { id: `${it.module}:${it.id}` } });
+    const btn = h("button", {
+      class: "ib",
+      role: isToggle ? "menuitemcheckbox" : "menuitem",
+      "aria-label": it.label,
+    });
+    btn.append(iconNode(it.icon, it.label));
+    const setOn = (on) => {
+      node.classList.toggle("on", on);
+      btn.setAttribute("aria-checked", String(on));
+    };
+    if (isToggle) {
+      let on = false;
+      Promise.resolve()
+        .then(() => it.get?.())
+        .then((v) => setOn((on = !!v)))
+        .catch(() => {});
+      btn.addEventListener("click", async () => {
+        on = !on;
+        setOn(on);
+        await it.set?.(on);
+      });
+    } else {
+      btn.addEventListener("click", async () => {
+        close();
+        await it.run?.();
+      });
     }
-    panel.replaceChildren(...rows);
+    node.append(btn);
+    // Long labels → hover tip; short ones are written under the icon.
+    if (short) node.append(h("span", { class: "lbl" }, short));
+    if (!short || short !== it.label) node.append(h("span", { class: "tip", role: "tooltip" }, it.label));
+    return node;
   }
 
-  async function open() {
+  function render() {
+    const list = items.filter((it) => isEnabled(it.module)).sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+    const n = Math.max(list.length, 1);
+    const R = Math.max(74, Math.ceil((n * (BTN + 22)) / (2 * Math.PI))); // ring radius fits all items
+    const D = 2 * R + BTN + 34; // menu diameter (room for labels)
+    const c = D / 2;
+    // centre the ring on the button, kept inside the viewport
+    const bx = wrap.offsetLeft + 23;
+    const by = wrap.offsetTop + 23;
+    const left = Math.min(Math.max(8, bx - c), innerWidth - D - 8);
+    const top = Math.min(Math.max(8, by - c), innerHeight - D - 8);
+    Object.assign(menu.style, { width: `${D}px`, height: `${D}px`, left: `${left}px`, top: `${top}px` });
+    const nodes = list.map((it, i) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / n; // start at 12 o'clock, clockwise
+      return itemNode(it, c + R * Math.cos(a), c + R * Math.sin(a) - 6);
+    });
+    menu.replaceChildren(h("button", { class: "close", "aria-label": "Đóng", onclick: close }, "×"), ...nodes);
+  }
+
+  function open() {
     if (!host) build();
     host.hidden = false;
-    await render();
-    panel.hidden = false;
+    render();
+    isOpen = true;
     wrap.classList.add("open");
   }
   function close() {
-    if (!panel) return;
-    panel.hidden = true;
+    if (!wrap) return;
+    isOpen = false;
     wrap.classList.remove("open");
     if (!cfg.showFab) host.hidden = true;
   }
-  const toggle = () => (panel.hidden ? open() : close());
 
   if (cfg.showFab) build();
 
@@ -165,11 +190,14 @@ export function createFab(core) {
     add(item) {
       items.push(item);
     },
+    removeModule(module) {
+      for (let i = items.length - 1; i >= 0; i--) if (items[i].module === module) items.splice(i, 1);
+    },
     open,
     update(s) {
       cfg = s;
       if (cfg.showFab && !host) build();
-      if (host) host.hidden = !cfg.showFab && panel.hidden;
+      if (host) host.hidden = !cfg.showFab && !isOpen;
       if (host && s.fabPos) position(s.fabPos);
     },
   };

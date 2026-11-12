@@ -1,8 +1,11 @@
 // GENERATED list — one import per module. Modules never edit this file.
 // Order = load order.
+import store from "../modules/store/options.js";
 import furigana from "../modules/furigana/options.js";
 import ipa from "../modules/ipa/options.js";
 import mazii from "../modules/mazii/options.js";
 import translate from "../modules/translate/options.js";
+import capture from "../modules/capture/options.js";
+import highlight from "../modules/highlight/options.js";
 
-export const OPTIONS = { furigana, ipa, mazii, translate };
+export const OPTIONS = { store, furigana, ipa, mazii, translate, capture, highlight };

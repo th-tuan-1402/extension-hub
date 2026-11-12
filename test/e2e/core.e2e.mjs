@@ -38,8 +38,37 @@ export default async function (h) {
   await pg.waitForTimeout(1200);
 
   // ---- floating menu ----
-  const fab = await pg.evaluate(() => !!document.querySelector("lens-hub-fab")?.shadowRoot?.querySelector(".btn"));
+  const fab = await pg.evaluate(() => !!document.querySelector("lens-hub-fab")?.shadowRoot?.querySelector(".fab"));
   h.check("core: floating button in top frame", fab);
+
+  // round menu: icon buttons on a ring; short labels written, long ones as hover tips
+  const lookupBtn = await h.menuButton(pg, "core:lookup");
+  const ring = await pg.evaluate(() => {
+    const root = document.querySelector("lens-hub-fab").shadowRoot;
+    const menu = root.querySelector(".menu");
+    const items = [...root.querySelectorAll(".item")].map((it) => ({
+      id: it.dataset.id,
+      lbl: it.querySelector(".lbl")?.textContent ?? null,
+      tip: it.querySelector(".tip")?.textContent ?? null,
+    }));
+    return { radius: getComputedStyle(menu).borderRadius, items };
+  });
+  const fur = ring.items.find((i) => i.id === "furigana:toggle");
+  h.check(
+    "core: round menu with icon items",
+    ring.radius === "50%" && ring.items.length >= 3 && fur?.lbl === "Furigana" && fur?.tip === "Furigana trên tab này",
+    JSON.stringify(ring),
+  );
+  h.check("core: toggle item reflects state", (await lookupBtn.evaluate((b) => b.getAttribute("aria-checked"))) === "true");
+  await pg.keyboard.press("Escape");
+
+  // module manager: turning a module off hides its menu item live
+  await h.setSettings("furigana", { enabled: false });
+  await pg.waitForTimeout(300);
+  const hidden = await (await h.menuButton(pg, "furigana:toggle")).evaluate((b) => b === null);
+  await pg.keyboard.press("Escape");
+  await h.setSettings("furigana", { enabled: true });
+  h.check("core: disabled module hidden from menu", hidden);
   const fabInFrame = await (await (await pg.$("#f")).contentFrame()).evaluate(() => !!document.querySelector("lens-hub-fab"));
   h.check("core: no floating button inside iframes", !fabInFrame);
 
@@ -98,7 +127,12 @@ export default async function (h) {
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html`);
   const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
-  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Furigana") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
+  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Furigana") && tabs.includes("Phím tắt") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
+  const switches = await opt.$$eval("[data-module]", (els) => els.map((e) => e.dataset.module));
+  h.check("core: module manager lists modules", switches.includes("furigana") && switches.includes("store"), switches.join(","));
+  await opt.goto(`chrome-extension://${h.extId}/options.html#shortcuts`);
+  await opt.waitForSelector("text=Phím tắt của Chrome");
+  h.check("core: shortcuts tab renders", true);
   await opt.close();
 
   await h.setSettings("furigana", { autoStart: true });

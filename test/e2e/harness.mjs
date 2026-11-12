@@ -79,6 +79,20 @@ export async function createHarness({ headed = false } = {}) {
         const box = document.querySelector("lens-hub-popup")?.shadowRoot?.querySelector(".pop");
         return box && !box.hidden ? box.innerText : null;
       }),
+    /** Open the floating round menu (top frame) and return the handle of item `<module>:<id>`'s button. */
+    async menuButton(page, itemId) {
+      await page.evaluate(() => {
+        const fab = document.querySelector("lens-hub-fab").shadowRoot.querySelector(".fab");
+        if (fab.closest(".wrap").classList.contains("open")) return;
+        fab.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 }));
+        fab.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+      });
+      await page.waitForTimeout(250);
+      return page.evaluateHandle(
+        (id) => document.querySelector("lens-hub-fab").shadowRoot.querySelector(`[data-id="${id}"] .ib`),
+        itemId,
+      );
+    },
     /** Set a module's settings from the SW (same storage layout as src/core/settings.js). */
     setSettings: (id, patch) =>
       sw.evaluate(

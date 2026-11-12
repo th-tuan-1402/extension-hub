@@ -49,6 +49,12 @@ function hubFor(id) {
       chrome.tabs
         .sendMessage(tabId, { hub: "tab", mod: id, method, payload }, frameId == null ? {} : { frameId })
         .then((r) => r?.result),
+    /** Event to every extension page and every tab's content scripts: ctx.onEvent / api.onEvent. */
+    broadcast: async (type, payload) => {
+      const msg = { hub: "event", type, payload };
+      chrome.runtime.sendMessage(msg).catch(() => {});
+      for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, msg).catch(() => {});
+    },
     /** Inject the content script into frames that don't have it yet (tabs opened before install). */
     injectContent: (tabId) =>
       chrome.scripting

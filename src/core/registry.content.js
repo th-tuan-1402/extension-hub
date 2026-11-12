@@ -1,8 +1,11 @@
 // GENERATED list — one import per module. Modules never edit this file.
 // Order = load order.
+import store from "../modules/store/content.js";
 import furigana from "../modules/furigana/content.js";
 import ipa from "../modules/ipa/content.js";
 import mazii from "../modules/mazii/content.js";
 import translate from "../modules/translate/content.js";
+import capture from "../modules/capture/content.js";
+import highlight from "../modules/highlight/content.js";
 
-export const CONTENT = { furigana, ipa, mazii, translate };
+export const CONTENT = { store, furigana, ipa, mazii, translate, capture, highlight };

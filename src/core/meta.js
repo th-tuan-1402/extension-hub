@@ -8,5 +8,6 @@ export default {
     showFab: true, // nút nổi
     fabPos: null, // { x, y } tỉ lệ 0..1 của viewport
     providerOrder: ["mazii", "translate", "ipa"], // thứ tự thẻ trong popup
+    shortcuts: {}, // { "<module>:<id>": "Alt+Shift+S" | "" } — ghi đè meta.shortcuts[].default
   },
 };

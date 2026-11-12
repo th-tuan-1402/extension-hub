@@ -7,6 +7,7 @@
 // before it. If the page later rewrites T, we see a characterData mutation and
 // redo it; if the page removes T, we remove the copy too.
 import { buildFragment, buildCss, WRAP_TAG, BASE_TAG } from "./render.js";
+import { ICONS } from "../../core/icons.js";
 
 const KANJI = /[㐀-䶿一-鿿豈-﫿々〆ヵヶ]|[\uD840-\uD87E][\uDC00-\uDFFF]/;
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -18,7 +19,8 @@ const BATCH_NODES = 200;
 const BATCH_CHARS = 20000;
 const STYLE_ID = "lens-hub-furigana-style";
 
-export default { init };
+let current = null; // { disable } of the running instance
+export default { init, destroy: () => current?.disable() };
 
 /** @param ctx Lens Hub module context (docs/MODULES.md) */
 function init(ctx) {
@@ -243,6 +245,7 @@ function init(ctx) {
     warned = false;
   }
 
+  current = { disable };
   ctx.onMessage("set", ({ on }) => (on ? enable() : disable()));
 
   ctx.onSettings((next) => {
@@ -260,6 +263,8 @@ function init(ctx) {
   ctx.menu.add({
     id: "toggle",
     label: "Furigana trên tab này",
+    short: "Furigana",
+    icon: ICONS.ruby,
     type: "toggle",
     order: 20,
     get: () => ctx.call("state"),
