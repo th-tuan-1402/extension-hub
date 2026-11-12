@@ -480,13 +480,26 @@ async function boot(ctx) {
 
   // ---------- page events ----------
 
+  /** Is the modifier from settings.selectKey held? ("none" → always) */
+  const keyHeld = (e) =>
+    ({ none: true, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey })[settings.selectKey ?? "none"] ?? true;
+
   const onMouseUp = (e) => {
     if (!alive || e.button !== 0 || toolbar.contains(e.target) || sidebar?.contains(e.target)) return;
+    const held = keyHeld(e);
     setTimeout(() => {
       if (!selectionRange()) return;
-      if (quick) createFromSelection();
-      else if (settings.showToolbar) showPicker();
+      if (quick) createFromSelection(); // quick mode ignores selectKey
+      else if (settings.showToolbar && held) showPicker();
     }, 10);
+  };
+  // Keyboard selection (Shift+arrows, …): with a selectKey set, the toolbar shows when that key is
+  // held as the selecting key is released.
+  const SELECT_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+  const onKeyUp = (e) => {
+    if (!alive || quick || !settings.showToolbar || (settings.selectKey ?? "none") === "none") return;
+    if (!SELECT_KEYS.has(e.key) || !keyHeld(e) || toolbar.contains(e.target) || sidebar?.contains(e.target)) return;
+    setTimeout(() => selectionRange() && showPicker(), 10);
   };
   const onMouseDown = (e) => {
     if (toolbar.mode && !toolbar.contains(e.target)) toolbar.hide();
@@ -513,6 +526,7 @@ async function boot(ctx) {
     ["mousedown", onMouseDown, true],
     ["click", onClick, true],
     ["keydown", onKey, true],
+    ["keyup", onKeyUp, true],
     ["selectionchange", onSelChange, false],
   ];
 

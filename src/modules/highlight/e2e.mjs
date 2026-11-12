@@ -52,9 +52,9 @@ function selectIn(frame, sel, needle) {
   );
 }
 /** Selection + a mouseup (what the user does), as a synthetic event in that frame. */
-async function selectAndRelease(frame, sel, needle) {
+async function selectAndRelease(frame, sel, needle, mods = {}) {
   const r = await selectIn(frame, sel, needle);
-  await frame.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 })));
+  await frame.evaluate((m) => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, ...m })), mods);
   await frame.waitForTimeout(150);
   return r;
 }
@@ -468,6 +468,30 @@ export default async function (h) {
   const statText = await opt.$eval(".hl-opt .stats", (e) => e.innerText);
   h.check("highlight: options — data stats", /\d+\s*highlight/.test(statText), statText.replace(/\s+/g, " "));
   await opt.close();
+
+  // ---------- 16b. selectKey: toolbar only with the modifier held ----------
+  await h.setSettings("highlight", { selectKey: "alt" });
+  await pg.waitForTimeout(400);
+  await top.evaluate(() => getSelection().removeAllRanges());
+  await selectAndRelease(top, "#p1", "liquor jugs");
+  const plain = await toolbar(top);
+  await top.evaluate(() => getSelection().removeAllRanges());
+  await selectAndRelease(top, "#p1", "liquor jugs", { altKey: true });
+  const withAlt = await toolbar(top);
+  await top.evaluate(() => getSelection().removeAllRanges());
+  await pg.waitForTimeout(100);
+  await selectIn(top, "#p1", "liquor jugs");
+  await top.evaluate(() => document.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", shiftKey: true, altKey: true, bubbles: true })));
+  await pg.waitForTimeout(150);
+  const viaKeys = await toolbar(top);
+  h.check("highlight: selectKey alt — plain selection no toolbar, Alt+selection (mouse / keyboard) shows it", plain === null && !!withAlt && !!viaKeys, JSON.stringify({ plain, withAlt: !!withAlt, viaKeys: !!viaKeys }));
+  await top.evaluate(() => getSelection().removeAllRanges());
+  await h.setSettings("highlight", { selectKey: "none" });
+  await pg.waitForTimeout(400);
+  await selectAndRelease(top, "#p1", "liquor jugs");
+  h.check("highlight: selectKey none — toolbar on every selection", !!(await toolbar(top)));
+  await top.evaluate(() => getSelection().removeAllRanges());
+  await pg.waitForTimeout(100);
 
   // ---------- 17. module switch off → marks removed; on → restored ----------
   await h.setSettings("highlight", { enabled: false });

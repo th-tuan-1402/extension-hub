@@ -6,6 +6,7 @@ export default {
     enabled: true,
     colors: ["#ffe066", "#a6f4a6", "#9fd3ff", "#ffb3d9", "#ffc285", "#d0b3ff"], // bảng màu (hex)
     showToolbar: true, // bôi đen → hiện thanh công cụ highlight
+    selectKey: "none", // none | shift | alt | ctrl — phím phải giữ khi thả chuột để hiện thanh công cụ
     quickDefault: false, // tab mới mở ở chế độ highlight nhanh
     sidebarSide: "right", // right | left
     sidebarMode: "overlay", // overlay | push (đẩy trang sang bên)

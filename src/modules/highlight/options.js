@@ -147,6 +147,11 @@ export default {
       ui.card(
         "Khi bôi đen",
         ui.row("Hiện thanh highlight", "Thanh màu nằm phía trên đoạn chọn (popup tra từ nằm phía dưới). Tắt đi vẫn tô được bằng Alt+A / Alt+S / chuột phải.", ui.switch(s.showToolbar, (v) => save({ showToolbar: v }))),
+        ui.row(
+          "Hiện thanh công cụ khi bôi đen",
+          "Chọn phím phải giữ lúc thả chuột (hoặc thả phím mũi tên khi chọn bằng bàn phím). Chế độ highlight nhanh không cần phím.",
+          ui.select(s.selectKey ?? "none", [["none", "Luôn luôn"], ["shift", "Giữ Shift"], ["alt", "Giữ Alt"], ["ctrl", "Giữ Ctrl"]], (v) => save({ selectKey: v })),
+        ),
         ui.row("Highlight nhanh khi mở tab", "Bật sẵn chế độ \"bôi đen là tô\" cho tab mới (Alt+Q bật/tắt theo tab).", ui.switch(s.quickDefault, (v) => save({ quickDefault: v }))),
         ui.row("Dấu ✎ sau highlight có ghi chú", null, ui.switch(s.noteIcon, (v) => save({ noteIcon: v }))),
         ui.row("Mục chuột phải", "Highlight đoạn chọn / ảnh, lưu trang.", ui.switch(s.contextMenu, (v) => save({ contextMenu: v }))),
