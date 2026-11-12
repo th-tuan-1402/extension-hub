@@ -6,6 +6,12 @@ export default {
   // Chrome closes an offscreen document only when EVERY reason's lifetime enforcer is
   // inactive, and WORKERS (furigana) is always active — see UPSTREAM.md "Offscreen".
   offscreenReasons: ["AUDIO_PLAYBACK"],
+  lookupParts: [
+    { id: "translation", label: "Dịch" },
+    { id: "translit", label: "Phiên âm" },
+    { id: "dict", label: "Từ điển" },
+    { id: "sentence", label: "Dịch câu" },
+  ],
   defaults: {
     enabled: true,
     target: "vi", // target language (Google codes)

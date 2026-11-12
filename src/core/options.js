@@ -69,7 +69,13 @@ async function renderCore(el) {
         ui.select(s.hoverKey, [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"], ["none", "Không cần phím (dừng chuột)"]], (v) => api.save({ hoverKey: v })),
       ),
       ui.row("Bôi đen để tra", "Thả chuột sau khi bôi đen là tra.", ui.switch(s.selectLookup, (v) => api.save({ selectLookup: v }))),
+      ui.row(
+        "Phím kèm khi bôi đen",
+        "Chỉ mở popup nếu giữ phím này lúc thả chuột. Ngoài ra có phím tắt “Tra từ vùng đang chọn” trong tab Phím tắt.",
+        ui.select(s.selectKey ?? "none", [["none", "Không cần"], ["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]], (v) => api.save({ selectKey: v })),
+      ),
     ),
+    await partsCard(),
     await moduleCard(),
     ui.card(
       "Nút nổi",
@@ -77,6 +83,45 @@ async function renderCore(el) {
       ui.row("Vị trí", "Kéo nút trên trang để đổi chỗ.", h("button", { class: "btn", onclick: () => api.save({ fabPos: null }) }, "Về mặc định")),
     ),
   );
+}
+
+// ---------- popup content parts (in tab "Chung"; same list as the chips in the popup) ----------
+
+async function partsCard() {
+  const api = apiFor("core");
+  let hidden = new Set((await api.getSettings()).hiddenParts ?? []);
+  const rows = [];
+  for (const m of Object.values(META)) {
+    if (!m.lookupParts?.length) continue;
+    rows.push(
+      ui.row(
+        m.title,
+        null,
+        h(
+          "div",
+          { class: "parts-row" },
+          ...m.lookupParts.map((p) => {
+            const id = `${m.id}:${p.id}`;
+            return h(
+              "label",
+              { class: "part-opt" },
+              h("input", {
+                type: "checkbox",
+                checked: !hidden.has(id),
+                dataset: { part: id },
+                onchange: async (e) => {
+                  e.target.checked ? hidden.delete(id) : hidden.add(id);
+                  await api.save({ hiddenParts: [...hidden] });
+                },
+              }),
+              p.label,
+            );
+          }),
+        ),
+      ),
+    );
+  }
+  return ui.card("Nội dung trong popup", h("p", { class: "hint" }, "Bỏ chọn để ẩn. Cũng bật / tắt nhanh được bằng các chip ở đầu popup."), ...rows);
 }
 
 // ---------- module manager (in tab "Chung") ----------

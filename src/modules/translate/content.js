@@ -48,9 +48,10 @@ export default {
     function sentenceBtn(query, r, box) {
       const b = h("button", {
         class: "tr-btn tr-sent-btn",
+        dataset: { part: "sentence" },
         onclick: async () => {
           b.setAttribute("aria-busy", "true");
-          const out = h("div", { class: "tr-sent" }, "Đang dịch câu…");
+          const out = h("div", { class: "tr-sent", dataset: { part: "sentence" } }, "Đang dịch câu…");
           box.querySelector(".tr-sent")?.remove();
           box.append(out);
           try {
@@ -76,16 +77,16 @@ export default {
       const s = ctx.settings;
       const m = r.main;
       const box = h("div", { class: "tr-box" });
-      box.append(h("div", { class: "tr-main", lang: r.to }, m.text));
+      box.append(h("div", { class: "tr-main", lang: r.to, dataset: { part: "translation" } }, m.text));
       if (s.showTranslit !== false && m.transliteration && m.transliteration !== query.text) {
-        box.append(h("div", { class: "tr-translit" }, m.transliteration));
+        box.append(h("div", { class: "tr-translit", dataset: { part: "translit" } }, m.transliteration));
       }
       if (r.surface) {
-        box.append(h("div", { class: "tr-sub" }, h("span", { lang: query.lang }, query.surface), " → ", h("span", { lang: r.to }, r.surface.text)));
+        box.append(h("div", { class: "tr-sub", dataset: { part: "translation" } }, h("span", { lang: query.lang }, query.surface), " → ", h("span", { lang: r.to }, r.surface.text)));
       }
       if (s.showDict !== false && m.dict?.length) {
         box.append(
-          h("ul", { class: "tr-dict" }, ...m.dict.map((d) => h("li", {}, h("span", { class: "tr-pos" }, d.pos), h("span", { lang: r.to }, d.terms.join(", "))))),
+          h("ul", { class: "tr-dict", dataset: { part: "dict" } }, ...m.dict.map((d) => h("li", {}, h("span", { class: "tr-pos" }, d.pos), h("span", { lang: r.to }, d.terms.join(", "))))),
         );
       }
       const sent = query.sentence?.trim();
@@ -95,7 +96,7 @@ export default {
           "div",
           { class: "tr-actions" },
           speakBtn(query.surface || query.text, r.from || query.lang, "Đọc từ gốc"),
-          showSentence ? sentenceBtn(query, r, box) : null,
+          showSentence ? sentenceBtn(query, r, box) : null, // the result .tr-sent carries data-part="sentence"
           h("span", { class: "tr-eng", title: r.alt ? "Văn bản đã ở ngôn ngữ đích → dịch sang ngôn ngữ phụ" : "" }, `${LABEL[m.engine] ?? m.engine} · ${r.from || "?"}→${r.to}`),
         ),
       );

@@ -2,6 +2,7 @@ export default {
   id: "ipa",
   title: "Phiên âm IPA",
   description: "phiên âm IPA tiếng Anh (Mỹ) cho từ / cụm ngắn trong popup tra từ — ~126 nghìn từ offline (CMUdict), tra online khi thiếu, nút đọc.",
+  lookupParts: [{ id: "ipa", label: "IPA" }],
   defaults: {
     enabled: true,
     lengthMarks: false, // iː uː ɑː ɔː ɝː (dictionary style) instead of i u ɑ ɔ ɝ

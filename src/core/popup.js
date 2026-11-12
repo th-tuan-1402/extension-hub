@@ -26,20 +26,31 @@ h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; 
 .err { color: var(--accent); }
 .empty { padding: 10px 12px; }
 button { font: inherit; color: inherit; }
+.parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 10px 6px 12px; border-bottom: 1px solid var(--line); }
+.chip { border: 1px solid var(--line); background: var(--chip); color: var(--fg); border-radius: 999px; padding: 1px 9px;
+  font-size: 11.5px; line-height: 18px; cursor: pointer; }
+.chip[aria-pressed="false"] { background: transparent; color: var(--muted); text-decoration: line-through; opacity: .75; }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+section.all-hidden { display: none; }
 `;
 
-export function createPopup() {
+/** opts.hidden() → ["mod:part"], opts.setHidden(list) persists the user's choice. */
+export function createPopup(opts = {}) {
   let host = null;
   let root = null;
   let box = null;
   let state = null; // { key, source, anchor, pending }
   const cssDone = new Set();
+  let partsStyle = null;
+  let sectionsNow = [];
 
   function ensure() {
     if (host?.isConnected) return;
     host = document.createElement("lens-hub-popup");
     root = host.attachShadow({ mode: "open" });
     root.append(h("style", {}, STYLE));
+    partsStyle = h("style", { dataset: { parts: "" } });
+    root.append(partsStyle);
     cssDone.clear();
     box = h("div", { class: "pop", role: "dialog", hidden: true });
     root.append(box);
@@ -59,6 +70,48 @@ export function createPopup() {
     box.style.left = `${Math.max(m, left)}px`;
   }
 
+  // ---- show / hide parts of sections (chips under the header) ----
+  const hiddenList = () => opts.hidden?.() ?? [];
+  function applyParts(list = hiddenList()) {
+    if (!partsStyle) return;
+    const hidden = new Set(list);
+    partsStyle.textContent = [...hidden]
+      .map((k) => {
+        const [mod, part] = k.split(":");
+        return `section[data-mod="${CSS.escape(mod)}"] [data-part="${CSS.escape(part)}"] { display: none !important; }`;
+      })
+      .join("\n");
+    for (const s of sectionsNow) {
+      const all = s.parts.length > 0 && s.parts.every((p) => hidden.has(`${s.module}:${p.id}`));
+      box?.querySelector(`section[data-key="${CSS.escape(s.key)}"]`)?.classList.toggle("all-hidden", all);
+    }
+    for (const c of box?.querySelectorAll(".chip") ?? []) c.setAttribute("aria-pressed", String(!hidden.has(c.dataset.part)));
+  }
+  function chips(sections) {
+    const list = sections.flatMap((s) => s.parts.map((p) => ({ id: `${s.module}:${p.id}`, label: p.label, title: `${s.label} › ${p.label}` })));
+    if (!list.length) return null;
+    return h(
+      "div",
+      { class: "parts", role: "group", "aria-label": "Hiện / ẩn nội dung" },
+      ...list.map((c) =>
+        h(
+          "button",
+          {
+            class: "chip",
+            title: `${c.title} — bấm để ẩn / hiện`,
+            dataset: { part: c.id },
+            onclick: () => {
+              const set = new Set(hiddenList());
+              set.has(c.id) ? set.delete(c.id) : set.add(c.id);
+              opts.setHidden?.([...set]); // persisted; refreshParts() re-applies when settings come back
+              applyParts([...set]);
+            },
+          },
+          c.label,
+        ),
+      ),
+    );
+  }
   function settle() {
     if (!state || state.pending > 0) return;
     if (!box.querySelector("section")) box.append(h("div", { class: "empty" }, "Không tìm thấy kết quả."));
@@ -86,10 +139,13 @@ export function createPopup() {
             : null,
           h("button", { class: "close", title: "Đóng (Esc)", onclick: () => this.close() }, "×"),
         ),
+        chips(sections),
         ...sections.map((s) =>
-          h("section", { dataset: { key: s.key } }, h("h3", {}, s.label), h("div", { class: "wait" }, "Đang tra…")),
+          h("section", { dataset: { key: s.key, mod: s.module ?? "" } }, h("h3", {}, s.label), h("div", { class: "wait" }, "Đang tra…")),
         ),
       );
+      sectionsNow = sections.map((s) => ({ ...s, parts: s.parts ?? [] }));
+      applyParts();
       box.hidden = false;
       place(anchor);
       settle();
@@ -97,10 +153,21 @@ export function createPopup() {
     fill(queryKey, key, node) {
       if (state?.key !== queryKey) return;
       const sec = box.querySelector(`section[data-key="${CSS.escape(key)}"]`);
-      if (sec) node ? sec.replaceChildren(sec.firstChild, node) : sec.remove();
+      if (sec && node) sec.replaceChildren(sec.firstChild, node);
+      else if (sec) {
+        // no result → drop the section and its chips (chips only for content that is there)
+        sec.remove();
+        const mod = sectionsNow.find((s) => s.key === key)?.module;
+        for (const c of box.querySelectorAll(".chip")) if (mod && c.dataset.part.startsWith(`${mod}:`)) c.remove();
+        const row = box.querySelector(".parts");
+        if (row && !row.children.length) row.remove();
+      }
       state.pending--;
       settle();
       place(state.anchor);
+    },
+    refreshParts() {
+      applyParts();
     },
     fail(queryKey, key, err) {
       this.fill(queryKey, key, h("div", { class: "err" }, `Lỗi: ${err?.message ?? err}`));

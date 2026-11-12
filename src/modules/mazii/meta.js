@@ -2,6 +2,14 @@ export default {
   id: "mazii",
   title: "Mazii",
   description: "tra từ Nhật–Việt qua API Mazii (thay extension Mazii): nghĩa, Hán Việt, ví dụ ngay trong popup.",
+  // Parts of the popup section the user can show / hide (core popup chips; elements carry data-part).
+  lookupParts: [
+    { id: "hanviet", label: "Hán Việt" },
+    { id: "meaning", label: "Nghĩa" },
+    { id: "example", label: "Ví dụ" },
+    { id: "kanji", label: "Chữ Hán" },
+    { id: "level", label: "JLPT" },
+  ],
   defaults: {
     enabled: true,
     dict: "javi", // "ja" + target language: javi | jaen

@@ -50,11 +50,11 @@ function renderWord(w, s) {
       { class: "mz-head" },
       h("span", { class: "mz-word", lang: "ja" }, w.word),
       w.phonetic && w.phonetic !== w.word ? h("span", { class: "mz-ph", lang: "ja" }, `「${w.phonetic}」`) : null,
-      w.hanviet ? h("span", { class: "mz-hv" }, w.hanviet) : null,
-      w.level ? h("span", { class: "mz-lv" }, w.level) : null,
+      w.hanviet ? h("span", { class: "mz-hv", dataset: { part: "hanviet" } }, w.hanviet) : null,
+      w.level ? h("span", { class: "mz-lv", dataset: { part: "level" } }, w.level) : null,
     ),
     groups.map((g) => [
-      g.label ? h("div", { class: "mz-kind" }, g.label) : null,
+      g.label ? h("div", { class: "mz-kind", dataset: { part: "meaning" } }, g.label) : null,
       h(
         "ol",
         { class: "mz-ol" },
@@ -62,11 +62,11 @@ function renderWord(w, s) {
           h(
             "li",
             {},
-            m.mean,
+            h("span", { dataset: { part: "meaning" } }, m.mean),
             m.examples.slice(0, nEx).map((e) =>
               h(
                 "div",
-                { class: "mz-ex" },
+                { class: "mz-ex", dataset: { part: "example" } },
                 h("span", { class: "mz-ex-ja", lang: "ja" }, e.ja),
                 e.mean ? h("span", { class: "mz-ex-vi" }, e.mean) : null,
               ),
@@ -82,7 +82,7 @@ function renderKanji(list) {
   if (!list?.length) return null;
   return h(
     "div",
-    { class: "mz-kanji" },
+    { class: "mz-kanji", dataset: { part: "kanji" } },
     list.map((k) =>
       h(
         "div",
@@ -91,7 +91,7 @@ function renderKanji(list) {
         h(
           "div",
           { class: "mz-kt" },
-          k.hanviet ? h("b", {}, k.hanviet) : null,
+          k.hanviet ? h("b", { dataset: { part: "hanviet" } }, k.hanviet) : null,
           k.on || k.kun
             ? h("span", { class: "mz-kr", lang: "ja" }, `${k.hanviet ? "  " : ""}${[k.on && `On: ${k.on}`, k.kun && `Kun: ${k.kun}`].filter(Boolean).join(" · ")}`)
             : null,

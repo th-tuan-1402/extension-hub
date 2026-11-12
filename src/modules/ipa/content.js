@@ -13,7 +13,10 @@ export default {
       async lookup(query) {
         if (!on) return null;
         const res = await ctx.call("lookup", { text: query.text });
-        return res ? renderIpa(res, { speak: (text) => ctx.call("speak", { text }) }) : null;
+        if (!res) return null;
+        const node = renderIpa(res, { speak: (text) => ctx.call("speak", { text }) });
+        if (node) node.dataset.part = "ipa";
+        return node;
       },
     });
   },

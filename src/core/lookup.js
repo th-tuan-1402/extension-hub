@@ -14,17 +14,20 @@
 // }
 import { createPopup } from "./popup.js";
 import { call } from "./rpc.js";
+import { META } from "./registry.meta.js";
+import { setSettings } from "./settings.js";
+import { detectLang, langHint, LATIN_WORD } from "./lang.js";
 
-const JA = /[぀-ヿ㐀-䶿一-鿿豈-﫿々〆ヵヶ]/;
-const LATIN = /[A-Za-z]/;
-const EN_CHAR = /[A-Za-z'’-]/;
 const SENTENCE_END = /[。．！？!?\n]|\.(\s|$)/;
 const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false'])";
 
 export function createLookup(initialCore, isEnabled = () => true) {
   let cfg = initialCore;
   const providers = [];
-  const popup = createPopup();
+  const popup = createPopup({
+    hidden: () => cfg.hiddenParts ?? [],
+    setHidden: (list) => setSettings("core", { hiddenParts: list }),
+  });
   let pointer = { x: -1, y: -1 };
   let hoverTimer = 0;
   let seq = 0;
@@ -106,8 +109,9 @@ export function createLookup(initialCore, isEnabled = () => true) {
     const ch = text[offset];
     const anchor = charRect(pos.node, i);
     let query;
+    const lang = detectLang(ch, langHint(pos.node.parentElement));
 
-    if (JA.test(ch)) {
+    if (lang === "ja") {
       const w = await jaWordAt(text, offset);
       if (!w) return;
       query = base("ja", {
@@ -117,14 +121,19 @@ export function createLookup(initialCore, isEnabled = () => true) {
         pos: w.pos,
         sentence: sentenceOf(text, offset),
       });
-    } else if (LATIN.test(ch)) {
+    } else if (lang === "zh" || lang === "ko") {
+      // no tokenizer for these yet: the character under the pointer (a selection gives whole words)
+      query = base(lang, { text: ch, surface: ch, sentence: sentenceOf(text, offset) });
+    } else if (lang) {
       let a = offset;
       let b = offset;
-      while (a > 0 && EN_CHAR.test(text[a - 1])) a--;
-      while (b < text.length && EN_CHAR.test(text[b])) b++;
+      while (a > 0 && LATIN_WORD.test(text[a - 1])) a--;
+      while (b < text.length && LATIN_WORD.test(text[b])) b++;
       const word = text.slice(a, b).replace(/^['’-]+|['’-]+$/g, "");
       if (!word) return;
-      query = base("en", { text: word.toLowerCase(), surface: word, sentence: sentenceOf(text, offset) });
+      // the whole word decides vi vs en (a Vietnamese word on an English page, and vice versa)
+      const wl = detectLang(word, langHint(pos.node.parentElement));
+      query = base(wl, { text: word.toLowerCase(), surface: word, sentence: sentenceOf(text, offset) });
     } else return;
 
     if (popup.isOpen() && popup.lastText === query.surface + "|" + query.sentence) return;
@@ -138,7 +147,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
     if (!text || text.length > 300) return;
     const anchorEl = sel.anchorNode?.nodeType === Node.TEXT_NODE ? sel.anchorNode.parentElement : sel.anchorNode;
     if (!anchorEl || anchorEl.closest(EDITABLE) || popup.contains(anchorEl)) return;
-    const lang = JA.test(text) ? "ja" : LATIN.test(text) ? "en" : null;
+    const lang = detectLang(text, langHint(anchorEl));
     if (!lang) return;
     const range = sel.getRangeAt(0);
     let sentence = text;
@@ -150,7 +159,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
     if (lang === "ja" && text.length <= 12) {
       const w = await jaWordAt(text, 0);
       if (w && w.surface === text) Object.assign(query, { text: w.basic || w.surface, reading: w.reading, pos: w.pos });
-    } else if (lang === "en" && /^[A-Za-z'’-]+$/.test(text)) {
+    } else if (lang !== "ja" && [...text].every((c) => LATIN_WORD.test(c))) {
       query.text = text.toLowerCase();
     }
     run(query, range.getBoundingClientRect(), "select");
@@ -167,7 +176,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
     const list = providers
       .filter((p) => isEnabled(p.module) && (p.langs.includes("*") || p.langs.includes(query.lang)))
       .sort((a, b) => rank(a) - rank(b));
-    const sections = list.map((p) => ({ key: `${p.module}:${p.id}`, label: p.label, css: p.css }));
+    const sections = list.map((p) => ({ key: `${p.module}:${p.id}`, module: p.module, label: p.label, css: p.css, parts: META[p.module]?.lookupParts ?? [] }));
     popup.open(query, anchor, sections, source);
     popup.lastText = query.surface + "|" + query.sentence;
     for (const p of list) {
@@ -183,8 +192,8 @@ export function createLookup(initialCore, isEnabled = () => true) {
 
   // ---------- triggers ----------
 
-  const modDown = (e) =>
-    ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, none: true })[cfg.hoverKey] ?? false;
+  const keyHeld = (e, key) => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey, none: true })[key] ?? false;
+  const modDown = (e) => keyHeld(e, cfg.hoverKey);
 
   function farFromAnchor(x, y) {
     const a = popup.anchor;
@@ -230,6 +239,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
     "mouseup",
     (e) => {
       if (!cfg.lookupEnabled || !cfg.selectLookup || e.button !== 0 || popup.contains(e.target)) return;
+      if (!keyHeld(e, cfg.selectKey ?? "none")) return; // optional modifier for selection lookups
       setTimeout(selectionLookup, 0);
     },
     true,
@@ -245,7 +255,10 @@ export function createLookup(initialCore, isEnabled = () => true) {
     update(s) {
       cfg = s;
       if (!cfg.lookupEnabled) popup.close();
+      popup.refreshParts();
     },
+    /** Shortcut "Tra từ vùng đang chọn": look up the current selection now. */
+    selection: () => selectionLookup(),
     /** For tests / modules: run a lookup programmatically. */
     run: (query, anchor) => run(base(query.lang, query), anchor, "api"),
   };

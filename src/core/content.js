@@ -25,6 +25,8 @@ async function main() {
   const lookup = createLookup(all.core, enabled);
   const fab = isTop ? createFab(all.core, enabled) : null;
   const shortcuts = createShortcuts(META, all.core, enabled);
+  shortcuts.on("core:lookupSelection", () => lookup.selection());
+  shortcuts.on("core:lookupToggle", async () => setSettings("core", { lookupEnabled: !(await getSettings("core")).lookupEnabled }));
 
   serve("tab", (mod, method) => (enabled(mod) ? tabHandlers[mod]?.[method] : undefined));
   const eventSubs = {}; // type → [{ module, fn }]

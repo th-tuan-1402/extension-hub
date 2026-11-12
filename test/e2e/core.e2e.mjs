@@ -111,6 +111,59 @@ export default async function (h) {
   h.check("core: selection opens popup", enPopup?.startsWith("quick"), JSON.stringify(enPopup?.slice(0, 40)));
   await pg.keyboard.press("Escape");
 
+  const selectQuick = async (mods = []) => {
+    await pg.evaluate(() => getSelection().removeAllRanges());
+    await pg.mouse.move(q.x, q.y);
+    for (const m of mods) await pg.keyboard.down(m);
+    await pg.mouse.down();
+    await pg.evaluate(() => {
+      const t = document.querySelector("#en").firstChild;
+      const r = document.createRange();
+      r.setStart(t, 4);
+      r.setEnd(t, 9);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    });
+    await pg.mouse.up();
+    for (const m of mods) await pg.keyboard.up(m);
+    await pg.waitForTimeout(600);
+  };
+
+  // ---- show / hide parts with the chips (IPA is offline for "quick") ----
+  await h.setSettings("ipa", { enabled: true, online: false });
+  await pg.waitForTimeout(300);
+  await selectQuick();
+  const chipState = () =>
+    pg.evaluate(() => {
+      const root = document.querySelector("lens-hub-popup").shadowRoot;
+      const chip = root.querySelector('.chip[data-part="ipa:ipa"]');
+      const sec = root.querySelector('section[data-mod="ipa"]');
+      return { chip: chip?.getAttribute("aria-pressed") ?? null, hidden: sec ? getComputedStyle(sec).display === "none" : null };
+    });
+  const before = await chipState();
+  await pg.evaluate(() => document.querySelector("lens-hub-popup").shadowRoot.querySelector('.chip[data-part="ipa:ipa"]').click());
+  await pg.waitForTimeout(300);
+  const after = await chipState();
+  h.check("core: part chip hides a popup part", before.chip === "true" && !before.hidden && after.chip === "false" && after.hidden, JSON.stringify({ before, after }));
+  await pg.keyboard.press("Escape");
+  await selectQuick();
+  const persisted = await chipState();
+  h.check("core: hidden part remembered for the next popup", persisted.chip === "false" && persisted.hidden, JSON.stringify(persisted));
+  await pg.keyboard.press("Escape");
+  await h.setSettings("core", { hiddenParts: [] });
+  await h.setSettings("ipa", { enabled: false });
+
+  // ---- selection lookup only with a modifier ----
+  await h.setSettings("core", { selectKey: "alt" });
+  await pg.waitForTimeout(300);
+  await selectQuick();
+  const plain = await h.popupText(pg.mainFrame());
+  await selectQuick(["Alt"]);
+  const withAlt = await h.popupText(pg.mainFrame());
+  h.check("core: selectKey=alt needs Alt to open the popup", plain === null && withAlt?.startsWith("quick"), JSON.stringify({ plain, withAlt: withAlt?.slice(0, 20) }));
+  await pg.keyboard.press("Escape");
+  await h.setSettings("core", { selectKey: "none" });
+
   // ---- hover inside an iframe: popup lives in that frame ----
   const frame = await (await pg.$("#f")).contentFrame();
   const box = await (await pg.$("#f")).boundingBox();
