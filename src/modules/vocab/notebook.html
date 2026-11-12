@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sổ từ – Lens Hub</title>
+    <link rel="stylesheet" href="notebook.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Sổ từ</h1>
+      <input id="q" type="search" placeholder="Tìm từ, nghĩa, cách đọc, ghi chú, tag…" aria-label="Tìm" />
+      <span id="count" class="muted" aria-live="polite"></span>
+      <div class="acts">
+        <button id="csv" class="btn" title="CSV cho Anki: Front, Back, Reading, Sentence, Source, Tags">Xuất CSV</button>
+        <button id="json" class="btn">Xuất JSON</button>
+        <button id="anki" class="btn primary" hidden>Gửi sang Anki</button>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="filters" aria-label="Bộ lọc"></aside>
+      <main id="list"></main>
+    </div>
+    <p id="toast" class="toast" aria-live="polite"></p>
+    <script src="notebook.js"></script>
+  </body>
+</html>

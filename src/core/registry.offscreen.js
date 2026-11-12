@@ -7,5 +7,6 @@ import mazii from "../modules/mazii/offscreen.js";
 import translate from "../modules/translate/offscreen.js";
 import capture from "../modules/capture/offscreen.js";
 import highlight from "../modules/highlight/offscreen.js";
+import vocab from "../modules/vocab/offscreen.js";
 
-export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight };
+export const OFFSCREEN = { store, furigana, ipa, mazii, translate, capture, highlight, vocab };

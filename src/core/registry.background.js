@@ -7,5 +7,6 @@ import mazii from "../modules/mazii/background.js";
 import translate from "../modules/translate/background.js";
 import capture from "../modules/capture/background.js";
 import highlight from "../modules/highlight/background.js";
+import vocab from "../modules/vocab/background.js";
 
-export const BACKGROUND = { store, furigana, ipa, mazii, translate, capture, highlight };
+export const BACKGROUND = { store, furigana, ipa, mazii, translate, capture, highlight, vocab };

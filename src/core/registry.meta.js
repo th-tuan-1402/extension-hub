@@ -6,6 +6,7 @@ import mazii from "../modules/mazii/meta.js";
 import translate from "../modules/translate/meta.js";
 import capture from "../modules/capture/meta.js";
 import highlight from "../modules/highlight/meta.js";
+import vocab from "../modules/vocab/meta.js";
 
-export const META = Object.fromEntries([core, store, furigana, ipa, mazii, translate, capture, highlight].map((m) => [m.id, m]));
-export const MODULE_IDS = ["store", "furigana", "ipa", "mazii", "translate", "capture", "highlight"];
+export const META = Object.fromEntries([core, store, furigana, ipa, mazii, translate, capture, highlight, vocab].map((m) => [m.id, m]));
+export const MODULE_IDS = ["store", "furigana", "ipa", "mazii", "translate", "capture", "highlight", "vocab"];

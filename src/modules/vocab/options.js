@@ -1,0 +1,126 @@
+// Options tab "Sổ từ": marking, annotations per language, colors, limits, AnkiConnect.
+import { STATUSES, STATUS_LABEL } from "./model.js";
+
+const LANGS = [
+  ["ja", "Nhật"],
+  ["en", "Anh"],
+  ["zh", "Trung"],
+  ["ko", "Hàn"],
+  ["vi", "Việt"],
+  ["other", "Ngôn ngữ chữ Latin khác"],
+];
+
+export default {
+  title: "Sổ từ",
+  async render(el, api) {
+    const { h, ui } = api;
+    let s = await api.getSettings();
+    const save = async (patch) => (s = await api.save(patch));
+
+    /** Checkbox group bound to an array setting. */
+    const checks = (key, options) =>
+      h(
+        "div",
+        { class: "segmented", dataset: { key } },
+        ...options.map(([v, label]) =>
+          h(
+            "label",
+            { class: "chip" },
+            h("input", {
+              type: "checkbox",
+              checked: (s[key] ?? []).includes(v),
+              dataset: { v },
+              onchange: (e) => {
+                const set = new Set(s[key] ?? []);
+                e.target.checked ? set.add(v) : set.delete(v);
+                save({ [key]: options.map(([x]) => x).filter((x) => set.has(x)) });
+              },
+            }),
+            " ",
+            label,
+          ),
+        ),
+      );
+    const annot = (lang, part) =>
+      ui.switch(!!s.annotate?.[lang]?.[part], (on) => save({ annotate: { ...s.annotate, [lang]: { ...s.annotate?.[lang], [part]: on } } }));
+    const color = (st) =>
+      h("input", { type: "color", value: s.colors?.[st] ?? "#e0453a", "aria-label": STATUS_LABEL[st], onchange: (e) => save({ colors: { ...s.colors, [st]: e.target.value } }) });
+    const num = (key, min, max) =>
+      ui.text(String(s[key]), (v) => save({ [key]: Math.min(max, Math.max(min, Number(v) || min)) }), { type: "number", min, max, style: "width:110px" });
+
+    const counts = h("span", {}, "…");
+    api
+      .callModule("store", "collections")
+      .then((c) => {
+        const it = c["vocab.items"] ?? { total: 0, deleted: 0, bytes: 0 };
+        const si = c["vocab.sightings"] ?? { total: 0, deleted: 0 };
+        counts.textContent = `${it.total - it.deleted} từ (≈${Math.round(it.bytes / 1024)} KB, đồng bộ) · ${si.total - si.deleted} lần gặp (chỉ máy này)`;
+      })
+      .catch(() => (counts.textContent = ""));
+
+    el.append(
+      ui.card(
+        "Sổ từ",
+        ui.row("Bật", "Lưu từ / cụm từ từ popup tra từ (mục “Sổ từ”), phím tắt hoặc menu nổi.", ui.switch(s.enabled, (v) => save({ enabled: v }))),
+        ui.row("Sổ từ", counts, h("button", { class: "btn primary", onclick: () => api.call("openNotebook") }, "Mở sổ từ")),
+      ),
+      ui.card(
+        "Đánh dấu trên trang",
+        h("p", { class: "hint" }, "Chỉ những từ đã lưu được gạch chân / chú thích — đỡ rối mắt hơn phiên âm mọi từ."),
+        ui.row("Đánh dấu từ đã lưu", "Gạch chấm theo màu trạng thái khi gặp lại trên trang (cả iframe).", ui.switch(s.mark, (v) => save({ mark: v }))),
+        ui.row("Ngôn ngữ", null, checks("markLangs", LANGS)),
+        ui.row("Trạng thái được đánh dấu", null, checks("markStatuses", STATUSES.map((st) => [st, STATUS_LABEL[st]]))),
+        ui.row("Màu", "Mới · Đang học · Đã thuộc", h("div", { class: "segmented" }, ...STATUSES.map(color))),
+        ui.row("Tối đa chỗ đánh dấu mỗi trang", "Mỗi khung trang (iframe tính riêng).", num("maxMarks", 10, 5000)),
+        ui.row("Quét tối đa (ký tự)", "Trang rất dài chỉ quét phần đầu.", num("maxScanChars", 5000, 2000000)),
+        ui.row("Ghi lại nơi gặp từ", "Trang, câu, thời điểm — chỉ lưu trên máy này (không đồng bộ), tối đa 20 trang gần nhất mỗi từ.", ui.switch(s.recordSightings, (v) => save({ recordSightings: v }))),
+      ),
+      ui.card(
+        "Chú thích từ đang học",
+        ui.row("Trạng thái được chú thích", null, checks("annotateStatuses", STATUSES.map((st) => [st, STATUS_LABEL[st]]))),
+        ui.row("Nhật: cách đọc", "Hiragana nhỏ phía trên (bỏ qua khi furigana đang bật cho từ đó).", annot("ja", "reading")),
+        ui.row("Nhật: Hán Việt", "Lấy từ Mazii khi lưu (nếu có).", annot("ja", "hanviet")),
+        ui.row("Anh: IPA", "Phiên âm Mỹ sau từ.", annot("en", "ipa")),
+      ),
+      ankiCard(api, () => s, save),
+    );
+  },
+};
+
+function ankiCard(api, get, save) {
+  const { h, ui } = api;
+  const s = get();
+  const status = h("span", { "aria-live": "polite", dataset: { anki: "status" } });
+  const field = (key, label, hint) => ui.row(label, hint, ui.text(s[key], (v) => save({ [key]: v.trim() }), { style: "width:240px" }));
+  return ui.card(
+    "AnkiConnect",
+    h("p", { class: "hint" }, "Gửi từ sang Anki qua add-on AnkiConnect (Anki phải đang mở). Nếu bị từ chối (403), thêm ", h("code", {}, `chrome-extension://${chrome.runtime.id}`), " vào webCorsOriginList trong cấu hình AnkiConnect."),
+    ui.row("Bật gửi sang Anki", "Hiện nút “Gửi sang Anki” trong sổ từ.", ui.switch(s.ankiEnabled, (v) => save({ ankiEnabled: v }))),
+    field("ankiUrl", "Địa chỉ AnkiConnect"),
+    field("ankiDeck", "Bộ thẻ (deck)"),
+    field("ankiModel", "Loại thẻ (note type)"),
+    field("ankiFront", "Trường mặt trước"),
+    field("ankiBack", "Trường mặt sau", "Mặt sau gồm cách đọc, nghĩa, câu ví dụ và link nguồn."),
+    ui.row(
+      "Kiểm tra kết nối",
+      status,
+      h(
+        "button",
+        {
+          class: "btn",
+          dataset: { act: "anki-test" },
+          onclick: async () => {
+            status.textContent = "Đang kiểm tra…";
+            try {
+              const r = await api.call("ankiTest");
+              status.textContent = `OK — AnkiConnect v${r.version}, ${r.decks} bộ thẻ, ${r.ms} ms`;
+            } catch (e) {
+              status.textContent = `Lỗi: ${e?.message ?? e}`;
+            }
+          },
+        },
+        "Kiểm tra kết nối",
+      ),
+    ),
+  );
+}
