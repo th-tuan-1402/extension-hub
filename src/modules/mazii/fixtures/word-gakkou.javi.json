@@ -1,0 +1,53 @@
+{
+ "status": 200,
+ "data": {
+  "words": [
+   {
+    "_id": "16277a6dd982e20fb761360680417f8c",
+    "word": "学校",
+    "phonetic": "がっこう",
+    "level": [
+     "N5"
+    ],
+    "short_mean": "trường học",
+    "means": [
+     {
+      "mean": "trường học",
+      "kind": "n",
+      "examples": [
+       {
+        "content": "学校で学ぶことをよくおぼえていなさい。",
+        "mean": "Nhớ kỹ những gì bạn học ở trường.",
+        "transcription": "がっこうでまなぶことをよくおぼえていなさい。"
+       },
+       {
+        "content": "学校がないのを知ると自分で学校を開いた。",
+        "mean": "Khi cô ấy thấy rằng họ không có trường học, cô ấy bắt đầu một trường học.",
+        "transcription": "がっこうがないのをしるとじぶんでがっこうをひらいた。"
+       }
+      ]
+     }
+    ],
+    "han": "HỌC GIÁO",
+    "match_by": "word"
+   }
+  ],
+  "suggestWords": [
+   {
+    "_id": "5e77b5566061e31188a834807faad87c",
+    "word": "学校名",
+    "phonetic": "がっこうめい",
+    "short_mean": "tên trường học",
+    "means": [
+     {
+      "mean": "tên trường học",
+      "kind": "n",
+      "examples": []
+     }
+    ],
+    "han": "HỌC GIÁO DANH",
+    "match_by": "partial"
+   }
+  ]
+ }
+}

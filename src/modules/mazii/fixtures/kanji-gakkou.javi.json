@@ -1,0 +1,32 @@
+{
+ "status": 200,
+ "results": [
+  {
+   "kanji": "学",
+   "mean": "HỌC",
+   "on": "ガク",
+   "kun": "まな.ぶ",
+   "level": [
+    "N5"
+   ],
+   "stroke_count": "8",
+   "detail": "1. trường học; cơ sở giáo dục\nVD: 学園 (học viện), 学校 (trường học), 通学 (đi học)\n2. học; nghiên cứu; người học\nVD: 学生 (học sinh), 学問 (học vấn), 独学 (tự học)\n3. tri thức được hệ thống hóa\nVD: 学芸 (văn hóa nghệ thuật), 学術 (học thuật), 学説 (học thuyết)",
+   "label": "ja_vi",
+   "match_by": "kanji"
+  },
+  {
+   "kanji": "校",
+   "mean": "GIÁO, HIỆU, HÀO",
+   "on": "コウ キョウ",
+   "kun": null,
+   "level": [
+    "N5"
+   ],
+   "stroke_count": "10",
+   "detail": "1. trường học \nVD: 校舎 (tòa nhà trường học), 学校 (trường học)\n2. chỉ huy của doanh trại; sĩ quan\nVD: 将校 (sĩ quan)\n3. so sánh; tra cứu; suy xét\nVD: 校閲 (kiểm duyệt), 校了 (hiệu đính xong)\n4. vật làm từ gỗ ghép lại; kho chứa bằng gỗ\nVD: 校倉 (<i>azekura</i> - nhà kho bằng gỗ ghép)",
+   "label": "ja_vi",
+   "match_by": "kanji"
+  }
+ ],
+ "total": 2
+}

@@ -1,0 +1,14 @@
+[
+ {
+  "translations": [
+   {
+    "text": "trường học",
+    "to": "vi"
+   }
+  ],
+  "usedLLM": true,
+  "detectedLanguage": {
+   "language": "ja"
+  }
+ }
+]

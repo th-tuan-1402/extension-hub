@@ -1,0 +1,26 @@
+{
+ "sentences": [
+  {
+   "trans": "ăn",
+   "orig": "食べる",
+   "backend": 10
+  },
+  {
+   "src_translit": "Taberu"
+  }
+ ],
+ "src": "ja",
+ "confidence": 1,
+ "spell": {},
+ "ld_result": {
+  "srclangs": [
+   "ja"
+  ],
+  "srclangs_confidences": [
+   1
+  ],
+  "extended_srclangs": [
+   "ja"
+  ]
+ }
+}

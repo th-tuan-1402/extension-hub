@@ -1,0 +1,107 @@
+// Core: floating menu, single lookup popup (hover + Shift, selection), options shell.
+const PAGE = `<!doctype html><meta charset="utf-8"><body style="font-size:24px;padding:40px">
+<p id="ja">私は毎日学校で日本語を勉強しています。</p>
+<p id="en">The quick brown fox jumps over the lazy dog.</p>
+<iframe id="f" srcdoc="<p id='x' style='font-size:24px'>Reading inside a frame works.</p>" style="width:600px;height:160px"></iframe>
+</body>`;
+
+/** Center of the n-th character of the first text node in `sel`. */
+const charPoint = (frame, sel, n) =>
+  frame.evaluate(
+    ([s, i]) => {
+      const el = document.querySelector(s);
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      let k = i;
+      while (node && k >= node.data.length) {
+        k -= node.data.length;
+        node = walker.nextNode();
+      }
+      // furigana empties the original node; use the copy's visible text instead
+      if (!node || !node.data.length) return null;
+      const r = document.createRange();
+      r.setStart(node, k);
+      r.setEnd(node, k + 1);
+      const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    },
+    [sel, n],
+  );
+
+export default async function (h) {
+  h.route("/core", PAGE);
+  await h.setSettings("furigana", { autoStart: false }); // plain text for exact hit-testing
+  // keep the core suite offline: no live provider calls
+  for (const id of ["mazii", "translate", "ipa"]) await h.setSettings(id, { enabled: false });
+  const pg = await h.ctx.newPage();
+  await pg.goto(h.urlA("/core"));
+  await pg.waitForTimeout(1200);
+
+  // ---- floating menu ----
+  const fab = await pg.evaluate(() => !!document.querySelector("lens-hub-fab")?.shadowRoot?.querySelector(".btn"));
+  h.check("core: floating button in top frame", fab);
+  const fabInFrame = await (await (await pg.$("#f")).contentFrame()).evaluate(() => !!document.querySelector("lens-hub-fab"));
+  h.check("core: no floating button inside iframes", !fabInFrame);
+
+  // ---- hover + Shift on a Japanese word ----
+  const p = await charPoint(pg.mainFrame(), "#ja", 5); // 学 of 学校
+  await pg.mouse.move(p.x, p.y);
+  await pg.keyboard.down("Shift");
+  await pg.mouse.move(p.x + 1, p.y);
+  await pg.waitForTimeout(1500);
+  await pg.keyboard.up("Shift");
+  const jaPopup = await h.popupText(pg.mainFrame());
+  h.check("core: Shift+hover opens popup with tokenized word", jaPopup?.startsWith("学校") && jaPopup.includes("がっこう"), JSON.stringify(jaPopup?.slice(0, 40)));
+
+  await pg.keyboard.press("Escape");
+  h.check("core: Esc closes popup", (await h.popupText(pg.mainFrame())) === null);
+
+  // ---- selection (English) ----
+  await pg.evaluate(() => {
+    const t = document.querySelector("#en").firstChild;
+    const r = document.createRange();
+    r.setStart(t, 4);
+    r.setEnd(t, 9);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  });
+  const q = await charPoint(pg.mainFrame(), "#en", 6);
+  await pg.mouse.move(q.x, q.y);
+  await pg.mouse.down();
+  await pg.evaluate(() => {
+    const t = document.querySelector("#en").firstChild;
+    const r = document.createRange();
+    r.setStart(t, 4);
+    r.setEnd(t, 9);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  });
+  await pg.mouse.up();
+  await pg.waitForTimeout(500);
+  const enPopup = await h.popupText(pg.mainFrame());
+  h.check("core: selection opens popup", enPopup?.startsWith("quick"), JSON.stringify(enPopup?.slice(0, 40)));
+  await pg.keyboard.press("Escape");
+
+  // ---- hover inside an iframe: popup lives in that frame ----
+  const frame = await (await pg.$("#f")).contentFrame();
+  const box = await (await pg.$("#f")).boundingBox();
+  const fp = await charPoint(frame, "#x", 2);
+  await pg.mouse.move(box.x + fp.x, box.y + fp.y);
+  await pg.keyboard.down("Shift");
+  await pg.mouse.move(box.x + fp.x + 1, box.y + fp.y);
+  await pg.waitForTimeout(800);
+  await pg.keyboard.up("Shift");
+  const framePopup = await h.popupText(frame);
+  h.check("core: Shift+hover inside iframe", framePopup?.startsWith("Reading"), JSON.stringify(framePopup?.slice(0, 40)));
+
+  // ---- options shell lists module tabs ----
+  const opt = await h.ctx.newPage();
+  await opt.goto(`chrome-extension://${h.extId}/options.html`);
+  const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
+  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Furigana") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
+  await opt.close();
+
+  await h.setSettings("furigana", { autoStart: true });
+  for (const id of ["mazii", "translate", "ipa"]) await h.setSettings(id, { enabled: true });
+  await pg.close();
+}

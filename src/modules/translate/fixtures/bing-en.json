@@ -1,0 +1,14 @@
+[
+ {
+  "translations": [
+   {
+    "text": "xin chào",
+    "to": "vi"
+   }
+  ],
+  "usedLLM": true,
+  "detectedLanguage": {
+   "language": "en"
+  }
+ }
+]

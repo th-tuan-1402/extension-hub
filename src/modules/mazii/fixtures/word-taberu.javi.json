@@ -1,0 +1,37 @@
+{
+ "status": 200,
+ "data": {
+  "words": [
+   {
+    "_id": "c7860ec9cea4595442511244b1b9f5ee",
+    "word": "食べる",
+    "phonetic": "たべる",
+    "level": [
+     "N5"
+    ],
+    "short_mean": "ăn",
+    "means": [
+     {
+      "mean": "ăn.",
+      "kind": "v1, vt",
+      "examples": [
+       {
+        "content": "食べるほど食欲がでる。",
+        "mean": "Tôi càng ăn nhiều thì sự thèm ăn của tôi càng lớn.",
+        "transcription": "たべるほどしょくよくがでる。"
+       },
+       {
+        "content": "食べるな。",
+        "mean": "Cấm ăn.",
+        "transcription": "たべるな。"
+       }
+      ]
+     }
+    ],
+    "han": "THỰC",
+    "match_by": "word"
+   }
+  ],
+  "suggestWords": []
+ }
+}

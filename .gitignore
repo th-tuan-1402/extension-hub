@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.zip
+# superseded pre-hub files (safe to delete)
+*.old.js
+*.old.mjs
+src/modules/furigana/options.old/
+scripts/build-kanji-data.mjs
+src/lib/
+src/offscreen.html
+dist-*/

@@ -1,0 +1,59 @@
+{
+ "sentences": [
+  {
+   "trans": "Xin chào",
+   "orig": "hello",
+   "backend": 10
+  },
+  {
+   "src_translit": "həˈlō"
+  }
+ ],
+ "dict": [
+  {
+   "pos": "danh từ",
+   "terms": [
+    "câu chào",
+    "chào",
+    "tiếng chào"
+   ],
+   "entry": [
+    {
+     "word": "câu chào",
+     "reverse_translation": [
+      "hello"
+     ]
+    },
+    {
+     "word": "chào",
+     "reverse_translation": [
+      "hello"
+     ]
+    },
+    {
+     "word": "tiếng chào",
+     "reverse_translation": [
+      "hello",
+      "salaam"
+     ]
+    }
+   ],
+   "base_form": "hello",
+   "pos_enum": 1
+  }
+ ],
+ "src": "en",
+ "confidence": 1,
+ "spell": {},
+ "ld_result": {
+  "srclangs": [
+   "en"
+  ],
+  "srclangs_confidences": [
+   1
+  ],
+  "extended_srclangs": [
+   "en"
+  ]
+ }
+}

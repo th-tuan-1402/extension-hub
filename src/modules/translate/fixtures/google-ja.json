@@ -1,0 +1,26 @@
+{
+ "sentences": [
+  {
+   "trans": "Trường học",
+   "orig": "学校",
+   "backend": 10
+  },
+  {
+   "src_translit": "Xuéxiào"
+  }
+ ],
+ "src": "zh-CN",
+ "confidence": 0.640625,
+ "spell": {},
+ "ld_result": {
+  "srclangs": [
+   "zh-CN"
+  ],
+  "srclangs_confidences": [
+   0.640625
+  ],
+  "extended_srclangs": [
+   "zh-CN"
+  ]
+ }
+}
