@@ -80,8 +80,8 @@ async function stitch(tab, info, s) {
     return { blobs: [await encode(c, s)], heights: [c.height], outW: c.width, scale: c.width / info.innerWidth, thumb: await thumbOf(c) };
   }
 
-  const args = { region: info.region, view: info.view, maxScroll: info.maxScroll, cur: info.cur };
-  const positions = planCapture({ ...args, scale: info.dpr ?? 1 }).positions;
+  let args = { region: info.region, view: info.view, maxScroll: info.maxScroll, cur: info.cur };
+  let positions = planCapture({ ...args, scale: info.dpr ?? 1 }).positions;
   let plan = null;
   let scale = 1;
   let canvases = [];
@@ -103,7 +103,7 @@ async function stitch(tab, info, s) {
   for (let i = 0; i < positions.length; i++) {
     const n = positions.length;
     const phase = n === 1 ? "only" : i === 0 ? "first" : i === n - 1 ? "last" : "mid";
-    const at = await send("scroll", { x: positions[i].x, y: positions[i].y, phase });
+    const at = await send("scroll", { x: positions[i].x, y: positions[i].y, phase, expectH: info.grow ? args.region.y + args.region.h : 0 });
     const bmp = await bitmapOf(await shoot(tab.windowId));
     if (i === 0) {
       scale = bmp.width / info.innerWidth;
@@ -113,12 +113,39 @@ async function stitch(tab, info, s) {
     const draws = frameDraws({ region: plan.region, view: info.view, origin: info.origin, scale, parts: plan.parts, sx: at.x, sy: at.y, imgW: bmp.width, imgH: bmp.height });
     for (const d of draws) canvases[d.part]?.getContext("2d").drawImage(bmp, d.sx, d.sy, d.w, d.h, d.dx, d.dy, d.w, d.h);
     bmp.close();
+    // page grew while scrolling (lazy / infinite loading) → extend the plan, up to maxHeight
+    const grown = info.grow ? Math.min(at.extent ?? 0, info.maxHeight ?? Infinity) : 0;
+    if (grown > args.region.y + args.region.h + 1) {
+      const next = growPlan({ args, plan, positions, i, extent: at.extent, h: grown, scale, canvases, doneParts });
+      ({ args, plan, positions, canvases } = next);
+    }
     badge(tab.id, `${Math.round(((i + 1) / positions.length) * 100)}%`);
     const rowEnds = i === positions.length - 1 || positions[i + 1].y !== positions[i].y;
     if (rowEnds && i < positions.length - 1) await finalize(at.y + info.view.h);
   }
   await finalize(null);
   return { blobs, heights, outW: plan.outW, scale, thumb };
+}
+
+/**
+ * Re-plan after the content got taller: positions already taken stay, later ones follow the new plan; the
+ * last unfinished part's canvas grows (old pixels copied), new parts get fresh canvases.
+ */
+function growPlan({ args, plan, positions, i, extent, h, scale, canvases, doneParts }) {
+  const nargs = { ...args, region: { ...args.region, h: h - args.region.y }, maxScroll: { ...args.maxScroll, y: Math.max(0, extent - args.view.h) } };
+  const np = planCapture({ ...nargs, scale });
+  const cur = positions[i];
+  const rest = np.positions.filter((p) => p.y > cur.y || (p.y === cur.y && p.x > cur.x));
+  const nc = np.parts.map((p, k) => {
+    if (k < doneParts) return null;
+    const old = canvases[k];
+    const ph = partHeight(p, scale);
+    if (old && old.height === ph) return old;
+    const c = new OffscreenCanvas(np.outW, ph);
+    if (old) c.getContext("2d").drawImage(old, 0, 0);
+    return c;
+  });
+  return { args: nargs, plan: np, positions: [...positions.slice(0, i + 1), ...rest], canvases: nc };
 }
 
 async function prune(keep) {

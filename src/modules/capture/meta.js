@@ -17,7 +17,7 @@ export default {
     after: "editor", // editor | download | pdf | copy
     hideFixed: true, // hide fixed / sticky elements after the first frame
     advScroll: true, // capture the biggest inner scroller when the document doesn't scroll
-    maxHeight: 30000, // CSS px
+    maxHeight: 60000, // CSS px (lazy / infinite pages keep loading — this is the cap)
     delay: 150, // ms to wait after each scroll (lazy content)
     pdfPaper: "a4", // a4 | a4-landscape | letter | letter-landscape | legal | legal-landscape | full
     pdfSmart: true, // smart page splitting

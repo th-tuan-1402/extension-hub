@@ -14,7 +14,8 @@ Status legend: **kept** (same feature, our implementation) · **changed** (same 
 | Full page capture by scroll + stitch, one click / Alt+Shift+P (GoFullPage) | **kept** — menu "Chụp cả trang", shortcut Alt+Shift+P (rebindable). `captureVisibleTab` throttled to ≤ 2 calls/s, retry on quota error |
 | Visible area capture, Alt+P (Screenshot) | **kept** — menu "Chụp vùng nhìn", shortcut Alt+P |
 | Adjust repeating elements: fixed / sticky elements (back-to-top, sticky footer) not repeated (GoFullPage `fixed_elts`) | **changed** — fixed/sticky elements are hidden after the first frame (option "Ẩn phần tử dính"), restored afterwards |
-| Advanced scrolling: scroll an inner element with its own scroll bars (GoFullPage `adv_scroll`) | **kept** — option "Cuộn khung bên trong": when the document itself doesn't scroll, the largest scrollable element is captured |
+| Advanced scrolling: scroll an inner element with its own scroll bars (GoFullPage `adv_scroll`) | **kept** — option "Cuộn khung bên trong": the largest scrollable element (`body` / `html` included) is captured when the document doesn't scroll, or scrolls only a little (footer under a full-height pane) while the pane hides more than twice that |
+| Scroll to the real end of the page (GoFullPage) | **kept** — content height re-measured after every scroll; pages that load more while scrolling (lazy images, infinite lists) are followed until they stop growing or reach "Chiều cao tối đa" (default 60 000 px) |
 | Very long pages (GoFullPage splits into several images) | **kept** — output split into parts ≤ 16384 device px tall (canvas limit); option "Chiều cao tối đa" |
 | Wide pages (horizontal overflow) | **kept** — 2-D tiling when the page scrolls horizontally (> 32 px overflow) |
 | devicePixelRatio / browser zoom | **kept** — scale measured from the first frame (image px / viewport CSS px) |

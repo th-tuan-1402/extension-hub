@@ -28,6 +28,13 @@ export default async function (h) {
   h.route("/cap-long", LONG);
   h.route("/cap-inner", INNER);
   h.route("/cap-huge", HUGE);
+  h.route("/cap-body", `<!doctype html><meta charset="utf-8"><style>html{height:100%;overflow:hidden}body{margin:0;height:100%;overflow-y:auto} .b{height:500px}</style>
+${BANDS.slice(0, 6).map((c) => `<div class="b" style="background:${c}"></div>`).join("")}`);
+  h.route("/cap-grow", `<!doctype html><meta charset="utf-8"><style>html,body{margin:0} .b{height:500px}</style>
+${BANDS.slice(0, 4).map((c) => `<div class="b" style="background:${c}"></div>`).join("")}
+<script>const B=${JSON.stringify(BANDS)};let n=4;addEventListener("scroll",()=>{if(n<8&&scrollY+innerHeight>=document.documentElement.scrollHeight-300){const d=document.createElement("div");d.className="b";d.style.background=B[n++];document.body.append(d);}});</script>`);
+  h.route("/cap-nearly", `<!doctype html><meta charset="utf-8"><style>html,body{margin:0} #sc{height:100vh;overflow:auto} .b{height:500px} #ft{height:120px;background:#000}</style>
+<div id="sc">${BANDS.slice(0, 6).map((c) => `<div class="b" style="background:${c}"></div>`).join("")}</div><div id="ft"></div>`);
   await h.setSettings("annotate", { autoStart: false });
   await h.setSettings("capture", { after: "editor", delay: 30 });
   const pg = await h.ctx.newPage();
@@ -219,7 +226,24 @@ export default async function (h) {
     `${huge.width}×${huge.height} parts=${huge.parts} ${Date.now() - t1} ms px=${JSON.stringify(hp)} pdfPages=${pdf6.pages}`,
   );
 
+  // ---- full page must reach the real end: body scroller, content loaded while scrolling, pane + short footer ----
+  const toEnd = [
+    ["/cap-body", "body { overflow: auto } is the scroller", 3000, 5],
+    ["/cap-grow", "page grows while scrolling (lazy / infinite)", 4000, 7],
+    ["/cap-nearly", "full-height pane, window scrolls only a footer", 3000, 5],
+  ];
+  for (const [path, label, H, lastBand] of toEnd) {
+    await pg.goto(h.urlA(path));
+    await pg.waitForTimeout(800);
+    const edx = await openEditor(() => pg.keyboard.press("Alt+Shift+KeyP"));
+    const r = await rec(edx);
+    const end = await px(edx, 300, H - 20);
+    h.check(`capture: reaches the end — ${label}`, r.height === H && near(end, hex(BANDS[lastBand])), `${r.width}×${r.height} end=${end}`);
+  }
+
   // ---- after-capture action: download directly ----
+  await pg.goto(h.urlA("/cap-huge"));
+  await pg.waitForTimeout(600);
   await h.setSettings("capture", { after: "download", format: "jpg" });
   await pg.bringToFront();
   await h.sw.evaluate(recordDownloads);

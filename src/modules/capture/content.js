@@ -255,10 +255,12 @@ function canWindowScroll() {
   return back;
 }
 
+/** Biggest scrollable element in view (body / html count too: "body { overflow: auto }" layouts). → { el, area } | null */
 function findInnerScroller() {
   let best = null;
   let bestArea = 0;
-  const all = document.body?.getElementsByTagName("*") ?? [];
+  const se = document.scrollingElement || document.documentElement;
+  const all = [document.documentElement, document.body, ...(document.body?.getElementsByTagName("*") ?? [])].filter((el) => el && el !== se);
   for (let i = 0; i < all.length && i < 20000; i++) {
     const el = all[i];
     if (el.scrollHeight <= el.clientHeight + 40 || el.clientHeight < 120) continue;
@@ -271,7 +273,7 @@ function findInnerScroller() {
       bestArea = area;
     }
   }
-  return bestArea > innerWidth * innerHeight * 0.15 ? best : null;
+  return bestArea > innerWidth * innerHeight * 0.15 ? { el: best, area: bestArea / (innerWidth * innerHeight) } : null;
 }
 
 function collectLinks(region, toContent) {
@@ -292,7 +294,7 @@ function collectLinks(region, toContent) {
   return out;
 }
 
-function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 30000, delay = 150 }) {
+function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 60000, delay = 150 }) {
   if (st) finish();
   st = { hidden: new Map(), exempt: new Set(), bottom: new Set(), inner: null, delay, hideFixedOn: hideFixed, startX: scrollX, startY: scrollY };
   for (const el of document.querySelectorAll(OWN_UI)) hideEl(el, st.hidden);
@@ -338,9 +340,19 @@ function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 3
     return { ...base, kind: mode, region: r, view, origin: { x: 0, y: 0 }, maxScroll: winMax, cur, links: collectLinks(r, docToContent) };
   }
 
-  // full page: the window, or the biggest inner scroller when the document doesn't scroll
-  const inner = advScroll && !canWindowScroll() ? findInnerScroller() : null;
+  // full page: the window, or the biggest inner scroller when the document doesn't scroll — or scrolls only a
+  // little (a footer below a full-height scrolling pane) while the pane hides much more
+  let inner = null;
+  if (advScroll) {
+    const winScrolls = canWindowScroll();
+    const cand = findInnerScroller();
+    const hidden = cand ? cand.el.scrollHeight - cand.el.clientHeight : 0;
+    if (cand && (!winScrolls || (cand.area >= 0.5 && hidden > 2 * winMax.y))) inner = cand.el;
+  }
   if (inner) {
+    // keep the pane's top edge in view (frames are cropped to its client box)
+    const top = inner.getBoundingClientRect().top;
+    if (top < 0 || top > innerHeight / 2) scrollBy(0, top);
     st.inner = inner;
     st.innerStart = { x: inner.scrollLeft, y: inner.scrollTop };
     const b = inner.getBoundingClientRect();
@@ -351,11 +363,13 @@ function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 3
       inner.scrollLeft = x;
       inner.scrollTop = y;
     };
-    st.pos = () => ({ x: inner.scrollLeft, y: inner.scrollTop });
+    st.pos = () => ({ x: inner.scrollLeft, y: inner.scrollTop, extent: inner.scrollHeight });
     const toContent = (x, y) => ({ x: x - origin.x + inner.scrollLeft, y: y - origin.y + inner.scrollTop });
     return {
       ...base,
       kind: "full",
+      grow: true,
+      maxHeight,
       inner: true,
       region,
       view: iv,
@@ -368,17 +382,22 @@ function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 3
   const W = se.scrollWidth > view.w + 32 ? se.scrollWidth : view.w;
   const region = { x: 0, y: 0, w: W, h: Math.min(se.scrollHeight, maxHeight) };
   st.scroll = (x, y) => scrollTo(x, y);
-  st.pos = () => ({ x: scrollX, y: scrollY });
-  return { ...base, kind: "full", region, view, origin: { x: 0, y: 0 }, maxScroll: winMax, cur, links: collectLinks(region, docToContent) };
+  st.pos = () => ({ x: scrollX, y: scrollY, extent: se.scrollHeight });
+  return { ...base, kind: "full", grow: true, maxHeight, region, view, origin: { x: 0, y: 0 }, maxScroll: winMax, cur, links: collectLinks(region, docToContent) };
 }
 
-/** phase: only (single frame) | first | mid | last — see hideFixedNow. */
-async function scrollStep({ x, y, phase = "mid" }) {
+/**
+ * phase: only (single frame) | first | mid | last — see hideFixedNow.
+ * expectH: content height the plan covers; a page that grew past it (lazy / infinite loading) isn't at its
+ * last frame yet → keep bottom bars hidden. Returns the scroll position + current content height (extent).
+ */
+async function scrollStep({ x, y, phase = "mid", expectH = 0 }) {
   if (!st) throw new Error("capture: not prepared");
   armWatchdog();
   st.scroll(x, y);
   await frames();
   if (st.delay) await sleep(st.delay);
+  if (expectH && (phase === "last" || phase === "only") && (st.pos().extent ?? 0) > expectH + 1) phase = phase === "last" ? "mid" : "first";
   if (st.hideFixedOn && phase !== "only") {
     hideFixedNow(phase);
     await frames();
