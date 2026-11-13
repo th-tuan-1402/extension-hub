@@ -214,6 +214,11 @@ export default {
         "Chung",
         ui.row("Tự động bật trên mọi trang", "Tắt thì bật/tắt từng tab bằng nút nổi “Chú thích trên tab này” hoặc Alt+Shift+F — áp dụng cho cả iframe trong tab.", ui.switch(s.autoStart, (v) => save({ autoStart: v }))),
         ui.row("Nhận diện ngôn ngữ", "Ngôn ngữ của từng đoạn: thuộc tính lang → chữ viết → bộ nhận diện của Chrome cho đoạn chữ Latin / chỉ chữ Hán không rõ.", ui.switch(s.detectLanguage !== false, (v) => save({ detectLanguage: v }))),
+        ui.row(
+          "Bỏ qua chữ trong nút, tab, menu",
+          "Chú thích làm nút cao lên và vỡ bố cục. Chữ dùng làm icon (font icon, chữ ẩn sau icon ::before / ::after) luôn được bỏ qua.",
+          h("input", { class: "switch", type: "checkbox", checked: s.skipControls !== false, "data-field": "skipControls", onchange: (e) => save({ skipControls: e.target.checked }) }),
+        ),
         ui.row("Số đoạn văn bản tối đa mỗi khung", "Giới hạn cho mỗi trang / iframe để trang rất dài không chậm.", maxEntries),
       ),
       ...langs.map((lang) =>

@@ -25,6 +25,35 @@ const INLINE = new Set([
   "A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DATA", "DFN", "EM", "FONT", "I", "KBD", "LABEL", "MARK", "Q", "RUBY", "RB",
   "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "WBR", "INS", "DEL", "BR",
 ]);
+// Text that is really an icon or hidden UI text — annotating it breaks the layout:
+//   icon fonts with ligatures (<span class="material-icons">search</span>), labels hidden behind an
+//   icon drawn by ::before / ::after (font-size 0, sr-only), and (option) text in buttons / tabs / menus.
+const ICON_FONT = /icon|glyph|symbol|awesome|fontello|icomoon|material|feather|codicon|octicon|dashicons|lucide|tabler|remix|phosphor|boxicons|themify|typicons|entypo|linearicons|simple-line|mdl2|fluent.*assets/i;
+const ICON_CLASS = /(^|\s)(material-(icons|symbols)[\w-]*|fa[srlbdk]?|fa-[\w-]+|bi|bi-[\w-]+|glyphicons?(-[\w-]+)?|icons?|icon-[\w-]+|[\w-]+-icon|mdi(-[\w-]+)?|codicon(-[\w-]+)?|octicon(-[\w-]+)?|ion-[\w-]+|ti-[\w-]+|ri-[\w-]+)(?=\s|$)/i;
+const CONTROLS = 'button,[role="button"],[role="tab"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="switch"],[role="option"],[role="checkbox"],[role="radio"]';
+const SHORT_UI = 40; // style checks only for short texts (icon names, labels)
+const firstFamily = (ff) => String(ff ?? "").split(",")[0].replace(/["']/g, "").trim();
+const hasIconPseudo = (el) =>
+  ["::before", "::after"].some((p) => {
+    const ps = getComputedStyle(el, p);
+    if (!ps.content || ps.content === "none" || ps.content === "normal") return false;
+    if (ICON_FONT.test(firstFamily(ps.fontFamily))) return true; // glyph of an icon font
+    // empty box painted with an image / mask (SVG icon next to a short label)
+    const img = (v) => v && v !== "none";
+    return ps.content === '""' && (img(ps.backgroundImage) || img(ps.maskImage) || img(ps.webkitMaskImage));
+  });
+/** Icon or visually hidden text (styles read once per element). */
+function iconLike(el) {
+  const cls = (e) => typeof e?.className === "string" && ICON_CLASS.test(e.className);
+  if (cls(el) || (INLINE.has(el.tagName) && cls(el.parentElement))) return true;
+  const cs = getComputedStyle(el);
+  if (ICON_FONT.test(firstFamily(cs.fontFamily))) return true; // ligature icon font
+  if (parseFloat(cs.fontSize) < 4) return true; // label hidden with font-size: 0, icon drawn by a pseudo-element
+  if (cs.clip === "rect(0px, 0px, 0px, 0px)" || /inset\(50%\)/.test(cs.clipPath)) return true; // sr-only
+  if (cs.overflow === "hidden" && el.offsetWidth <= 1 && el.offsetHeight <= 1) return true;
+  if (/^-\d{3,}/.test(cs.textIndent)) return true; // image replacement (text-indent: -9999px)
+  return hasIconPseudo(el) || (INLINE.has(el.tagName) && el.parentElement && hasIconPseudo(el.parentElement) && el.parentElement.textContent.trim().length <= SHORT_UI);
+}
 const BATCH_NODES = 200;
 const BATCH_CHARS = 20000;
 const STYLE_ID = "lens-hub-annotate-style";
@@ -98,7 +127,26 @@ function init(ctx) {
     if (d && d.text === t && d.g === (langGen[d.lang] ?? 0)) return false;
     const parent = node.parentElement;
     if (!parent || skipElement(parent)) return false;
-    return !parent.closest(`ruby,${WRAP_TAG},textarea,[contenteditable]:not([contenteditable="false"])`);
+    if (parent.closest(`ruby,${WRAP_TAG},textarea,[contenteditable]:not([contenteditable="false"])`)) return false;
+    return !uiSkip(parent, t);
+  }
+
+  const iconCache = new WeakMap(); // element → icon / hidden text?
+  /** Text the layout can't take annotations on: icons, hidden labels, (option) buttons / tabs / menus. */
+  function uiSkip(el, text) {
+    if (settings.skipControls !== false && el.closest(CONTROLS)) return true;
+    if (text.trim().length > SHORT_UI) return false;
+    if (el.getAttribute("aria-hidden") === "true" || el.parentElement?.getAttribute("aria-hidden") === "true") return true;
+    let v = iconCache.get(el);
+    if (v === undefined) {
+      try {
+        v = iconLike(el);
+      } catch {
+        v = false;
+      }
+      iconCache.set(el, v);
+    }
+    return v;
   }
 
   function queue(node) {
@@ -384,6 +432,10 @@ function init(ctx) {
     for (const l of langs) langGen[l] = (langGen[l] ?? 0) + 1;
     for (const [n, m] of mapped) {
       if (!langs.has(m.lang)) continue;
+      if (n.parentElement && uiSkip(n.parentElement, m.text)) {
+        restore(n); // e.g. "skip buttons" was just turned on
+        continue;
+      }
       rerun.add(n);
       pending.add(n);
     }

@@ -241,5 +241,60 @@ export default async function (h) {
   await h.setSettings("translate", { enabled: true });
   await h.setSettings("ipa", { online: true });
   await pg.close();
+
+  // ---- icons and UI text are left alone (annotations there break the layout) ----
+  h.route(
+    "/an-icons",
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
+      body{font-size:20px;padding:40px}
+      .ico::before{content:"\\e900";font-family:"icomoon"}
+      .hide{font-size:0} .hide::before{content:"*";font-size:16px}
+      .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+      .svgico::before{content:"";display:inline-block;width:16px;height:16px;background-image:linear-gradient(red,blue)}
+    </style></head><body>
+    <p id="body">Search the river near home.</p>
+    <span id="mi" class="material-icons">search</span>
+    <span id="ms" style="font-family:'Material Symbols Outlined'">home</span>
+    <a id="pseudo" class="ico" href="#">search</a>
+    <span id="hide" class="hide">close</span>
+    <span id="sr" class="sr">search</span>
+    <i id="ah" aria-hidden="true">home</i>
+    <span class="nav-icon"><span id="inner">home</span></span>
+    <a id="svgico" class="svgico" href="#">search</a>
+    <button id="btn">Search</button>
+    <div id="tab" role="tab">Home</div>
+    </body></html>`,
+  );
+  await h.setSettings("ipa", { online: false });
+  await h.setSettings("annotate", { layers: { "en.ipa": { on: true, notebook: false } } });
+  const ip = await h.ctx.newPage();
+  await ip.goto(h.urlA("/an-icons"));
+  const ids = ["body", "mi", "ms", "pseudo", "hide", "sr", "ah", "inner", "svgico", "btn", "tab"];
+  const ipaCount = () => ip.evaluate((list) => Object.fromEntries(list.map((id) => [id, document.getElementById(id).querySelectorAll('rt[data-l="en.ipa"]').length])), ids);
+  const c1 = await until(async () => {
+    const c = await ipaCount();
+    return c.body > 0 ? c : null;
+  }, 8000);
+  await ip.waitForTimeout(800);
+  const c1b = await ipaCount();
+  const quiet = ids.filter((id) => id !== "body" && c1b[id] > 0);
+  h.check("annotate: normal English text annotated, icon fonts / pseudo-element icons / hidden labels / aria-hidden / buttons / tabs left alone", !!c1 && quiet.length === 0, JSON.stringify(c1b));
+  const texts = await ip.evaluate(() => ["mi", "ms", "pseudo", "btn"].map((id) => document.getElementById(id).textContent).join("|"));
+  h.check("annotate: icon text unchanged", texts === "search|home|search|Search", texts);
+  await h.setSettings("annotate", { layers: { "en.ipa": { on: true, notebook: false } }, skipControls: false });
+  const c2 = await until(async () => {
+    const c = await ipaCount();
+    return c.btn > 0 && c.tab > 0 ? c : null;
+  }, 6000);
+  h.check("annotate: option off → buttons / tabs annotated again, icons still skipped", !!c2 && ["mi", "ms", "pseudo", "hide", "sr", "ah", "inner", "svgico"].every((id) => c2[id] === 0), JSON.stringify(c2 ?? (await ipaCount())));
+  await h.setSettings("annotate", { layers: { "en.ipa": { on: true, notebook: false } }, skipControls: true });
+  const c3 = await until(async () => {
+    const c = await ipaCount();
+    return c.btn === 0 && c.tab === 0 && c.body > 0 ? c : null;
+  }, 6000);
+  h.check("annotate: option back on → annotations removed from buttons / tabs", !!c3, JSON.stringify(c3 ?? (await ipaCount())));
+  await ip.close();
+  await h.sw.evaluate(() => chrome.storage.sync.remove(["m:annotate"]));
+  await h.setSettings("ipa", { online: true });
   await ext.close();
 }
