@@ -10,6 +10,7 @@ import highlight from "../modules/highlight/meta.js";
 import vocab from "../modules/vocab/meta.js";
 import notes from "../modules/notes/meta.js";
 import review from "../modules/review/meta.js";
+import focus from "../modules/focus/meta.js";
 
-export const META = Object.fromEntries([core, store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review].map((m) => [m.id, m]));
-export const MODULE_IDS = ["store", "furigana", "annotate", "ipa", "mazii", "translate", "capture", "highlight", "vocab", "notes", "review"];
+export const META = Object.fromEntries([core, store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review, focus].map((m) => [m.id, m]));
+export const MODULE_IDS = ["store", "furigana", "annotate", "ipa", "mazii", "translate", "capture", "highlight", "vocab", "notes", "review", "focus"];

@@ -26,8 +26,6 @@ export function newRule(patch = {}) {
     id: patch.id ?? `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name: "Luật mới",
     enabled: true,
-    patterns: rulePatterns(patch),
-    excludes: ruleExcludes(patch),
     flags: "i",
     tags: [],
     langs: [],

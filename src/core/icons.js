@@ -30,4 +30,5 @@ export const MODULE_ICONS = {
   mazii: ICONS.search,
   ipa: ICONS.sound,
   review: ICONS.note,
+  focus: svg('<path d="M12 22v-6"/><path d="M12 3c-3 3-6 6-6 9a6 6 0 0 0 12 0c0-3-3-6-6-9z"/>'),
 };

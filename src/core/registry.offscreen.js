@@ -11,5 +11,6 @@ import highlight from "../modules/highlight/offscreen.js";
 import vocab from "../modules/vocab/offscreen.js";
 import notes from "../modules/notes/offscreen.js";
 import review from "../modules/review/offscreen.js";
+import focus from "../modules/focus/offscreen.js";
 
-export const OFFSCREEN = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review };
+export const OFFSCREEN = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review, focus };

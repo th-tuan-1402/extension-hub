@@ -11,5 +11,6 @@ import highlight from "../modules/highlight/background.js";
 import vocab from "../modules/vocab/background.js";
 import notes from "../modules/notes/background.js";
 import review from "../modules/review/background.js";
+import focus from "../modules/focus/background.js";
 
-export const BACKGROUND = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review };
+export const BACKGROUND = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review, focus };

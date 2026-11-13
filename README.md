@@ -9,6 +9,7 @@ extensions with one: **one floating menu, one lookup popup, one settings page**.
 | `mazii` | Mazii (closed source) | own UI + configurable API layer over Mazii's web API, user's own account |
 | `translate` | Mouse Tooltip Translator (MIT) | only the used parts (engines + TTS) vendored from upstream |
 | `ipa` | Phonetic Portal | rewritten, offline CMUdict |
+| `focus` | Forest-style focus timer, LeechBlock-style blocking, reader / ruler (new) | Pomodoro that grows a procedural SVG tree per cycle (withers when abandoned), declarativeNetRequest blocking (focus periods + schedules), synthesized ambient sounds, Readability reader view, reading ruler |
 | `review` | MochiVocab-style review (new) | FSRS scheduler ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) over the vocab notebook: flip / choice / typing / listening, 5 memory levels |
 
 Integration rule: simple / small extension → rewrite as a built-in module; large one → keep only

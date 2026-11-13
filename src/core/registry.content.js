@@ -11,5 +11,6 @@ import highlight from "../modules/highlight/content.js";
 import vocab from "../modules/vocab/content.js";
 import notes from "../modules/notes/content.js";
 import review from "../modules/review/content.js";
+import focus from "../modules/focus/content.js";
 
-export const CONTENT = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review };
+export const CONTENT = { store, furigana, annotate, ipa, mazii, translate, capture, highlight, vocab, notes, review, focus };
