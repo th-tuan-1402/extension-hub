@@ -17,6 +17,9 @@ let settings = { ...meta.defaults };
 let items = [];
 let sightings = new Map(); // itemId → sightings
 let stats = {};
+let levels = {}; // itemId → { level, due, reps } from the review module
+let reviewOn = false;
+const LEVEL_LABEL = ["Chưa nhớ", "Mới học", "Nhớ tạm", "Ghi nhớ", "Thành thạo"];
 let shown = [];
 let view = /view=dash/.test(location.hash) ? "dash" : "list";
 const sel = new Set(); // selected item ids (bulk actions, export)
@@ -39,6 +42,12 @@ async function load() {
   for (const list of sightings.values()) list.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   stats = statsOf(sis);
   $("anki").hidden = !settings.ankiEnabled;
+  // review module (optional): memory level per word + due count on the "Ôn tập" button
+  const [lv, rc] = await Promise.all([call("review", "levels").catch(() => null), call("review", "counts").catch(() => null)]);
+  levels = lv ?? {};
+  reviewOn = !!lv;
+  $("review").hidden = !reviewOn;
+  if (rc) $("review").textContent = rc.due ? `Ôn tập (${rc.due})` : "Ôn tập";
   render();
 }
 
@@ -154,6 +163,17 @@ function itemNode(it) {
       it.hanviet ? h("span", { class: "hv" }, it.hanviet.toUpperCase()) : null,
       h("span", { class: "lang" }, LANG_LABEL[it.lang] ?? it.lang),
       it.kind === "phrase" ? h("span", { class: "lang" }, "cụm từ") : null,
+      levels[it.id]
+        ? h(
+            "span",
+            {
+              class: "lvchip",
+              dataset: { lv: String(levels[it.id].level) },
+              title: `Ôn ${levels[it.id].reps} lần · ${levels[it.id].due <= Date.now() ? "đến hạn ôn" : `ôn lại ${fmtDate(levels[it.id].due)}`}`,
+            },
+            `Cấp ${levels[it.id].level} · ${LEVEL_LABEL[levels[it.id].level - 1]}`,
+          )
+        : null,
       h(
         "div",
         { class: "row-acts" },
@@ -240,9 +260,15 @@ $("v-dash").addEventListener("click", () => setView("dash"));
 
 // ---------- dashboard ----------
 
-function drawDash() {
+let dashSeq = 0;
+async function drawDash() {
   const filtered = !!(f.q || f.langs.size || f.statuses.size || f.tags.size || f.rules.size || f.sites.size || f.from || f.to);
+  const my = ++dashSeq;
+  const review = reviewOn ? await call("review", "stats", { ids: shown.map((i) => i.id), days: 30 }).catch(() => null) : null;
+  if (my !== dashSeq || view !== "dash") return;
   renderDashboard($("dash"), dashData(shown, sightings), {
+    review,
+    onReview: () => call("review", "open", {}),
     colors: { ...meta.defaults.colors, ...settings.colors },
     filtered,
     onFilter: (kind, v) => {
@@ -304,6 +330,15 @@ function drawBulk() {
             const tags = (v ?? "").split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
             if (tags.length) runBulk("tags", { tags });
           }),
+          reviewOn ? act("Ôn ngay", "bulk-review", () => call("review", "open", { ids: [...sel] })) : null,
+          reviewOn
+            ? act("Đặt lại tiến độ ôn", "bulk-forget", async () => {
+                if (!confirm(`Đặt lại tiến độ ôn của ${sel.size} từ? Chúng sẽ thành từ mới trong trang ôn tập.`)) return;
+                const n = await call("review", "forget", { ids: [...sel] }).catch(() => 0);
+                toast(`Đã đặt lại ${n} từ.`);
+                await load();
+              })
+            : null,
           act("Xoá", "bulk-delete", () => confirm(`Xoá ${sel.size} từ khỏi sổ từ? (kèm nơi gặp của chúng)`) && runBulk("remove")),
           act("Bỏ chọn", "bulk-clear", () => {
             sel.clear();
@@ -398,3 +433,4 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 load().catch((e) => toast(`Lỗi: ${e?.message ?? e}`));
+$("review").addEventListener("click", () => call("review", "open", {}));

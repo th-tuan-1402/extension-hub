@@ -76,7 +76,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
 @media (prefers-color-scheme: dark) { :root { --bar: #6aa8ff; --track: #2a2d33; } }
 .dash { display: flex; flex-direction: column; gap: 16px; }
 .dnote { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 .t-label { color: var(--muted); font-size: 12.5px; }
 .t-value { font-size: 26px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -114,3 +114,11 @@ button.hrow:hover { background: var(--chip); }
 .lnk { font: inherit; font-size: 15px; font-weight: 600; background: none; border: 0; padding: 0; color: var(--focus); cursor: pointer; }
 .dtip { border: 1px solid #444; }
 .dtip { position: fixed; z-index: 10; max-width: 320px; background: #1f1f1f; color: #fff; font-size: 12.5px; padding: 6px 9px; border-radius: 6px; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / .2); }
+
+/* memory level (review module): one hue, light → dark */
+:root { --lv1: #cfe0f7; --lv2: #9ec1ef; --lv3: #5f97e0; --lv4: #2f6fd0; --lv5: #1b4a94; }
+@media (prefers-color-scheme: dark) { :root { --lv1: #23395a; --lv2: #2c5590; --lv3: #3f78c9; --lv4: #6aa8ff; --lv5: #b5d3ff; } }
+.lvchip { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--lvc); color: var(--text); }
+.lvchip[data-lv="1"] { --lvc: var(--lv1); } .lvchip[data-lv="2"] { --lvc: var(--lv2); } .lvchip[data-lv="3"] { --lvc: var(--lv3); }
+.lvchip[data-lv="4"] { --lvc: var(--lv4); color: #fff; } .lvchip[data-lv="5"] { --lvc: var(--lv5); color: #fff; }
+@media (prefers-color-scheme: dark) { .lvchip[data-lv="4"], .lvchip[data-lv="5"] { color: #10213d; } }

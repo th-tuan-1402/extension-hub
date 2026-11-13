@@ -12,6 +12,7 @@ Full license texts and per-module details: `src/modules/<id>/NOTICE.md`.
 | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) @ `74790861` → `src/modules/ipa/data/` | ipa | offline US English pronunciations (re-encoded) | BSD-2-Clause style © Carnegie Mellon University |
 | [dictionaryapi.dev](https://dictionaryapi.dev/) | ipa | optional online fallback for missing words (endpoint configurable) | free public API |
 | [MouseTooltipTranslator](https://github.com/ttop32/MouseTooltipTranslator) @ `042a3a34` → `src/modules/translate/vendor/` | translate | translation engines + TTS (only the parts in use; patches in `UPSTREAM.md`) | MIT © 2020 sang won kim |
+| [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) 6.0.0 + [@open-spaced-repetition/srs-kit](https://github.com/open-spaced-repetition/srs-kit) 1.0.0 | review | FSRS spaced-repetition scheduler (bundled in `background.js`, `modules/review/review.js`) | MIT / BSD-3-Clause © Open Spaced Repetition |
 | Mazii web API (`mazii.net/api/search/*`) | mazii | Japanese–Vietnamese dictionary lookups, user's own account, personal use | unofficial; content © Mazii; no Mazii code included |
 
 Idea and option set of the furigana module inspired by the *Furiganator* Chrome extension by Crelier;

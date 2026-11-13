@@ -29,4 +29,5 @@ export const MODULE_ICONS = {
   translate: ICONS.translate,
   mazii: ICONS.search,
   ipa: ICONS.sound,
+  review: ICONS.note,
 };

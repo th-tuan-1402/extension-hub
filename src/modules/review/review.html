@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ôn tập – Lens Hub</title>
+    <link rel="stylesheet" href="review.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Ôn tập</h1>
+      <span id="counts" class="pills" aria-live="polite"></span>
+      <label class="mode">Kiểu ôn
+        <select id="mode">
+          <option value="mix">Trộn</option>
+          <option value="flip">Lật thẻ</option>
+          <option value="choice">Chọn nghĩa</option>
+          <option value="type">Gõ từ</option>
+          <option value="listen">Nghe và gõ</option>
+        </select>
+      </label>
+      <div class="acts">
+        <a id="notebook" class="btn" href="../vocab/notebook.html">Sổ từ</a>
+        <a id="settings" class="btn" href="../../options.html#review">Cài đặt</a>
+      </div>
+    </header>
+    <main id="main" class="wrap"></main>
+    <p id="toast" class="toast" aria-live="polite"></p>
+    <script src="review.js"></script>
+  </body>
+</html>

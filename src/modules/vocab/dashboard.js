@@ -7,6 +7,7 @@ import { STATUSES, STATUS_LABEL, LANG_LABEL } from "./model.js";
 
 const fmtN = (n) => n.toLocaleString("vi-VN");
 const fmtDay = (t) => new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+const LEVELS = ["Chưa nhớ", "Mới học", "Nhớ tạm", "Ghi nhớ", "Thành thạo"];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
 function tile(label, value, sub, key) {
@@ -81,7 +82,7 @@ function statusBar(by, total, colors, onPick) {
 /**
  * d = dashData(…); opts = { colors, filtered (bool), onFilter(kind, value), onOpenWord(text) }
  */
-export function renderDashboard(root, d, { colors = {}, filtered = false, onFilter = () => {}, onOpenWord = () => {} } = {}) {
+export function renderDashboard(root, d, { colors = {}, filtered = false, onFilter = () => {}, onOpenWord = () => {}, review = null, onReview = () => {} } = {}) {
   const delta = d.added7 - d.addedPrev7;
   const learnPct = pct(d.byStatus.known, d.total);
   const weekly = d.weekly.map((w) => ({
@@ -104,12 +105,31 @@ export function renderDashboard(root, d, { colors = {}, filtered = false, onFilt
       tile("Đang học", fmtN(d.byStatus.learning), `Mới: ${fmtN(d.byStatus.new)}`, "learning"),
       tile("Đã thuộc", `${learnPct} %`, `${fmtN(d.byStatus.known)} / ${fmtN(d.total)} từ`, "known"),
       tile("Gặp lại 30 ngày", fmtN(d.seen30), "lượt trang có từ trong sổ", "seen30"),
+      review ? tile("Đến hạn ôn", fmtN(review.due), `Ngày mai: ${fmtN(review.dueTomorrow)} · chuỗi ${fmtN(review.streak)} ngày`, "due") : null,
     ),
     h(
       "div",
       { class: "dgrid" },
       card("Từ lưu theo tuần", "12 tuần gần nhất · trạng thái hiện tại trong chú thích khi rê chuột", columns(weekly, { key: "weekly", empty: "Chưa lưu từ nào trong 12 tuần qua." })),
       card("Trạng thái", null, statusBar(d.byStatus, d.total, colors, (s) => onFilter("status", s))),
+      review
+        ? card(
+            "Cấp ghi nhớ",
+            "Theo lịch ôn FSRS (độ bền trí nhớ) · cấp 1 gồm cả từ chưa ôn lần nào",
+            bars(review.levels.map((n, i) => [String(i + 1), n]), { key: "levels", label: (k) => `${k}. ${LEVELS[k - 1]}`, total: d.total, empty: "—" }),
+            h("button", { type: "button", class: "btn small", dataset: { act: "open-review" }, onclick: onReview }, review.due ? `Ôn ${fmtN(review.due)} từ đến hạn` : "Mở trang ôn tập"),
+          )
+        : null,
+      review
+        ? card(
+            "Lượt ôn mỗi ngày",
+            review.accuracy == null ? "30 ngày gần nhất" : `30 ngày gần nhất · nhớ đúng ${Math.round(review.accuracy * 100)} %`,
+            columns(
+              review.daily.map((x) => ({ label: fmtDay(x.day), n: x.n, tip: `${fmtDay(x.day)}: ${fmtN(x.n)} lượt ôn, nhớ ${fmtN(x.ok)}` })),
+              { key: "reviews", empty: "Chưa ôn lượt nào trong 30 ngày qua." },
+            ),
+          )
+        : null,
       card("Gặp lại trên trang", "Số lượt gặp từ trong sổ mỗi ngày, 30 ngày gần nhất", columns(daily, { key: "daily", empty: "Chưa ghi nơi gặp nào trong 30 ngày qua." })),
       card("Ngôn ngữ", null, bars(d.langs, { key: "langs", label: (l) => LANG_LABEL[l] ?? l, total: d.total, onPick: (l) => onFilter("lang", l), empty: "—" })),
       card("Trang web", "Số từ lưu hoặc gặp ở mỗi trang web", bars(d.sites, { key: "sites", onPick: (s) => onFilter("site", s), empty: "Chưa có nguồn." })),

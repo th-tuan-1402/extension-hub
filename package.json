@@ -12,6 +12,7 @@
   "type": "module",
   "dependencies": {
     "kuromoji": "^0.1.2",
+    "ts-fsrs": "^6.0.0",
     "wanakana": "^5.3.1"
   },
   "devDependencies": {
