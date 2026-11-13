@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  newRule, validateRule, matchRules, mergeRules, splitSentences, langOf, runsOf, kanjiLevel, jaCandidates, isCommonEn,
+  newRule, validateRule, matchRules, excludedRules, mergeRules, splitSentences, langOf, runsOf, kanjiLevel, jaCandidates, isCommonEn,
   otherCandidates, pickCandidates, extractCandidates, isJaSentence, levelsFrom, commonFrom,
 } from "./collect.js";
 import { applyFilter } from "./model.js";
@@ -17,7 +17,7 @@ test("validateRule: errors never throw", () => {
   assert.match(validateRule({ pattern: "x", flags: "iq" }).error, /Cờ regex/);
   assert.match(validateRule({ pattern: "  " }).error, /Chưa có/);
   assert.equal(validateRule(null).ok, false);
-  assert.equal(validateRule({ pattern: "a", flags: "gi" }).re.flags, "i", "g/y dropped (stateful test())");
+  assert.equal(validateRule({ pattern: "a", flags: "gi" }).res[0].flags, "i", "g/y dropped (stateful test())");
 });
 
 test("matchRules: enabled + valid only, in order; mergeRules", () => {
@@ -34,6 +34,26 @@ test("matchRules: enabled + valid only, in order; mergeRules", () => {
   assert.deepEqual(m, { ruleIds: ["a", "d"], names: ["NHK", "Any jp"], tags: ["nhk", "news", "jp"], langs: ["ja"], mode: "auto", status: "new", maxPerPage: 5, minLen: 4 });
   assert.deepEqual(mergeRules([rules[3]], { collectLangs: ["en", "ja"] }).langs, ["en", "ja"], "empty rule langs → global");
   assert.equal(mergeRules([], {}), null);
+});
+
+test("rules: several URL patterns + exclusion list; old single pattern migrates", () => {
+  const r = newRule({ id: "m", name: "Báo", patterns: ["nhk\\.or\\.jp/news", "  ", "asahi\\.com/articles/"], excludes: ["/video/", "\\?page=\\d+"] });
+  assert.deepEqual(r.patterns, ["nhk\\.or\\.jp/news", "asahi\\.com/articles/"], "blank lines dropped");
+  assert.equal(validateRule(r).ok, true);
+  assert.deepEqual(matchRules("https://www3.nhk.or.jp/news/html/1.html", [r]).map((x) => x.id), ["m"]);
+  assert.deepEqual(matchRules("https://www.asahi.com/articles/AB1", [r]).map((x) => x.id), ["m"], "second pattern");
+  assert.deepEqual(matchRules("https://www3.nhk.or.jp/news/video/1.html", [r]), [], "excluded");
+  assert.deepEqual(matchRules("https://www.asahi.com/articles/?page=2", [r]), [], "excluded by 2nd exclusion");
+  assert.deepEqual(excludedRules("https://www3.nhk.or.jp/news/video/1.html", [r]).map((x) => x.id), ["m"]);
+  assert.deepEqual(excludedRules("https://example.com/video/", [r]), [], "exclusion alone doesn't count");
+  // old stored shape
+  const old = newRule({ id: "o", pattern: "example\\.com" });
+  assert.deepEqual([old.patterns, old.excludes, "pattern" in old], [["example\\.com"], [], false]);
+  assert.equal(matchRules("https://example.com/", [{ id: "raw", pattern: "example\\.com", flags: "i" }]).length, 1, "raw old rule from storage");
+  // errors name the line
+  assert.match(validateRule({ patterns: ["a", "(b"] }).error, /Mẫu URL dòng 2: Regex lỗi/);
+  assert.match(validateRule({ patterns: ["a"], excludes: ["["] }).error, /Loại trừ: Regex lỗi/);
+  assert.match(validateRule({ patterns: [], excludes: ["x"] }).error, /Chưa có/);
 });
 
 test("splitSentences / runsOf / langOf", () => {

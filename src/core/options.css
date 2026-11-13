@@ -132,7 +132,7 @@ kbd {
 .segmented input:checked + span { background: var(--accent); color: #fff; }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-select, input[type="number"], input[type="text"] {
+select, input[type="number"], input[type="text"], textarea {
   font: inherit;
   color: var(--text);
   background: var(--surface);

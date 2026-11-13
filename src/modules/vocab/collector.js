@@ -5,7 +5,7 @@
 // the page settled, in an idle slot; capped by maxScanChars.
 import { langHint } from "../../core/lang.js";
 import { skipEl, blockOf } from "./marker.js";
-import { splitSentences } from "./collect.js";
+import { splitSentences, rulePatterns } from "./collect.js";
 
 const idle = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 50));
 
@@ -37,7 +37,7 @@ export function createCollector(o) {
   let timer = 0;
   let busy = false;
 
-  const hasRules = () => (o.settings().rules ?? []).some((r) => r && r.enabled !== false && r.pattern);
+  const hasRules = () => (o.settings().rules ?? []).some((r) => r && r.enabled !== false && rulePatterns(r).length);
 
   async function run(force = false) {
     if (busy || !hasRules() || o.settings().enabled === false) return null;

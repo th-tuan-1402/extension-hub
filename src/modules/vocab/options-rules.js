@@ -1,7 +1,7 @@
 // Options: auto-collection rules editor (add / edit / reorder / enable / duplicate / delete, regex
 // validation, "Thử URL"), global collection settings, ignore list management.
 import { STATUSES, STATUS_LABEL, LANG_LABEL } from "./model.js";
-import { COLLECT_LANGS, MODES, newRule, validateRule, matchRules } from "./collect.js";
+import { COLLECT_LANGS, MODES, newRule, validateRule, matchRules, excludedRules, patternList } from "./collect.js";
 
 const JA_LEVELS = [
   [5, "Lấy hết (từ N5)"],
@@ -24,9 +24,11 @@ export function rulesCard(api, get, save) {
     const url = tryInput.value.trim();
     if (!url) return (tryOut.textContent = "");
     const hit = matchRules(url, rules);
+    const out = excludedRules(url, rules);
     const bad = rules.filter((r) => r.enabled !== false && !validateRule(r).ok);
     tryOut.textContent =
       (hit.length ? `Khớp: ${hit.map((r) => r.name).join(", ")} (luật đầu tiên quyết định chế độ / trạng thái)` : "Không luật nào khớp.") +
+      (out.length ? ` · Bị loại trừ: ${out.map((r) => r.name).join(", ")}` : "") +
       (bad.length ? ` · Bỏ qua luật lỗi: ${bad.map((r) => r.name).join(", ")}` : "");
   }
 
@@ -75,6 +77,25 @@ export function rulesCard(api, get, save) {
         },
         onchange: () => persist(),
       });
+    // one regex per line; stored as an array
+    const lines = (key, placeholder) =>
+      h(
+        "textarea",
+        {
+          rows: Math.max(2, Math.min(8, (r[key] ?? []).length + 1)),
+          dataset: { field: key },
+          placeholder,
+          spellcheck: false,
+          style: "width:420px;max-width:100%;font-family:ui-monospace, Consolas, monospace;font-size:12.5px;resize:vertical",
+          oninput: (e) => {
+            r[key] = patternList(e.target.value);
+            showErr();
+            runTry();
+          },
+          onchange: () => persist(),
+        },
+        (r[key] ?? []).join("\n"), // a textarea's initial value is its text content
+      );
     const num = (key, min, max) => text(key, { type: "number", min, max, style: "width:80px" }, (v) => Math.min(max, Math.max(min, Number(v) || min)));
     const move = (d) => {
       const j = i + d;
@@ -95,8 +116,17 @@ export function rulesCard(api, get, save) {
         " ",
         text("name", { style: "width:220px", "aria-label": "Tên luật" }),
       ),
-      ui.row("Mẫu URL (regex JavaScript)", h("span", {}, "Ví dụ ", h("code", {}, "^https://(www\\.)?nhk\\.or\\.jp/"), " — cờ: i (không phân biệt hoa thường), u, s, m."),
-        h("div", {}, text("pattern", { style: "width:320px", placeholder: "^https://example\\.com/news/" }), " / ", text("flags", { style: "width:50px" }), err)),
+      ui.row(
+        "Mẫu URL (regex JavaScript)",
+        h("span", {}, "Mỗi dòng một mẫu, khớp một mẫu bất kỳ là áp dụng. Ví dụ ", h("code", {}, "^https://(www\\.)?nhk\\.or\\.jp/"), "."),
+        h("div", {}, lines("patterns", "^https://example\\.com/news/\n^https://blog\\.example\\.com/"), err),
+      ),
+      ui.row(
+        "URL loại trừ",
+        "Mỗi dòng một regex; URL khớp dòng nào thì luật không áp dụng, dù khớp mẫu ở trên.",
+        lines("excludes", "/login\n\\?page=\\d+"),
+      ),
+      ui.row("Cờ regex", "Dùng cho cả mẫu URL và loại trừ: i (không phân biệt hoa thường), u, s, m.", text("flags", { style: "width:50px" })),
       ui.row("Thẻ gắn cho từ", "Cách nhau bởi dấu phẩy. Từ đã có trong sổ cũng được gắn thêm.", text("tags", { style: "width:260px" }, (v) => v.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean))),
       ui.row("Ngôn ngữ", "Không chọn = dùng “Ngôn ngữ cần thu thập” chung.", langChecks(r)),
       ui.row(

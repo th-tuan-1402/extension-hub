@@ -10,13 +10,24 @@ export const COLLECT_LANGS = ["ja", "en", "zh", "ko", "vi"];
 
 // ---------------- rules ----------------
 
-/** A blank rule with sensible defaults. */
+/** Clean list of regex sources: array or text (one per line), blanks dropped. */
+export const patternList = (v) =>
+  (Array.isArray(v) ? v : String(v ?? "").split("\n")).map((p) => String(p ?? "").trim()).filter(Boolean);
+
+/** URL patterns of a rule (any matches); old rules stored a single `pattern`. */
+export const rulePatterns = (rule) => patternList(rule?.patterns ?? (rule?.pattern ? [rule.pattern] : []));
+/** Exclusion patterns of a rule (any matches → the rule doesn't apply). */
+export const ruleExcludes = (rule) => patternList(rule?.excludes ?? []);
+
+/** A blank rule with sensible defaults (old single `pattern` → `patterns`). */
 export function newRule(patch = {}) {
+  const { pattern, ...rest } = patch;
   return {
     id: patch.id ?? `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name: "Luật mới",
     enabled: true,
-    pattern: "",
+    patterns: rulePatterns(patch),
+    excludes: ruleExcludes(patch),
     flags: "i",
     tags: [],
     langs: [],
@@ -24,32 +35,62 @@ export function newRule(patch = {}) {
     status: "new",
     maxPerPage: 30,
     minLen: 4,
-    ...patch,
+    ...rest,
+    patterns: rulePatterns(patch),
+    excludes: ruleExcludes(patch),
   };
 }
 
-/** → { ok, error?, re? } — never throws. */
+/**
+ * → { ok, error?, res?, exs?, test? } — never throws. res / exs = compiled URL / exclusion regexes,
+ * test(url) = matches one URL pattern and no exclusion. Errors name the line ("Mẫu URL dòng 2: …").
+ */
 export function validateRule(rule) {
-  const pattern = String(rule?.pattern ?? "").trim();
-  if (!pattern) return { ok: false, error: "Chưa có mẫu URL (regex)." };
-  const flags = String(rule?.flags ?? "").replace(/[^dgimsuyv]/g, "");
-  if (/[^dgimsuyv]/.test(String(rule?.flags ?? ""))) return { ok: false, error: `Cờ regex không hợp lệ: “${rule.flags}” (dùng i, m, s, u).` };
-  try {
-    return { ok: true, re: new RegExp(pattern, flags.replace(/[gy]/g, "")) };
-  } catch (e) {
-    return { ok: false, error: `Regex lỗi: ${e?.message ?? e}` };
-  }
+  const patterns = rulePatterns(rule);
+  if (!patterns.length) return { ok: false, error: "Chưa có mẫu URL (regex)." };
+  const rawFlags = String(rule?.flags ?? "");
+  if (/[^dgimsuyv]/.test(rawFlags)) return { ok: false, error: `Cờ regex không hợp lệ: “${rule.flags}” (dùng i, m, s, u).` };
+  const flags = rawFlags.replace(/[gy]/g, ""); // g / y make test() stateful
+  const compile = (list, label) => {
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      try {
+        out.push(new RegExp(list[i], flags));
+      } catch (e) {
+        const where = list.length > 1 ? `${label} dòng ${i + 1}: ` : label === "Loại trừ" ? "Loại trừ: " : "";
+        return { error: `${where}Regex lỗi: ${e?.message ?? e}` };
+      }
+    }
+    return { out };
+  };
+  const inc = compile(patterns, "Mẫu URL");
+  if (inc.error) return { ok: false, error: inc.error };
+  const exc = compile(ruleExcludes(rule), "Loại trừ");
+  if (exc.error) return { ok: false, error: exc.error };
+  const res = inc.out;
+  const exs = exc.out;
+  return { ok: true, res, exs, test: (url) => res.some((re) => re.test(url)) && !exs.some((re) => re.test(url)) };
 }
 
-/** Enabled, valid rules whose regex matches `url`, in list order (first = highest priority). */
+/** Enabled, valid rules that match `url` (one URL pattern, no exclusion), in list order (first = highest priority). */
 export function matchRules(url, rules = []) {
   const out = [];
   for (const r of rules ?? []) {
     if (!r || r.enabled === false) continue;
     const v = validateRule(r);
-    if (v.ok && v.re.test(String(url ?? ""))) out.push(r);
+    if (v.ok && v.test(String(url ?? ""))) out.push(r);
   }
   return out;
+}
+
+/** "Thử URL": enabled valid rules whose URL patterns match but an exclusion removes them. */
+export function excludedRules(url, rules = []) {
+  const u = String(url ?? "");
+  return (rules ?? []).filter((r) => {
+    if (!r || r.enabled === false) return false;
+    const v = validateRule(r);
+    return v.ok && v.res.some((re) => re.test(u)) && v.exs.some((re) => re.test(u));
+  });
 }
 
 /**

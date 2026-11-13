@@ -585,7 +585,7 @@ async function collectSuite(h, { store, item, sightings, ext }) {
   await op.evaluate(() => document.querySelector('#panel-vocab [data-act="add-rule"]').click());
   const errText = await op.evaluate(() => {
     const f = [...document.querySelectorAll("#panel-vocab fieldset.rule")].at(-1);
-    const inp = f.querySelector('input[data-field="pattern"]');
+    const inp = f.querySelector('textarea[data-field="patterns"]');
     inp.value = "(abc";
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     inp.dispatchEvent(new Event("change", { bubbles: true }));
@@ -601,9 +601,39 @@ async function collectSuite(h, { store, item, sightings, ext }) {
   h.check("vocab collect: “Thử URL” lists matching rules and skips the broken one", tried.includes("Khớp: Kinh tế") && !tried.includes("Tự động") && tried.includes("Bỏ qua luật lỗi"), tried);
   const savedRules = await until(async () => {
     const s = await h.sw.evaluate(async () => (await chrome.storage.sync.get("m:vocab"))["m:vocab"]);
-    return s?.rules?.length === 3 && s.rules.at(-1).pattern === "(abc" ? s.rules : null;
+    return s?.rules?.length === 3 && s.rules.at(-1).patterns?.[0] === "(abc" ? s.rules : null;
   }, 5000);
-  h.check("vocab collect: rules editor saves (invalid rule kept)", !!savedRules, JSON.stringify(savedRules?.map((r) => r.pattern)));
+  h.check("vocab collect: rules editor saves (invalid rule kept)", !!savedRules, JSON.stringify(savedRules?.map((r) => r.patterns)));
+
+  // ---- several URL patterns + exclusion list on one rule (old single `pattern` shown as line 1) ----
+  const multi = await op.evaluate(async ({ other, skip }) => {
+    const f = document.querySelector("#panel-vocab fieldset.rule");
+    const pat = f.querySelector('textarea[data-field="patterns"]');
+    const exc = f.querySelector('textarea[data-field="excludes"]');
+    const before = pat.value;
+    const set = (el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    set(pat, "/c-page/\n\n/c-other/");
+    set(exc, "/c-page/skip");
+    const tryIn = document.querySelector('#panel-vocab [data-try="url"]');
+    const out = document.querySelector('#panel-vocab [data-try="result"]');
+    const probe = (u) => (set(tryIn, u), out.textContent);
+    return { before, other: probe(other), skip: probe(skip) };
+  }, { other: h.urlA("/c-other/a"), skip: h.urlA("/c-page/skip") });
+  h.check(
+    "vocab collect: one rule, several URL patterns + exclusions (“Thử URL” shows the excluded rule)",
+    multi.before === "/c-page/" && multi.other.startsWith("Khớp: Kinh tế") && multi.skip.includes("Bị loại trừ: Kinh tế") && !multi.skip.startsWith("Khớp: Kinh tế"),
+    JSON.stringify(multi),
+  );
+  const savedMulti = await until(async () => {
+    const s = await h.sw.evaluate(async () => (await chrome.storage.sync.get("m:vocab"))["m:vocab"]);
+    const r = s?.rules?.[0];
+    return r?.patterns?.length === 2 && r.excludes?.[0] === "/c-page/skip" && !("pattern" in r) ? r : null;
+  }, 5000);
+  h.check("vocab collect: patterns / excludes saved as lists (old field dropped)", !!savedMulti, JSON.stringify(savedMulti));
   const pg5 = await h.ctx.newPage();
   await pg5.goto(h.urlA("/c-page/news"));
   await pg5.waitForTimeout(3000);
