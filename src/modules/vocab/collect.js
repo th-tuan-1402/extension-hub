@@ -83,6 +83,13 @@ export function matchRules(url, rules = []) {
   return out;
 }
 
+/** May a sighting be recorded on this page? Scope "rules" (default): only pages matching an enabled rule. */
+export function sightAllowed(url, s = {}) {
+  if (s.recordSightings === false || !url) return false;
+  if (s.sightScope === "all") return true;
+  return matchRules(url, s.rules ?? []).length > 0;
+}
+
 /** "Thử URL": enabled valid rules whose URL patterns match but an exclusion removes them. */
 export function excludedRules(url, rules = []) {
   const u = String(url ?? "");

@@ -9,17 +9,25 @@
   <body>
     <header class="top">
       <h1>Sổ từ</h1>
+      <div class="views" role="tablist" aria-label="Chế độ xem">
+        <button id="v-list" role="tab" aria-selected="true" aria-controls="list">Danh sách</button>
+        <button id="v-dash" role="tab" aria-selected="false" aria-controls="dash">Thống kê</button>
+      </div>
       <input id="q" type="search" placeholder="Tìm từ, nghĩa, cách đọc, ghi chú, tag…" aria-label="Tìm" />
       <span id="count" class="muted" aria-live="polite"></span>
       <div class="acts">
-        <button id="csv" class="btn" title="CSV cho Anki: Front, Back, Reading, Sentence, Source, Tags">Xuất CSV</button>
-        <button id="json" class="btn">Xuất JSON</button>
+        <button id="csv" class="btn" title="CSV cho Anki: Front, Back, Reading, Sentence, Source, Tags (từ đã chọn, hoặc mọi từ đang hiện)">Xuất CSV</button>
+        <button id="json" class="btn" title="Từ đã chọn, hoặc mọi từ đang hiện">Xuất JSON</button>
         <button id="anki" class="btn primary" hidden>Gửi sang Anki</button>
       </div>
     </header>
     <div class="layout">
       <aside id="filters" aria-label="Bộ lọc"></aside>
-      <main id="list"></main>
+      <main>
+        <div id="bulk" class="bulk" aria-label="Thao tác hàng loạt"></div>
+        <div id="list" role="tabpanel" aria-labelledby="v-list"></div>
+        <div id="dash" role="tabpanel" aria-labelledby="v-dash" hidden></div>
+      </main>
     </div>
     <p id="toast" class="toast" aria-live="polite"></p>
     <script src="notebook.js"></script>

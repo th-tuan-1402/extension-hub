@@ -115,7 +115,7 @@ export default async function (h) {
   for (const id of ["mazii", "translate", "capture", "highlight"]) await h.setSettings(id, { enabled: false });
   await h.setSettings("ipa", { online: false });
   await h.setSettings("annotate", { autoStart: false }); // annotations only where a step turns them on
-  await h.setSettings("vocab", { enabled: true });
+  await h.setSettings("vocab", { enabled: true, sightScope: "all" }); // sections 1–11 test sightings on any page
 
   const ext = await h.ctx.newPage();
   await ext.goto(`chrome-extension://${h.extId}/options.html#about`);
@@ -577,6 +577,99 @@ async function collectSuite(h, { store, item, sightings, ext }) {
     JSON.stringify({ byRule, ruleLabel, byTag }),
   );
   await nb.close();
+
+  // ---- sightings scope "rules" (default): only pages a rule matches; old ones pruned ----
+  const vcall = (method, payload) => ext.evaluate(([m, p]) => chrome.runtime.sendMessage({ hub: "call", mod: "vocab", method: m, payload: p }).then((r) => r.result ?? r.error), [method, payload]);
+  await h.setSettings("vocab", { sightScope: "rules" });
+  const dry = await vcall("pruneSightings", { dryRun: true });
+  const pruned = await vcall("pruneSightings", {});
+  const fox = await item("en:fox");
+  const foxSis = await sightings("en:fox");
+  const turbSis = await sightings("en:turbulent");
+  h.check(
+    "vocab sightings: prune removes pages outside the rules, keeps the page a word was saved from",
+    dry.count > 0 && pruned.count === dry.count && foxSis.length >= 1 && foxSis.every((s) => s.url === fox.url) && !turbSis.some((s) => s.url === h.urlA("/c-other")),
+    JSON.stringify({ dry, pruned, fox: foxSis.map((s) => s.url), turb: turbSis.map((s) => s.url) }),
+  );
+  const p6 = await h.ctx.newPage();
+  await p6.goto(h.urlA("/c-other")); // "turbulent" on a page no rule matches
+  await p6.waitForTimeout(3000);
+  const offRule = (await sightings("en:turbulent")).filter((s) => s.url === h.urlA("/c-other")).length;
+  await p6.goto(h.urlA("/c-page/second"));
+  const onRule = await until(async () => (await sightings("en:turbulent")).find((s) => s.url === h.urlA("/c-page/second")) ?? null, 8000);
+  h.check("vocab sightings: scope “chỉ trang khớp luật” — not recorded outside the rules, recorded on a rule page", offRule === 0 && !!onRule, JSON.stringify({ offRule, onRule: !!onRule }));
+  await p6.close();
+
+  // ---- notebook: selection + bulk actions (status, tags, translate, delete) ----
+  await vcall("save", { query: { text: "zebra", surface: "zebra", lang: "en" }, status: "new" });
+  await vcall("update", { id: "en:fox", patch: { ipa: "" } });
+  const nb3 = await h.ctx.newPage();
+  await nb3.goto(`chrome-extension://${h.extId}/modules/vocab/notebook.html`);
+  await until(async () => nb3.evaluate(() => !!document.querySelector('.item[data-id="en:zebra"] input.pick')), 6000);
+  await nb3.click('.item[data-id="en:fox"] input.pick');
+  await nb3.click('.item[data-id="en:zebra"] input.pick');
+  const bar = await nb3.evaluate(() => document.querySelector("#bulk [data-sel]")?.textContent);
+  await nb3.selectOption('#bulk [data-act="bulk-status"]', "known");
+  const stOk = await until(async () => ((await item("en:fox"))?.status === "known" && (await item("en:zebra"))?.status === "known" ? true : null), 6000);
+  nb3.once("dialog", (d) => d.accept("e2e-bulk, #hai"));
+  await nb3.click('#bulk [data-act="bulk-tags"]');
+  const tagOk = await until(async () => {
+    const [a, b] = [await item("en:fox"), await item("en:zebra")];
+    return ["e2e-bulk", "hai"].every((t) => a?.tags?.includes(t) && b?.tags?.includes(t)) ? true : null;
+  }, 6000);
+  await until(async () => nb3.evaluate(() => !document.querySelector('#bulk [data-act="bulk-translate"]')?.disabled), 6000);
+  await nb3.click('#bulk [data-act="bulk-translate"]');
+  const ipaOk = await until(async () => ((await item("en:fox"))?.ipa ? (await item("en:fox")).ipa : null), 15000);
+  h.check(
+    "vocab notebook bulk: select 2 → status, tags (prompt), translate refills reading (offline IPA)",
+    bar === "Đã chọn 2" && !!stOk && !!tagOk && /f/.test(ipaOk ?? ""),
+    JSON.stringify({ bar, stOk, tagOk, ipaOk }),
+  );
+  await until(async () => nb3.evaluate(() => !document.querySelector('#bulk [data-act="bulk-delete"]')?.disabled), 15000);
+  await nb3.click('.item[data-id="en:fox"] input.pick'); // keep fox
+  nb3.once("dialog", (d) => d.accept());
+  await nb3.click('#bulk [data-act="bulk-delete"]');
+  const delOk = await until(async () => ((await item("en:zebra")) == null ? true : null), 8000);
+  const foxLeft = !!(await item("en:fox"));
+  const selAfter = await until(async () => nb3.evaluate(() => (document.querySelector('.item[data-id="en:zebra"]') ? null : document.querySelector("#bulk [data-sel]")?.textContent ?? "none")), 6000);
+  h.check("vocab notebook bulk: delete the selection only, list + selection updated", !!delOk && foxLeft && selAfter === "none", JSON.stringify({ delOk, foxLeft, selAfter }));
+
+  // ---- notebook: dashboard ----
+  const nItems = (await store("list", { collection: "vocab.items" })).length;
+  await nb3.click("#v-dash");
+  const dash = await until(
+    async () =>
+      nb3.evaluate(() => {
+        const t = document.querySelector('#dash [data-kpi="total"] .t-value')?.textContent;
+        if (!t) return null;
+        return {
+          total: t,
+          listHidden: document.getElementById("list").hidden,
+          weekly: document.querySelectorAll('#dash [data-chart="weekly"] .col').length,
+          lastWeekBar: document.querySelector('#dash [data-chart="weekly"] .col:last-child .cbar')?.style.height,
+          status: document.querySelectorAll('#dash [data-chart="status"] .segp').length,
+          langs: [...document.querySelectorAll('#dash [data-chart="langs"] .hrow')].map((r) => r.dataset.v),
+          tip: document.querySelector('#dash [data-chart="langs"] .hrow')?.dataset.tip,
+          top: document.querySelectorAll('#dash [data-chart="topSeen"] li').length,
+        };
+      }),
+    6000,
+  );
+  h.check(
+    "vocab dashboard: tiles, weekly columns, status bar, languages, most seen",
+    dash?.total === String(nItems) && dash.listHidden && dash.weekly === 12 && dash.lastWeekBar !== "0%" && dash.status >= 2 && dash.langs.includes("ja") && dash.langs.includes("en") && /từ/.test(dash.tip) && dash.top >= 1,
+    JSON.stringify({ nItems, dash }),
+  );
+  await nb3.click('#dash [data-chart="langs"] .hrow[data-v="ja"]');
+  const jaList = await until(async () =>
+    nb3.evaluate(() => {
+      if (document.getElementById("list").hidden) return null;
+      const ids = [...document.querySelectorAll("#list .item")].map((e) => e.dataset.id);
+      return ids.length ? ids : null;
+    }),
+  );
+  h.check("vocab dashboard: clicking a language bar filters the list", !!jaList && jaList.every((id) => id.startsWith("ja:")), JSON.stringify(jaList));
+  await nb3.close();
 
   // ---- options: rules editor, invalid regex, "Thử URL" ----
   const op = await h.ctx.newPage();

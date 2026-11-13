@@ -1,11 +1,14 @@
 // Notebook page (extension page modules/vocab/notebook.html, bundled by build.mjs):
 // search, filter (language / status / site / date), sort, edit status / note / tags / meaning,
-// sightings (pages + sentences), delete, export CSV (Anki) / JSON, send to Anki.
+// sightings (pages + sentences), delete, export CSV (Anki) / JSON, send to Anki; bulk actions on the
+// selection (translate, status, tags, delete); "Thống kê" dashboard (dash.js + dashboard.js).
 import { call } from "../../core/rpc.js";
 import { h } from "../../core/dom.js";
 import meta from "./meta.js";
 import { ITEMS, SIGHTINGS, STATUSES, STATUS_LABEL, LANG_LABEL, applyFilter, statsOf, toCsv, toJson } from "./model.js";
 import { siteOf } from "./url.js";
+import { dashData } from "./dash.js";
+import { renderDashboard } from "./dashboard.js";
 
 const $ = (id) => document.getElementById(id);
 const store = (m, p) => call("store", m, p);
@@ -15,12 +18,15 @@ let items = [];
 let sightings = new Map(); // itemId → sightings
 let stats = {};
 let shown = [];
+let view = /view=dash/.test(location.hash) ? "dash" : "list";
+const sel = new Set(); // selected item ids (bulk actions, export)
+let busy = false;
 const f = { q: "", langs: new Set(), statuses: new Set(), tags: new Set(), rules: new Set(), sites: new Set(), from: 0, to: 0, sort: "recent" };
 
-function toast(text) {
+function toast(text, sticky = false) {
   $("toast").textContent = text;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => ($("toast").textContent = ""), 2400);
+  if (!sticky) toast.t = setTimeout(() => ($("toast").textContent = ""), 2400);
 }
 
 async function load() {
@@ -69,7 +75,7 @@ function drawFilters() {
         render();
       },
     });
-  $("filters").replaceChildren(
+  $("filters").replaceChildren(...[
     h("h3", {}, "Trạng thái"),
     h("div", { class: "opts", dataset: { f: "status" } }, ...STATUSES.map((st) => opt(STATUS_LABEL[st], f.statuses, st, count((i) => i.status === st)))),
     h("h3", {}, "Ngôn ngữ"),
@@ -96,7 +102,7 @@ function drawFilters() {
         ["lastSeen", "Gặp gần đây"],
       ].map(([v, l]) => h("option", { value: v, selected: f.sort === v }, l)),
     ),
-  );
+  ].filter(Boolean)); // replaceChildren(null) would print "null"
 }
 
 // ---------- list ----------
@@ -132,6 +138,17 @@ function itemNode(it) {
     h(
       "div",
       { class: "head" },
+      h("input", {
+        type: "checkbox",
+        class: "pick",
+        checked: sel.has(it.id),
+        "aria-label": `Chọn “${it.text}”`,
+        dataset: { pick: it.id },
+        onchange: (e) => {
+          e.target.checked ? sel.add(it.id) : sel.delete(it.id);
+          drawBulk();
+        },
+      }),
       h("span", { class: "word", lang: it.lang }, it.text),
       it.reading || it.ipa ? h("span", { class: "reading" }, it.reading || it.ipa) : null,
       it.hanviet ? h("span", { class: "hv" }, it.hanviet.toUpperCase()) : null,
@@ -199,9 +216,132 @@ function itemNode(it) {
 function render() {
   f.q = $("q").value;
   shown = applyFilter(items, f, stats);
+  const live = new Set(items.map((i) => i.id));
+  for (const id of sel) if (!live.has(id)) sel.delete(id);
   drawFilters();
   $("count").textContent = `${shown.length} / ${items.length} từ`;
+  $("v-list").setAttribute("aria-selected", String(view === "list"));
+  $("v-dash").setAttribute("aria-selected", String(view === "dash"));
+  $("list").hidden = view !== "list";
+  $("bulk").hidden = view !== "list";
+  $("dash").hidden = view !== "dash";
+  if (view === "dash") return drawDash();
+  drawBulk();
   $("list").replaceChildren(...(shown.length ? shown.map(itemNode) : [h("div", { class: "empty" }, items.length ? "Không có từ nào khớp bộ lọc." : "Sổ từ trống — tra một từ rồi bấm “＋ Lưu” trong popup.")]));
+}
+
+function setView(v) {
+  view = v;
+  history.replaceState(null, "", v === "dash" ? "#view=dash" : location.pathname);
+  render();
+}
+$("v-list").addEventListener("click", () => setView("list"));
+$("v-dash").addEventListener("click", () => setView("dash"));
+
+// ---------- dashboard ----------
+
+function drawDash() {
+  const filtered = !!(f.q || f.langs.size || f.statuses.size || f.tags.size || f.rules.size || f.sites.size || f.from || f.to);
+  renderDashboard($("dash"), dashData(shown, sightings), {
+    colors: { ...meta.defaults.colors, ...settings.colors },
+    filtered,
+    onFilter: (kind, v) => {
+      const set = { status: f.statuses, lang: f.langs, site: f.sites, tag: f.tags }[kind];
+      set.clear();
+      set.add(v);
+      setView("list");
+    },
+    onOpenWord: (text) => {
+      $("q").value = text;
+      setView("list");
+    },
+  });
+}
+
+// ---------- selection + bulk actions ----------
+
+/** Export / Anki targets: the selection, else every item shown. */
+const targets = () => (sel.size ? items.filter((i) => sel.has(i.id)) : shown);
+
+function drawBulk() {
+  const shownSel = shown.filter((i) => sel.has(i.id)).length;
+  const all = h("input", {
+    type: "checkbox",
+    "aria-label": "Chọn tất cả từ đang hiện",
+    dataset: { act: "select-all" },
+    checked: shown.length > 0 && shownSel === shown.length,
+    onchange: (e) => {
+      for (const it of shown) e.target.checked ? sel.add(it.id) : sel.delete(it.id);
+      for (const c of document.querySelectorAll("#list input.pick")) c.checked = sel.has(c.dataset.pick);
+      drawBulk();
+    },
+  });
+  all.indeterminate = shownSel > 0 && shownSel < shown.length;
+  const ovr = h("input", { type: "checkbox", id: "ovr" });
+  const act = (label, a, fn, cls = "btn") => h("button", { class: cls, dataset: { act: a }, disabled: busy, onclick: fn }, label);
+  $("bulk").replaceChildren(
+    h("label", { class: "pickall" }, all, ` Chọn tất cả ${shown.length} từ đang hiện`),
+    sel.size
+      ? h(
+          "div",
+          { class: "bacts" },
+          h("b", { dataset: { sel: "" } }, `Đã chọn ${sel.size}`),
+          act("Dịch", "bulk-translate", () => runBulk("translate", { overwrite: ovr.checked }), "btn primary"),
+          h("label", { class: "muted", title: "Bỏ chọn: chỉ điền nghĩa / cách đọc còn trống" }, ovr, " ghi đè nghĩa cũ"),
+          h(
+            "select",
+            {
+              "aria-label": "Đổi trạng thái",
+              dataset: { act: "bulk-status" },
+              disabled: busy,
+              onchange: (e) => e.target.value && runBulk("status", { status: e.target.value }),
+            },
+            h("option", { value: "" }, "Đổi trạng thái…"),
+            ...STATUSES.map((s) => h("option", { value: s }, STATUS_LABEL[s])),
+          ),
+          act("＋ Thẻ", "bulk-tags", () => {
+            const v = prompt(`Thêm thẻ cho ${sel.size} từ (cách nhau bởi dấu phẩy):`);
+            const tags = (v ?? "").split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
+            if (tags.length) runBulk("tags", { tags });
+          }),
+          act("Xoá", "bulk-delete", () => confirm(`Xoá ${sel.size} từ khỏi sổ từ? (kèm nơi gặp của chúng)`) && runBulk("remove")),
+          act("Bỏ chọn", "bulk-clear", () => {
+            sel.clear();
+            render();
+          }),
+        )
+      : h("span", { class: "muted" }, "Đánh dấu ô trước mỗi từ để dịch, đổi trạng thái, gắn thẻ, xoá hoặc xuất nhiều từ một lúc."),
+  );
+}
+
+const OP_LABEL = { translate: "Dịch", status: "Đổi trạng thái", tags: "Gắn thẻ", remove: "Xoá" };
+
+async function runBulk(op, extra = {}) {
+  if (busy) return;
+  const ids = [...sel].filter((id) => items.some((i) => i.id === id));
+  if (!ids.length) return;
+  busy = true;
+  drawBulk();
+  const chunk = op === "translate" ? 6 : 50;
+  const sum = { done: 0, changed: 0, failed: 0 };
+  try {
+    for (let i = 0; i < ids.length; i += chunk) {
+      toast(`${OP_LABEL[op]}: ${Math.min(i, ids.length)}/${ids.length}…`, true);
+      const r = await call("vocab", "bulk", { ids: ids.slice(i, i + chunk), op, ...extra });
+      for (const k in sum) sum[k] += r?.[k] ?? 0;
+    }
+    if (op === "remove") for (const id of ids) sel.delete(id);
+    toast(
+      op === "translate"
+        ? `Đã dịch: cập nhật ${sum.changed}/${ids.length} từ${sum.failed ? `, ${sum.failed} từ không tìm được nghĩa` : ""}`
+        : `${OP_LABEL[op]}: ${sum.changed}/${ids.length} từ${sum.failed ? ` (lỗi ${sum.failed})` : ""}`,
+    );
+  } catch (e) {
+    toast(`Lỗi: ${e?.message ?? e}`);
+  } finally {
+    busy = false;
+    await load().catch(() => {});
+  }
 }
 
 // ---------- export / Anki ----------
@@ -218,17 +358,19 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const sightingsOf = (id) => sightings.get(id) ?? [];
 
 $("csv").addEventListener("click", () => {
-  download(`so-tu-${stamp()}.csv`, toCsv(shown, sightingsOf), "text/csv;charset=utf-8");
-  toast(`Đã xuất ${shown.length} từ (CSV)`);
+  const t = targets();
+  download(`so-tu-${stamp()}.csv`, toCsv(t, sightingsOf), "text/csv;charset=utf-8");
+  toast(`Đã xuất ${t.length} từ (CSV)`);
 });
 $("json").addEventListener("click", () => {
-  download(`so-tu-${stamp()}.json`, toJson(shown, sightingsOf), "application/json");
-  toast(`Đã xuất ${shown.length} từ (JSON)`);
+  const t = targets();
+  download(`so-tu-${stamp()}.json`, toJson(t, sightingsOf), "application/json");
+  toast(`Đã xuất ${t.length} từ (JSON)`);
 });
 $("anki").addEventListener("click", async () => {
   toast("Đang gửi sang Anki…");
   try {
-    const r = await call("vocab", "ankiSend", { ids: shown.map((i) => i.id) });
+    const r = await call("vocab", "ankiSend", { ids: targets().map((i) => i.id) });
     toast(`Anki: thêm ${r.added} thẻ${r.skipped ? `, bỏ qua ${r.skipped} (đã có / lỗi)` : ""}`);
   } catch (e) {
     toast(`Lỗi: ${e?.message ?? e}`);
@@ -248,7 +390,7 @@ if (hashQ) $("q").value = hashQ;
 let reloadTimer = 0;
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.hub === "event" && msg.type === "store:changed" && [ITEMS, SIGHTINGS, null, undefined].includes(msg.payload?.collection)) {
-    if (document.activeElement?.matches?.("input[type=text],textarea")) return; // don't wipe an edit in progress
+    if (busy || document.activeElement?.matches?.("input[type=text],textarea")) return; // don't wipe an edit / a bulk run in progress
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => load().catch(() => {}), 300);
   }

@@ -9,3 +9,4 @@ scripts/build-kanji-data.mjs
 src/lib/
 src/offscreen.html
 dist-*/
+.shot-*.mjs

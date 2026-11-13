@@ -72,7 +72,20 @@ export default {
         ui.row("Màu", "Mới · Đang học · Đã thuộc", h("div", { style: { display: "flex", gap: "8px", alignItems: "center" } }, ...STATUSES.map(color))),
         ui.row("Tối đa chỗ đánh dấu mỗi trang", "Mỗi khung trang (iframe tính riêng).", num("maxMarks", 10, 5000)),
         ui.row("Quét tối đa (ký tự)", "Trang rất dài chỉ quét phần đầu.", num("maxScanChars", 5000, 2000000)),
-        ui.row("Ghi lại nơi gặp từ", "Trang, câu, thời điểm — chỉ lưu trên máy này (không đồng bộ), tối đa 20 trang gần nhất mỗi từ.", ui.switch(s.recordSightings, (v) => save({ recordSightings: v }))),
+        ui.row(
+          "Ghi lại nơi gặp từ",
+          "Trang, câu, thời điểm — chỉ lưu trên máy này (không đồng bộ), tối đa 20 trang gần nhất mỗi từ. Trang bấm “Lưu” luôn được ghi là nguồn của từ.",
+          ui.select(
+            s.recordSightings === false ? "off" : s.sightScope === "all" ? "all" : "rules",
+            [
+              ["rules", "Chỉ trang khớp luật thu thập"],
+              ["all", "Mọi trang"],
+              ["off", "Tắt"],
+            ],
+            (v) => save(v === "off" ? { recordSightings: false } : { recordSightings: true, sightScope: v }),
+          ),
+        ),
+        pruneRow(api),
       ),
       ui.card(
         "Chú thích từ đang học",
@@ -90,6 +103,28 @@ export default {
     );
   },
 };
+
+/** Remove sightings recorded on pages outside the collection rules (the save page is kept). */
+function pruneRow(api) {
+  const { h, ui } = api;
+  const out = h("span", { "aria-live": "polite", dataset: { prune: "status" } });
+  const btn = h(
+    "button",
+    {
+      class: "btn",
+      dataset: { act: "prune-sightings" },
+      onclick: async () => {
+        const { count } = await api.call("pruneSightings", { dryRun: true });
+        if (!count) return (out.textContent = "Không có nơi gặp nào ngoài luật.");
+        if (!confirm(`Xoá ${count} nơi gặp ở trang không khớp luật thu thập nào?`)) return;
+        const r = await api.call("pruneSightings", {});
+        out.textContent = `Đã xoá ${r.count} nơi gặp.`;
+      },
+    },
+    "Dọn nơi gặp ngoài luật",
+  );
+  return ui.row("Nơi gặp đã ghi trước đây", out, btn);
+}
 
 function ankiCard(api, get, save) {
   const { h, ui } = api;

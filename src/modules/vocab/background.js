@@ -7,7 +7,7 @@
 import { getSettings } from "../../core/settings.js";
 import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk, notebookMatcher } from "./model.js";
 import { normalizeUrl, siteOf } from "./url.js";
-import { CANDIDATES, IGNORED, matchRules, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
+import { CANDIDATES, IGNORED, matchRules, sightAllowed, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
 import { hash } from "./model.js";
 
 let hub = null;
@@ -154,6 +154,83 @@ async function recordSightings(hits0, w, sender) {
   }
   await store("merge", { records });
   return records.length;
+}
+
+
+/** Sightings on pages outside the rules (the page a word was saved from is kept). dryRun → only count. */
+async function pruneSightings({ dryRun = false } = {}) {
+  const s = await hub.getSettings();
+  const [all, items] = await Promise.all([store("list", { collection: SIGHTINGS }), allItems(true)]);
+  const savedFrom = new Map(items.map((it) => [it.id, normalizeUrl(it.url ?? "")]));
+  const drop = all.filter((x) => !x.deleted && !matchRules(x.url ?? "", s.rules ?? []).length && savedFrom.get(x.key) !== (x.page ?? normalizeUrl(x.url ?? "")));
+  if (!dryRun && drop.length) {
+    const now = Date.now();
+    await store("merge", { records: drop.map((d) => ({ collection: SIGHTINGS, id: d.id, key: d.key, createdAt: d.createdAt, updatedAt: now, deleted: true, syncExclude: true })) });
+  }
+  return { count: drop.length, total: all.filter((x) => !x.deleted).length };
+}
+
+// ---------- bulk actions (notebook) ----------
+
+/** Meaning / reading / IPA / Hán Việt for one item, waiting for every provider (≤ LATE_MS). */
+async function fullSnapshot(q) {
+  const res = {};
+  const tasks = snapshotTasks(q);
+  const settled = Promise.allSettled(Object.entries(tasks).map(([k, p]) => p.then((v) => (res[k] = v)).catch(() => (res[k] = null))));
+  let timer;
+  await Promise.race([settled, new Promise((ok) => (timer = setTimeout(ok, LATE_MS)))]);
+  clearTimeout(timer);
+  return combine(res);
+}
+
+/**
+ * ids + op: "remove" | "status" (status) | "tags" (tags: added) | "translate" (overwrite: replace
+ * existing meaning…; otherwise only empty fields are filled). The notebook sends small chunks.
+ * → { done, changed, failed }
+ */
+async function bulk({ ids = [], op, status, tags = [], overwrite = false } = {}) {
+  const out = { done: 0, changed: 0, failed: 0 };
+  const list = [...new Set(ids)].slice(0, 500);
+  const one = async (id) => {
+    try {
+      if (op === "remove") {
+        if (await remove({ id })) out.changed++;
+      } else if (op === "status") {
+        const p = cleanPatch({ status });
+        if (!p.status) throw new Error("bad status");
+        await store("patch", { collection: ITEMS, id, patch: p });
+        out.changed++;
+      } else if (op === "tags") {
+        const cur = await store("get", { collection: ITEMS, id });
+        const add = tags.map((t) => String(t).trim().replace(/^#/, "")).filter(Boolean);
+        if (cur && add.some((t) => !(cur.tags ?? []).includes(t))) {
+          await store("patch", { collection: ITEMS, id, patch: { tags: [...new Set([...(cur.tags ?? []), ...add])] } });
+          out.changed++;
+        }
+      } else if (op === "translate") {
+        const cur = await store("get", { collection: ITEMS, id });
+        if (!cur) return;
+        const got = await fullSnapshot({ text: cur.text, lang: cur.lang, surface: cur.text, sentence: cur.sentence });
+        const patch = {};
+        for (const k of ["meaning", "reading", "ipa", "hanviet"]) {
+          const v = got[k] && clip(got[k], k === "meaning" ? 160 : 80);
+          if (v && (overwrite || !cur[k]) && v !== cur[k]) patch[k] = v;
+        }
+        if (Object.keys(patch).length) {
+          await store("patch", { collection: ITEMS, id, patch });
+          out.changed++;
+        } else if (!got.meaning && !cur.meaning) out.failed++;
+      } else throw new Error(`unknown op ${op}`);
+    } catch {
+      out.failed++;
+    } finally {
+      out.done++;
+    }
+  };
+  const width = op === "translate" ? 3 : 8;
+  for (let i = 0; i < list.length; i += width) await Promise.all(list.slice(i, i + width).map(one));
+  invalidate();
+  return out;
 }
 
 // ---------- per-tab hits (panel "Từ trên trang này") ----------
@@ -438,9 +515,12 @@ export default {
     remove,
     /** A frame saw notebook words: [{ id, sentence, form, lang }] (once per page load per item). */
     async sight(p, sender) {
-      if (!(await hub.getSettings()).recordSightings) return 0;
-      return recordSightings(p?.hits ?? [], where(p, sender), sender);
+      const w = where(p, sender);
+      if (!sightAllowed(sender?.tab?.url || w.url, await hub.getSettings())) return 0;
+      return recordSightings(p?.hits ?? [], w, sender);
     },
+    pruneSightings,
+    bulk,
     /** Notebook / panel: local stats per item. */
     async stats() {
       return Object.fromEntries(Object.entries(statsOf(await store("list", { collection: SIGHTINGS }))).map(([k, v]) => [k, { ...v, sites: [...v.sites] }]));

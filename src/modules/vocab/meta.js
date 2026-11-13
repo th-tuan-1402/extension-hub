@@ -21,6 +21,7 @@ export default {
     maxMarks: 300, // số chỗ đánh dấu tối đa mỗi khung trang
     maxScanChars: 200000, // chỉ quét chừng này ký tự đầu của mỗi khung trang
     recordSightings: true, // ghi lại trang / câu mỗi lần gặp từ (chỉ trên máy này)
+    sightScope: "rules", // rules = chỉ trang khớp luật thu thập · all = mọi trang (trang bấm "Lưu" luôn được ghi)
     // Thu thập từ tự động theo URL (regex)
     rules: [], // [{ id, name, enabled, patterns[] (any matches), excludes[] (any matches → skip), flags, tags[], langs[], mode: "suggest"|"auto", status, maxPerPage, minLen }]
     collectLangs: ["ja", "en"], // ngôn ngữ cần thu thập (luật có langs riêng thì dùng của luật)
