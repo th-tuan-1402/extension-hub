@@ -19,7 +19,7 @@ Status legend: **kept** (same feature, our implementation) · **changed** (same 
 | Very long pages (GoFullPage splits into several images) | **kept** — output split into parts ≤ 16384 device px tall (canvas limit); option "Chiều cao tối đa" |
 | Wide pages (horizontal overflow) | **kept** — 2-D tiling when the page scrolls horizontally (> 32 px overflow) |
 | devicePixelRatio / browser zoom | **kept** — scale measured from the first frame (image px / viewport CSS px) |
-| Scroll inside cross-origin iframes / framesets (GoFullPage asks an iframe permission) | **dropped** — iframes are captured as they appear on the page; scrolling their inner content needs per-frame orchestration that GoFullPage itself gates behind an extra permission. Rare use |
+| Scroll inside cross-origin iframes / framesets (GoFullPage asks an iframe permission) | **kept** — when the page's content scrolls inside an iframe (viewers such as claude.ai artifacts, embedded docs), every frame reports its scroll extent + child iframes; the iframe covering ≥ 40 % of the view that hides more than twice what the top page scrolls is scrolled and stitched (only its box, app bars outside it left out). No extra permission: the content script already runs in all frames |
 | "Cannot scroll this page, capture visible content" fallback | **kept** — if nothing scrolls, the result is the visible area |
 | Restricted pages (chrome://, Web Store, file:// without access) error message (both) | **kept** — toast on the page + badge "!"; the file:// hint is shown when file access is off |
 | Capture progress (GoFullPage popup animation) | **changed** — percentage on the toolbar badge of that tab |

@@ -276,6 +276,33 @@ function findInnerScroller() {
   return bestArea > innerWidth * innerHeight * 0.15 ? { el: best, area: bestArea / (innerWidth * innerHeight) } : null;
 }
 
+/**
+ * This frame's scroll extent + its visible child frames (content boxes, viewport coords). The background
+ * collects it from every frame to find a big scrolling iframe (e.g. a page shown inside a viewer iframe).
+ */
+function probeInfo() {
+  const se = document.scrollingElement || document.documentElement;
+  const win = canWindowScroll() ? Math.max(0, se.scrollHeight - innerHeight) : 0;
+  const inner = findInnerScroller();
+  const innerHidden = inner ? inner.el.scrollHeight - inner.el.clientHeight : 0;
+  const frames = [];
+  for (const f of document.querySelectorAll("iframe, frame")) {
+    if (f.clientWidth < 100 || f.clientHeight < 100) continue;
+    const r = f.getBoundingClientRect();
+    const cs = getComputedStyle(f);
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pt = parseFloat(cs.paddingTop) || 0;
+    frames.push({
+      x: r.left + f.clientLeft + pl,
+      y: r.top + f.clientTop + pt,
+      w: f.clientWidth - pl - (parseFloat(cs.paddingRight) || 0),
+      h: f.clientHeight - pt - (parseFloat(cs.paddingBottom) || 0),
+      src: f.src || "",
+    });
+  }
+  return { top: window === window.top, url: location.href, vw: innerWidth, vh: innerHeight, hidden: Math.max(win, innerHidden), frames };
+}
+
 function collectLinks(region, toContent) {
   const out = [];
   for (const a of document.querySelectorAll("a[href]")) {
@@ -304,6 +331,12 @@ function prepare({ mode, rect, hideFixed = true, advScroll = true, maxHeight = 6
 
   const base = { innerWidth, innerHeight, dpr: devicePixelRatio, url: location.href, title: document.title };
   if (mode === "visible") return { ...base, kind: "visible" };
+  if (mode === "host") {
+    // the top frame only hides Lens Hub's UI while an iframe is scrolled; scroll steps go there, not here
+    clearTimeout(st.watchdog);
+    st.watchdog = setTimeout(finish, 600000);
+    return { ...base, kind: "host" };
+  }
 
   const se = document.scrollingElement || document.documentElement;
   const de = document.documentElement;
@@ -470,13 +503,10 @@ export default {
     for (const m of MODES) {
       ctx.shortcuts.on(m.id, () => (ctx.isTop ? run(m.id) : ctx.call("start", { mode: m.id })));
     }
-    if (!ctx.isTop) return;
-    for (const m of MODES) {
-      ctx.menu.add({ id: m.id, label: m.label, short: m.short, icon: m.icon, type: "action", order: m.order, run: () => run(m.id) });
-    }
-    ctx.onMessage("start", ({ mode }) => {
-      run(mode);
-      return true;
+    // every frame: an iframe can be the part that scrolls (background picks it with "probe")
+    ctx.onMessage("probe", ({ token }) => {
+      ctx.call("frameInfo", { token, ...probeInfo() }).catch(() => {});
+      return undefined; // answered through frameInfo (every frame reports, not just the first)
     });
     ctx.onMessage("prepare", async (p) => {
       const r = prepare(p);
@@ -485,6 +515,14 @@ export default {
     });
     ctx.onMessage("scroll", scrollStep);
     ctx.onMessage("finish", finish);
+    if (!ctx.isTop) return;
+    for (const m of MODES) {
+      ctx.menu.add({ id: m.id, label: m.label, short: m.short, icon: m.icon, type: "action", order: m.order, run: () => run(m.id) });
+    }
+    ctx.onMessage("start", ({ mode }) => {
+      run(mode);
+      return true;
+    });
     ctx.onMessage("copy", copyImage);
     ctx.onMessage("toast", ({ text, error }) => toast(text, error));
   },

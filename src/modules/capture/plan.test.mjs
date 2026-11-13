@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { axisSteps, splitParts, planCapture, frameDraws, partHeight, splitPoints, pdfGeometry, MAX_PART_PX } from "./plan.js";
+import { axisSteps, splitParts, planCapture, frameDraws, partHeight, splitPoints, pdfGeometry, MAX_PART_PX, pickScrollFrame } from "./plan.js";
 
 test("axisSteps covers the range with clamped last step", () => {
   assert.deepEqual(axisSteps(0, 2500, 800, 1700), [0, 800, 1600, 1700]);
@@ -104,4 +104,23 @@ test("pdfGeometry: paper sizes and full-image pages", () => {
   const full = pdfGeometry({ outW: 2000, outH: 50000, scale: 2, paper: "full" });
   assert.equal(full.pageW, 750); // 1000 CSS px → 750 pt
   assert.ok(full.sliceH * full.k <= 14400);
+});
+
+test("pickScrollFrame: viewer iframe (nested) holding the scrolling page", () => {
+  const top = { frameId: 0, top: true, url: "https://app/x", vw: 1280, vh: 800, hidden: 0, frames: [{ x: 0, y: 56, w: 1280, h: 744, src: "https://view/a" }] };
+  const viewer = { frameId: 7, url: "https://view/a", vw: 1280, vh: 744, hidden: 0, frames: [{ x: 0, y: 0, w: 1280, h: 744, src: "https://view/a/inner" }] };
+  const page = { frameId: 9, url: "https://view/a/inner", vw: 1280, vh: 744, hidden: 9000, frames: [] };
+  const ad = { frameId: 11, url: "https://ads/", vw: 300, vh: 250, hidden: 500, frames: [] };
+  const r = pickScrollFrame([ad, page, viewer, top]);
+  assert.equal(r.frameId, 9);
+  assert.deepEqual([r.x, r.y, r.clip.y1], [0, 56, 800]);
+});
+
+test("pickScrollFrame: top page scrolls itself → keep the window", () => {
+  const top = { frameId: 0, top: true, vw: 1280, vh: 800, hidden: 5000, frames: [{ x: 0, y: 900, w: 1280, h: 600, src: "" }] };
+  const emb = { frameId: 3, vw: 1280, vh: 600, hidden: 2000, frames: [] };
+  assert.equal(pickScrollFrame([top, emb]), null);
+  // small iframe (< 40 % of the view) is ignored even if the top doesn't scroll
+  const top2 = { ...top, hidden: 0, frames: [{ x: 0, y: 0, w: 400, h: 300, src: "" }] };
+  assert.equal(pickScrollFrame([top2, { frameId: 4, vw: 400, vh: 300, hidden: 3000, frames: [] }]), null);
 });

@@ -2,7 +2,7 @@
 // takes frames with captureVisibleTab (≤ 2 calls/s), stitches them on OffscreenCanvas, saves the
 // result to the store (through the offscreen page — the SW can't message itself) and runs the
 // after-capture action (editor / download / copy).
-import { planCapture, frameDraws, partHeight } from "./plan.js";
+import { planCapture, frameDraws, partHeight, pickScrollFrame } from "./plan.js";
 import { buildFilename } from "./filename.js";
 import { exportPdf, exportClipboard, blobToDataUrl, dataUrlToBlob, loadBase } from "./export.js";
 import { emptyDoc } from "./render.js";
@@ -14,6 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let hub = null;
 let lastShot = 0;
 let running = false;
+const probes = new Map(); // token → frame reports
 
 const store = (method, payload) => hub.offscreen("store", { method, payload });
 
@@ -69,9 +70,20 @@ async function thumbOf(canvas) {
   return blobToDataUrl(await t.convertToBlob({ type: "image/jpeg", quality: 0.72 }));
 }
 
+/** Ask every frame for its scroll extent + child iframes. → [{ frameId, top, url, vw, vh, hidden, frames }] */
+async function probeFrames(tabId) {
+  const token = crypto.randomUUID();
+  probes.set(token, []);
+  hub.sendTab(tabId, "probe", { token }).catch(() => {});
+  await sleep(400);
+  const out = probes.get(token);
+  probes.delete(token);
+  return out;
+}
+
 /** Scroll + stitch. Returns { blobs: [Blob], heights, outW, scale, thumb }. */
 async function stitch(tab, info, s) {
-  const send = (m, p) => hub.sendTab(tab.id, m, p, 0);
+  const send = (m, p) => hub.sendTab(tab.id, m, p, info.frameId ?? 0);
   if (info.kind === "visible") {
     const bmp = await bitmapOf(await shoot(tab.windowId));
     const c = new OffscreenCanvas(bmp.width, bmp.height);
@@ -183,8 +195,22 @@ async function capture({ mode = "full", rect = null } = {}, sender) {
   const send = (m, p) => hub.sendTab(tab.id, m, p, 0);
   let shot;
   let info;
+  let frame = null;
+  const opts = { hideFixed: s.hideFixed, advScroll: s.advScroll, maxHeight: s.maxHeight, delay: s.delay };
   try {
-    info = await send("prepare", { mode, rect, hideFixed: s.hideFixed, advScroll: s.advScroll, maxHeight: s.maxHeight, delay: s.delay });
+    // the page's content may scroll inside an iframe (viewers, embedded docs) → scroll that frame instead
+    if (mode === "full" && s.advScroll !== false) frame = pickScrollFrame(await probeFrames(tab.id));
+    if (frame) {
+      const host = await send("prepare", { mode: "host" });
+      if (!host) throw new Error("trang chưa sẵn sàng");
+      const sub = await hub.sendTab(tab.id, "prepare", { mode, ...opts }, frame.frameId);
+      if (!sub) throw new Error("khung trang chưa sẵn sàng");
+      const origin = { x: frame.x + sub.origin.x, y: frame.y + sub.origin.y };
+      const view = { w: Math.max(1, Math.min(sub.view.w, frame.clip.x1 - origin.x)), h: Math.max(1, Math.min(sub.view.h, frame.clip.y1 - origin.y)) };
+      info = { ...sub, innerWidth: host.innerWidth, dpr: host.dpr, url: host.url, title: host.title, origin, view, frameId: frame.frameId };
+    } else {
+      info = await send("prepare", { mode, rect, ...opts });
+    }
     if (!info) throw new Error("trang chưa sẵn sàng");
     shot = await stitch(tab, info, s);
   } catch (e) {
@@ -192,6 +218,7 @@ async function capture({ mode = "full", rect = null } = {}, sender) {
     setTimeout(() => badge(tab.id, ""), 4000);
     throw new Error(await explain(e, tab));
   } finally {
+    if (frame) await hub.sendTab(tab.id, "finish", undefined, frame.frameId).catch(() => {});
     await send("finish").catch(() => {});
     running = false;
   }
@@ -271,6 +298,11 @@ export default {
   },
   handlers: {
     capture,
+    /** A frame's answer to "probe" (every frame reports through here). */
+    frameInfo: (p, sender) => {
+      probes.get(p?.token)?.push({ ...p, frameId: sender?.frameId ?? -1 });
+      return true;
+    },
     /** Shortcut pressed inside an iframe → run the flow in the top frame. */
     start: ({ mode }, sender) => hub.sendTab(sender.tab.id, "start", { mode }, 0),
     openHistory: (_, sender) =>

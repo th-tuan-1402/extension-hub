@@ -157,3 +157,39 @@ export function pdfGeometry({ outW, outH, scale = 1, paper = "a4", marginTop = 0
   const sliceH = Math.max(1, Math.floor((ph - marginTop - margin) / k));
   return { full: false, pageW: pw, pageH: ph, margin, marginTop, k, sliceH };
 }
+
+/**
+ * Place every frame in the top viewport (a child iframe box ↔ a frame viewport of the same size, URL as tie
+ * breaker) and pick the iframe that holds the page's scrolling content: it covers ≥ 40 % of the view and
+ * hides more than twice what the top document can scroll.
+ * infos: [{ frameId, top, url, vw, vh, hidden, frames: [{ x, y, w, h, src }] }] → { frameId, x, y, clip } | null
+ */
+export function pickScrollFrame(infos) {
+  const top = infos.find((f) => f.top) ?? infos.find((f) => f.frameId === 0);
+  if (!top) return null;
+  const placed = new Map([[top, { x: 0, y: 0, clip: { x0: 0, y0: 0, x1: top.vw, y1: top.vh } }]]);
+  const queue = [top];
+  while (queue.length) {
+    const p = queue.shift();
+    const pp = placed.get(p);
+    for (const r of p.frames ?? []) {
+      const fits = infos.filter((f) => !placed.has(f) && !f.top && Math.abs(f.vw - r.w) <= 2 && Math.abs(f.vh - r.h) <= 2);
+      const f = fits.find((c) => c.url === r.src) ?? fits[0];
+      if (!f) continue;
+      const x = pp.x + r.x;
+      const y = pp.y + r.y;
+      const c = pp.clip;
+      placed.set(f, { x, y, clip: { x0: Math.max(c.x0, x), y0: Math.max(c.y0, y), x1: Math.min(c.x1, x + r.w), y1: Math.min(c.y1, y + r.h) } });
+      queue.push(f);
+    }
+  }
+  let best = null;
+  for (const [f, at] of placed) {
+    if (f === top || f.hidden < 40 || f.hidden <= 2 * (top.hidden ?? 0)) continue;
+    if (at.clip.x0 > at.x + 1 || at.clip.y0 > at.y + 1) continue; // top / left cut off → frame coords wouldn't match
+    const area = Math.max(0, at.clip.x1 - at.clip.x0) * Math.max(0, at.clip.y1 - at.clip.y0);
+    if (area < 0.4 * top.vw * top.vh) continue;
+    if (!best || area > best.area || (area === best.area && f.hidden > best.hidden)) best = { frameId: f.frameId, x: at.x, y: at.y, clip: at.clip, area, hidden: f.hidden };
+  }
+  return best;
+}

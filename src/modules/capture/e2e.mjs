@@ -35,6 +35,12 @@ ${BANDS.slice(0, 4).map((c) => `<div class="b" style="background:${c}"></div>`).
 <script>const B=${JSON.stringify(BANDS)};let n=4;addEventListener("scroll",()=>{if(n<8&&scrollY+innerHeight>=document.documentElement.scrollHeight-300){const d=document.createElement("div");d.className="b";d.style.background=B[n++];document.body.append(d);}});</script>`);
   h.route("/cap-nearly", `<!doctype html><meta charset="utf-8"><style>html,body{margin:0} #sc{height:100vh;overflow:auto} .b{height:500px} #ft{height:120px;background:#000}</style>
 <div id="sc">${BANDS.slice(0, 6).map((c) => `<div class="b" style="background:${c}"></div>`).join("")}</div><div id="ft"></div>`);
+  // viewer page (e.g. claude.ai artifact): app bar outside, the page scrolls inside a cross-origin iframe
+  h.route("/cap-frame-page", `<!doctype html><meta charset="utf-8"><style>html,body{margin:0} nav{position:sticky;top:0;height:40px;background:#ff0000} .b{height:500px}
+#tt{position:fixed;right:16px;bottom:16px;width:44px;height:44px;background:#00ff00}</style>
+<nav></nav>${BANDS.slice(0, 6).map((c) => `<div class="b" style="background:${c}"></div>`).join("")}<div id="tt"></div>`);
+  h.route("/cap-frame", () => `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;overflow:hidden} #bar{height:56px;background:#000}
+iframe{display:block;border:0;width:100%;height:calc(100% - 56px)}</style><div id="bar"></div><iframe src="${h.urlB("/cap-frame-page")}"></iframe>`);
   await h.setSettings("annotate", { autoStart: false });
   await h.setSettings("capture", { after: "editor", delay: 30 });
   const pg = await h.ctx.newPage();
@@ -240,6 +246,18 @@ ${BANDS.slice(0, 4).map((c) => `<div class="b" style="background:${c}"></div>`).
     const end = await px(edx, 300, H - 20);
     h.check(`capture: reaches the end — ${label}`, r.height === H && near(end, hex(BANDS[lastBand])), `${r.width}×${r.height} end=${end}`);
   }
+
+  // ---- page scrolling inside a cross-origin iframe (viewer): only the iframe content, to its end ----
+  await pg.goto(h.urlA("/cap-frame"));
+  await pg.waitForTimeout(1200);
+  const edf = await openEditor(() => pg.keyboard.press("Alt+Shift+KeyP"));
+  const rf = await rec(edf);
+  const fp = { nav: await px(edf, 300, 20), b0: await px(edf, 300, 300), mid: await px(edf, 300, 760), end: await px(edf, 300, 3020), tt: await px(edf, rf.width - 38, 3002), ttMid: await px(edf, rf.width - 38, 1500) };
+  h.check(
+    "capture: iframe page captured to its end (no app bar, sticky nav once, fixed button at the bottom only)",
+    rf.height === 3040 && near(fp.nav, [255, 0, 0]) && near(fp.b0, hex(BANDS[0])) && !near(fp.mid, [255, 0, 0]) && near(fp.end, hex(BANDS[5])) && near(fp.tt, [0, 255, 0]) && !near(fp.ttMid, [0, 255, 0]),
+    `${rf.width}×${rf.height} ${JSON.stringify(fp)}`,
+  );
 
   // ---- after-capture action: download directly ----
   await pg.goto(h.urlA("/cap-huge"));
