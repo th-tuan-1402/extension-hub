@@ -100,7 +100,7 @@ export const shardOf = (word) => (/^[a-z]/.test(word) ? word[0] : "_");
 /** Parse a shard text ("word\tcode|code\n…") into a Map word → [code…]. */
 export function parseShard(text) {
   const map = new Map();
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) { // CRLF-safe: a git autocrlf checkout rewrites the shards
     const t = line.indexOf("\t");
     if (t > 0) map.set(line.slice(0, t), line.slice(t + 1).split("|"));
   }

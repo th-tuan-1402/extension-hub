@@ -62,6 +62,10 @@ test("shards, word normalization, word splitting", () => {
   const m = parseShard(`a\tAB|CD\nab\tEF\n`);
   assert.deepEqual(m.get("a"), ["AB", "CD"]);
   assert.equal(m.size, 2);
+  // CRLF (git autocrlf checkout on Windows) must not leave "\r" in the last code
+  const crlf = parseShard(`a\tAB|CD\r\nab\tEF\r\n`);
+  assert.deepEqual(crlf.get("a"), ["AB", "CD"]);
+  assert.deepEqual(crlf.get("ab"), ["EF"]);
   assert.equal(normWord("Don’t"), "don't");
   assert.deepEqual(wordsOf("The quick, brown fox!"), ["the", "quick", "brown", "fox"]);
   assert.deepEqual(wordsOf("well-known"), ["well", "known"]);

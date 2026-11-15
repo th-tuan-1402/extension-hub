@@ -1,0 +1,2 @@
+# Generated data shards are parsed line by line; keep them LF on every checkout.
+src/modules/ipa/data/** text eol=lf
