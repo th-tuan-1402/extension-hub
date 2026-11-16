@@ -66,7 +66,7 @@ export default {
           });
           if (res.partial) partial = true;
           const wrap = document.createElement(WRAP_TAG);
-          wrap.append(buildFragment(document, res.units[0], ls.map((l) => ({ id: l.id, position: cfg(l).position }))));
+          wrap.append(buildFragment(document, res.units[0], ls.map((l) => ({ id: l.id, position: cfg(l).position, replace: cfg(l).replace }))));
           row.append(" ", wrap);
         } catch (e) {
           row.append(h("span", { class: "hint" }, ` Lỗi: ${e.message}`), " ", text);
@@ -172,6 +172,13 @@ export default {
       body.append(...layerOptions(l, c));
       body.append(
         ui.row("Vị trí", null, segmented(`pos-${l.id}`, c.position, [["over", "Trên chữ"], ["under", "Dưới chữ"]], (v) => saveLayer(l.id, { position: v }))),
+        ...(l.replaceable
+          ? [ui.row(
+              "Thay từ gốc bằng nghĩa",
+              "Trong câu hiện nghĩa (tô nền) thay cho từ; từ gốc hiện nhỏ ở chỗ của nghĩa. Bật thêm “Chỉ hiện khi rê chuột” để chỉ thấy từ gốc khi rê chuột. Copy / tra từ vẫn lấy từ gốc.",
+              h("input", { class: "switch", type: "checkbox", checked: c.replace, dataset: { field: "replace" }, onchange: (e) => saveLayer(l.id, { replace: e.target.checked }) }),
+            )]
+          : []),
         ui.row("Chỉ hiện khi rê chuột", "Ẩn chú thích, rê chuột vào từ mới hiện — để tự kiểm tra.", ui.switch(c.hoverOnly, (v) => saveLayer(l.id, { hoverOnly: v }))),
         ui.row("Không chọn / copy chú thích", "Bôi đen và copy chỉ lấy chữ gốc.", ui.switch(c.unselectable, (v) => saveLayer(l.id, { unselectable: v }))),
         ui.row(

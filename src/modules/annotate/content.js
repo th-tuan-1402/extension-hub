@@ -381,7 +381,7 @@ function init(ctx) {
     const text = textOf(node);
     if (!hasAnnotation(units)) return nothingFor(node, lang, text);
     const wrap = document.createElement(WRAP_TAG);
-    wrap.append(buildFragment(document, units, layers.map((l) => ({ id: l.id, position: cfgOf(l.id).position }))));
+    wrap.append(buildFragment(document, units, layers.map((l) => ({ id: l.id, position: cfgOf(l.id).position, replace: cfgOf(l.id).replace }))));
     const m = mapped.get(node);
     if (m) {
       m.wrap.replaceWith(wrap); // annotated again: swap the copy in place (no flicker)

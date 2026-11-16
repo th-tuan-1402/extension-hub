@@ -7,6 +7,7 @@ const meaningLayer = (lang, chars, extra = []) => ({
   label: "Nghĩa",
   method: "meaningLayer",
   status: "meaningStatus",
+  replaceable: true, // option "Thay từ gốc bằng nghĩa" (annotate)
   defaultOn: false,
   position: "under",
   filter: { notebook: true, statuses: ["new", "learning"] },

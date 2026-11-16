@@ -137,6 +137,8 @@ annotationLayers: [{
   status?: "hanvietStatus",  // handler → { ok, reason } shown in the options tab (e.g. "not configured")
   order?: 10,                // order inside its language (first = over, second = under, more = hover tip)
   hint?: "…",
+  replaceable?: true,        // offer "replace the word by the annotation" (cfg.replace): the base shows
+                             // the annotation (::before), the slot shows the original, kept in a hidden <furi-o>
   options?: [                // layer options, shown in the tab "Chú thích", passed to the handler as `opts`
     { key: "mode", label: "Kiểu furigana", type: "choice" | "switch" | "select", default: "hiragana",
       choices?: [["hiragana", "ひらがな"], …], when?: "<key of a switch that must be on>", hint? },
@@ -161,7 +163,7 @@ that fetches data per word (machine translation) can skip the other words — th
   the annotated text is in `<furi-b>`, each annotation `<rt class="fl-rt" data-l="<layer id>">`.
   Text models (lookup, highlight, vocab) skip `rt`/`rp` and empty text nodes.
 - Everything about a layer is stored in `m:annotate.layers[<id>]` (only what differs from meta):
-  `on, position, hoverOnly, unselectable, notebook, statuses, opts` — changing it re-annotates open
+  `on, position, hoverOnly, unselectable, notebook, statuses, replace, opts` — changing it re-annotates open
   pages. Module-wide settings of the owner (IPA style, Mazii endpoint, the module switch) stay in its
   own settings; switching the owner module off turns its layers off.
 - The notebook filter asks `vocab` (`notebookAny`, `notebookMatch`); without vocab a filtered layer is off.

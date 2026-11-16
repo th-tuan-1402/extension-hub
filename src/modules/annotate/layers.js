@@ -31,6 +31,7 @@ export function layerConfig(layer, settings) {
     on: layer.defaultOn !== false,
     position: layer.position === "under" ? "under" : "over",
     hoverOnly: false,
+    replace: false, // show the annotation in place of the word (layers with meta `replaceable`)
     unselectable: true,
     notebook: !!f.notebook,
     statuses: f.statuses ?? DEFAULT_STATUSES,
@@ -39,6 +40,7 @@ export function layerConfig(layer, settings) {
   const cfg = { ...base, ...o };
   if (cfg.position !== "under") cfg.position = "over";
   if (!Array.isArray(cfg.statuses)) cfg.statuses = base.statuses;
+  cfg.replace = !!layer.replaceable && cfg.replace === true;
   cfg.opts = { ...optionDefaults(layer), ...(o.opts ?? {}) };
   return cfg;
 }

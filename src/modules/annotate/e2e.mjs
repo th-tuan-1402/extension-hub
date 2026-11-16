@@ -350,6 +350,53 @@ export default async function (h) {
   });
   h.check("annotate: meaning layer leaves the text itself unchanged", visibleM === "The river winds through the valley and the hills.", visibleM);
 
+  // ---- "Thay từ gốc bằng nghĩa": the word shows its meaning, the slot shows the original, copy = original ----
+  const repLayers = (extra = {}) => ({ layers: { "en.meaning": { on: true, notebook: false, replace: true, ...extra }, "ja.meaning": { on: true, notebook: false }, "en.ipa": { on: false }, "ja.reading": { on: false } } });
+  await h.setSettings("annotate", repLayers());
+  const reps = () =>
+    mp.evaluate(() =>
+      [...document.querySelectorAll("#m1 furi-b.fl-rep")].map((b) => {
+        const rt = b.closest("ruby")?.querySelector('rt[data-l="en.meaning"]');
+        return `${b.dataset.rep}|${b.textContent}|${rt?.textContent}|${getComputedStyle(b, "::before").content}`;
+      }),
+    );
+  const r1 = await until(async () => {
+    const r = await reps();
+    return r.some((x) => x.startsWith("thung lũng|")) ? r : null;
+  }, 10000);
+  h.check("annotate: replace — word shows its meaning, original in the annotation slot", !!r1 && r1.includes('thung lũng|valley|valley|"thung lũng"') && r1.includes('dòng sông|river|river|"dòng sông"'), JSON.stringify(r1 ?? (await reps())));
+  const ja1 = await mp.evaluate(() => document.querySelectorAll("#m2 furi-b.fl-rep").length);
+  h.check("annotate: replace is per layer (Japanese meaning layer not replaced)", ja1 === 0, String(ja1));
+  const copyRep = await mp.evaluate(() => {
+    const r = document.createRange();
+    r.selectNodeContents(document.querySelector("#m1"));
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    const t = getSelection().toString();
+    getSelection().removeAllRanges();
+    return t;
+  });
+  h.check("annotate: replace — copying the sentence gives the original words", copyRep.replace(/\s+/g, " ").trim() === "The river winds through the valley and the hills.", JSON.stringify(copyRep));
+  const repBox = await mp.evaluate(() => {
+    const b = [...document.querySelectorAll("#m1 furi-b.fl-rep")].find((x) => x.dataset.rep === "thung lũng");
+    const o = b.querySelector("furi-o").getBoundingClientRect();
+    return { w: b.getBoundingClientRect().width, ow: o.width };
+  });
+  h.check("annotate: replace — original visually hidden, meaning takes the room", repBox.ow <= 1 && repBox.w > 40, JSON.stringify(repBox));
+  await h.setSettings("annotate", repLayers({ hoverOnly: true }));
+  const hid = await until(
+    () =>
+      mp.evaluate(() => {
+        const rt = [...document.querySelectorAll('#m1 rt[data-l="en.meaning"]')].find((x) => x.textContent === "valley");
+        return rt && getComputedStyle(rt).visibility === "hidden" ? true : null;
+      }),
+    6000,
+  );
+  h.check("annotate: replace + hover-only → original word appears only on hover (Toucan style)", !!hid);
+  await h.setSettings("annotate", repLayers({ replace: false }));
+  const r2 = await until(async () => ((await reps()).length === 0 ? true : null), 6000);
+  h.check("annotate: replace off → words back, meaning as annotation again", !!r2 && (await meanings("#m1", "en.meaning")).includes("valley=thung lũng"), JSON.stringify(await meanings("#m1", "en.meaning")));
+
   // ---- excluded pages: settings list, handler of the context menu; the tab's own choice still wins ----
   const anyRt = () => mp.evaluate(() => document.querySelectorAll("#m1 rt, #m2 rt").length);
   await h.setSettings("annotate", { exclude: ["localhost:1/an-mean"] }); // port ignored → this page

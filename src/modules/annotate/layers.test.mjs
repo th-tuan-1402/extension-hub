@@ -2,6 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { layersOf, layerConfig, mergeLayers, rangesOf, placeAnns, hasAnnotation } from "./layers.js";
 
+test("layerConfig: replace only for layers that declare replaceable", () => {
+  const s = { layers: { a: { replace: true }, b: { replace: true } } };
+  assert.equal(layerConfig({ id: "a", lang: "en", method: "m", replaceable: true }, s).replace, true);
+  assert.equal(layerConfig({ id: "b", lang: "en", method: "m" }, s).replace, false);
+  assert.equal(layerConfig({ id: "c", lang: "en", method: "m", replaceable: true }, s).replace, false);
+});
+
 const META = {
   core: { id: "core" },
   ipa: { id: "ipa", title: "IPA", annotationLayers: [{ id: "en.ipa", lang: "en", method: "ipaLayer", filter: { notebook: true } }] },
@@ -24,7 +31,7 @@ test("layersOf: flat, owned, sorted by language then order, invalid entries drop
 test("layerConfig: meta defaults + user overrides", () => {
   const [reading, hv, ipa] = layersOf(META);
   assert.deepEqual(layerConfig(reading, {}), {
-    on: true, position: "over", hoverOnly: false, unselectable: true, notebook: false, statuses: ["new", "learning"],
+    on: true, position: "over", hoverOnly: false, replace: false, unselectable: true, notebook: false, statuses: ["new", "learning"],
     opts: { mode: "hiragana", colorEnabled: false },
   });
   assert.deepEqual(layerConfig(reading, { layers: { "ja.reading": { opts: { mode: "romaji" } } } }).opts, { mode: "romaji", colorEnabled: false }, "layer options: meta defaults + stored");

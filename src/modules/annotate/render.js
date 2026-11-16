@@ -2,11 +2,15 @@
 // Units come from mergeLayers(): plain strings, or { t, a: [ann | null per layer] }.
 // One annotation → <ruby> over (or under); two → nested ruby (first over, second under);
 // more → a hover tip (CSS pseudo-element: never selected, never copied).
+// "Replace" layer (cfg.replace, e.g. meaning): the word shows its annotation instead (::before of the
+// base, highlighted) and the annotation slot shows the original word. The original text stays in the
+// DOM inside a visually hidden (sr-only) <furi-o>, so copy / lookup / highlight still read the original.
 // Everything is built with createElement/textContent — page text is never parsed as HTML.
 import { placeAnns } from "./layers.js";
 
 export const WRAP_TAG = "furi-w"; // wraps the annotated copy of one text node (name kept: core lookup + highlight rely on it)
 export const BASE_TAG = "furi-b"; // the annotated text under the ruby (colorable on its own)
+export const ORIG_TAG = "furi-o"; // original text of a replaced word (kept for copy, hidden)
 
 function ruby(doc, base, ann, layerId, position) {
   const r = doc.createElement("ruby");
@@ -22,7 +26,7 @@ function ruby(doc, base, ann, layerId, position) {
 
 /**
  * @param units  output of mergeLayers()
- * @param cfgs   [{ id, position, label }] — one per layer, same order as unit.a
+ * @param cfgs   [{ id, position, replace? }] — one per layer, same order as unit.a
  */
 export function buildFragment(doc, units, cfgs) {
   const frag = doc.createDocumentFragment();
@@ -31,13 +35,21 @@ export function buildFragment(doc, units, cfgs) {
       frag.append(u);
       continue;
     }
-    const { shown, tip } = placeAnns(u.a, cfgs);
+    const ri = u.a.findIndex((a, i) => a?.t && cfgs[i]?.replace);
+    const anns = ri < 0 ? u.a : u.a.map((a, i) => (i === ri ? { t: u.t } : a)); // its slot shows the original
+    const { shown, tip } = placeAnns(anns, cfgs);
     if (!shown.length) {
       frag.append(u.t);
       continue;
     }
     const base = doc.createElement(BASE_TAG);
-    base.textContent = u.t;
+    if (ri >= 0) {
+      base.classList.add("fl-rep");
+      base.setAttribute("data-rep", u.a[ri].t);
+      const o = doc.createElement(ORIG_TAG);
+      o.textContent = u.t;
+      base.append(o);
+    } else base.textContent = u.t;
     const color = shown.find((s) => s.ann.b)?.ann.b;
     if (color) base.style.color = color;
     if (tip.length) base.setAttribute("data-tip", tip.map((x) => x.ann.t).join(" · "));
@@ -57,6 +69,9 @@ export function buildCss(cfgs = []) {
   const w = WRAP_TAG;
   const css = [
     `${w},${BASE_TAG}{all:unset}`, // inline, immune to page rules like `* {display:block}`
+    `${w} ${ORIG_TAG}{all:unset;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`, // sr-only: hidden, still copied (a zero-size box is not)
+    `${w} ${BASE_TAG}.fl-rep{position:relative}`,
+    `${w} ${BASE_TAG}.fl-rep::before{content:attr(data-rep);background:rgba(250,204,21,.3);border-radius:3px;padding:0 .12em}`,
     `${w} ruby.fl-r{ruby-align:center}`,
     `${w} ruby.fl-over{ruby-position:over}`,
     `${w} ruby.fl-under{ruby-position:under}`,
