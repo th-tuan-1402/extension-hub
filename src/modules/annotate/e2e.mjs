@@ -392,7 +392,18 @@ export default async function (h) {
       }),
     6000,
   );
-  h.check("annotate: replace + hover-only → original word appears only on hover (Toucan style)", !!hid);
+  h.check("annotate: replace + hover-only → annotation slot hidden until hover", !!hid);
+  const repState = () =>
+    mp.evaluate(() => {
+      const b = [...document.querySelectorAll("#m1 furi-b.fl-rep")].find((x) => x.dataset.rep === "thung lũng");
+      return { before: getComputedStyle(b, "::before").content, ow: b.querySelector("furi-o").getBoundingClientRect().width };
+    });
+  const idle = await repState();
+  h.check("annotate: replace + hover-only → sentence keeps the original word when not hovered", idle.before === "none" && idle.ow > 20, JSON.stringify(idle));
+  await mp.hover('#m1 furi-b.fl-rep[data-rep="thung lũng"]');
+  const hov = await repState();
+  h.check("annotate: replace + hover-only → hovering swaps the word for its meaning", hov.before === '"thung lũng"' && hov.ow <= 1, JSON.stringify(hov));
+  await mp.mouse.move(0, 0);
   await h.setSettings("annotate", repLayers({ replace: false }));
   const r2 = await until(async () => ((await reps()).length === 0 ? true : null), 6000);
   h.check("annotate: replace off → words back, meaning as annotation again", !!r2 && (await meanings("#m1", "en.meaning")).includes("valley=thung lũng"), JSON.stringify(await meanings("#m1", "en.meaning")));

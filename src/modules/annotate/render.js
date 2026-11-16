@@ -46,6 +46,7 @@ export function buildFragment(doc, units, cfgs) {
     if (ri >= 0) {
       base.classList.add("fl-rep");
       base.setAttribute("data-rep", u.a[ri].t);
+      base.setAttribute("data-rl", cfgs[ri]?.id ?? String(ri)); // layer that replaced it (hover-only CSS)
       const o = doc.createElement(ORIG_TAG);
       o.textContent = u.t;
       base.append(o);
@@ -85,7 +86,13 @@ export function buildCss(cfgs = []) {
   for (const c of cfgs) {
     const rt = `${w} rt.fl-rt[data-l=${q(c.id)}]`;
     if (c.unselectable !== false) css.push(`${rt}{user-select:none;-webkit-user-select:none}`);
-    if (c.hoverOnly) css.push(`${w} .fl-u:not(:hover) rt.fl-rt[data-l=${q(c.id)}]{visibility:hidden}`);
+    if (c.hoverOnly) {
+      css.push(`${w} .fl-u:not(:hover) rt.fl-rt[data-l=${q(c.id)}]{visibility:hidden}`);
+      // replaced words too: the original stays in the sentence (faint cue), the meaning replaces it on hover
+      const rep = `${w} .fl-u:not(:hover) ${BASE_TAG}.fl-rep[data-rl=${q(c.id)}]`;
+      css.push(`${rep}::before{content:none}`);
+      css.push(`${rep}>${ORIG_TAG}{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;background:rgba(250,204,21,.15);border-radius:3px}`);
+    }
   }
   return css.join("\n");
 }

@@ -175,7 +175,7 @@ export default {
         ...(l.replaceable
           ? [ui.row(
               "Thay từ gốc bằng nghĩa",
-              "Trong câu hiện nghĩa (tô nền) thay cho từ; từ gốc hiện nhỏ ở chỗ của nghĩa. Bật thêm “Chỉ hiện khi rê chuột” để chỉ thấy từ gốc khi rê chuột. Copy / tra từ vẫn lấy từ gốc.",
+              "Trong câu hiện nghĩa (tô nền) thay cho từ; từ gốc hiện nhỏ ở chỗ của nghĩa. Bật thêm “Chỉ hiện khi rê chuột” thì câu giữ từ gốc (tô nền nhạt), rê chuột vào từ mới đổi sang nghĩa. Copy / tra từ vẫn lấy từ gốc.",
               h("input", { class: "switch", type: "checkbox", checked: c.replace, dataset: { field: "replace" }, onchange: (e) => saveLayer(l.id, { replace: e.target.checked }) }),
             )]
           : []),

@@ -138,7 +138,8 @@ annotationLayers: [{
   order?: 10,                // order inside its language (first = over, second = under, more = hover tip)
   hint?: "…",
   replaceable?: true,        // offer "replace the word by the annotation" (cfg.replace): the base shows
-                             // the annotation (::before), the slot shows the original, kept in a hidden <furi-o>
+                             // the annotation (::before), the slot shows the original, kept in a hidden <furi-o>;
+                             // with hoverOnly the word stays original and is replaced only while hovered
   options?: [                // layer options, shown in the tab "Chú thích", passed to the handler as `opts`
     { key: "mode", label: "Kiểu furigana", type: "choice" | "switch" | "select", default: "hiragana",
       choices?: [["hiragana", "ひらがな"], …], when?: "<key of a switch that must be on>", hint? },
