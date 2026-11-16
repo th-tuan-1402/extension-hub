@@ -18,6 +18,8 @@ let ready = Promise.resolve();
 /** Tell extension pages + tabs that a collection changed (they re-read what they show). */
 function notify(collection, ids) {
   hub?.broadcast(CHANGED, { collection, ids });
+  // same service worker: other modules' caches (vocab items) — broadcast doesn't reach the SW itself
+  globalThis.dispatchEvent?.(new CustomEvent("lh:store-changed", { detail: { collection, ids } }));
 }
 
 // ---------- profile & channels ----------

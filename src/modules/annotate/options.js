@@ -6,6 +6,7 @@
 import { layersOf, layerConfig, LANG_LABEL, DEFAULT_STATUSES } from "./layers.js";
 import { buildFragment, buildCss, WRAP_TAG } from "./render.js";
 import { detectLang } from "../../core/lang.js";
+import { parseList } from "./exclude.js";
 
 const SAMPLES = {
   ja: "浜松市の天気は晴れ。明日から寒くなり、憂鬱な雨が続くでしょう。勉強しましょう。",
@@ -37,8 +38,13 @@ export default {
     const preview = h("div", { class: "preview", dataset: { annotate: "preview" } });
     const sample = h("input", { type: "text", placeholder: "Câu thử (tiếng Nhật, tiếng Anh…)" });
     let seq = 0;
-    async function renderPreview() {
+    let again = 0; // partial answers (data still loading: Hán Việt, machine-translated meanings) → render again
+    let againTimer = 0;
+    async function renderPreview(retry = false) {
       const my = ++seq;
+      clearTimeout(againTimer);
+      if (!retry) again = 0;
+      let partial = false;
       style.textContent = buildCss(LAYERS.map((l) => ({ id: l.id, ...cfg(l) })));
       const own = sample.value.trim();
       const lines = own ? [[detectLang(own) ?? "ja", own]] : Object.entries(SAMPLES);
@@ -58,6 +64,7 @@ export default {
             texts: [text],
             layers: ls.map((l) => ({ id: l.id, module: l.module, method: l.method, opts: cfg(l).opts })),
           });
+          if (res.partial) partial = true;
           const wrap = document.createElement(WRAP_TAG);
           wrap.append(buildFragment(document, res.units[0], ls.map((l) => ({ id: l.id, position: cfg(l).position }))));
           row.append(" ", wrap);
@@ -69,11 +76,12 @@ export default {
       if (my !== seq) return;
       preview.replaceChildren(...out);
       status.textContent = "";
+      if (partial && again < 4) againTimer = setTimeout(() => el.isConnected && renderPreview(true), 1500 * 2 ** again++);
     }
     let t = 0;
     sample.addEventListener("input", () => {
       clearTimeout(t);
-      t = setTimeout(renderPreview, 300);
+      t = setTimeout(() => renderPreview(), 300);
     });
 
     // ---- controls ----
@@ -152,7 +160,7 @@ export default {
       if (l.status) {
         api
           .callModule(l.module, l.status)
-          .then((r) => (statusLine.textContent = r?.ok ? (r.cached ? `Sẵn sàng · đã lưu ${r.cached} chữ` : "Sẵn sàng") : `Không hoạt động: ${r?.reason ?? "?"}`))
+          .then((r) => (statusLine.textContent = r?.text ? r.text : r?.ok ? (r.cached ? `Sẵn sàng · đã lưu ${r.cached} chữ` : "Sẵn sàng") : `Không hoạt động: ${r?.reason ?? "?"}`))
           .catch((e) => (statusLine.textContent = `Không hoạt động: ${e.message}`));
       }
       const statusRow = ui.row(
@@ -206,6 +214,20 @@ export default {
       },
     });
 
+    const exclude = h("textarea", {
+      rows: 4,
+      spellcheck: false,
+      placeholder: "example.com\nexample.com/docs/*",
+      dataset: { field: "exclude" },
+      style: { width: "100%", boxSizing: "border-box", font: "13px ui-monospace,monospace" },
+      onchange: (e) => {
+        const list = parseList(e.target.value);
+        e.target.value = list.join("\n");
+        save({ exclude: list });
+      },
+    });
+    exclude.value = (s.exclude ?? []).join("\n");
+
     el.append(
       h("style", {}, ".an-line{display:block}.an-lang{font:12px system-ui,sans-serif;color:var(--muted);margin-right:6px}.an-layer+.an-layer{border-top:1px solid var(--line);margin-top:8px;padding-top:4px}.an-layer-body{padding-left:14px}"),
       style,
@@ -218,6 +240,16 @@ export default {
           "Bỏ qua chữ trong nút, tab, menu",
           "Chú thích làm nút cao lên và vỡ bố cục. Chữ dùng làm icon (font icon, chữ ẩn sau icon ::before / ::after) luôn được bỏ qua.",
           h("input", { class: "switch", type: "checkbox", checked: s.skipControls !== false, "data-field": "skipControls", onchange: (e) => save({ skipControls: e.target.checked }) }),
+        ),
+        h(
+          "div",
+          { class: "an-exclude" },
+          ui.row(
+            "Trang không chú thích",
+            "Mỗi dòng một mục: example.com (cả trang web, kể cả tên miền con) · example.com/docs (đúng trang đó) · example.com/docs/* (mọi trang dưới /docs/). Thêm / bỏ nhanh: chuột phải trên trang › Lens Hub › “Không chú thích trang web này / trang này”. Trên trang bị loại trừ vẫn bật được bằng nút nổi hoặc Alt+Shift+F.",
+            null,
+          ),
+          exclude,
         ),
         ui.row("Số đoạn văn bản tối đa mỗi khung", "Giới hạn cho mỗi trang / iframe để trang rất dài không chậm.", maxEntries),
       ),

@@ -294,6 +294,90 @@ export default async function (h) {
   }, 6000);
   h.check("annotate: option back on → annotations removed from buttons / tabs", !!c3, JSON.stringify(c3 ?? (await ipaCount())));
   await ip.close();
+
+  // ---- "Nghĩa" layers (vocab): saved meaning for notebook words, machine translation (mocked) for the rest ----
+  const mtHits = [];
+  const MT = { valley: "thung lũng", river: "SHOULD-NOT-BE-USED", 学校: "trường học" };
+  h.route("/an-mt", (url) => {
+    const q = url.searchParams.get("q");
+    mtHits.push({ q, sl: url.searchParams.get("sl"), tl: url.searchParams.get("tl") });
+    return JSON.stringify({ sentences: [{ trans: MT[q] ?? `«${q}»` }], src: url.searchParams.get("sl") });
+  });
+  h.route(
+    "/an-mean",
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body style="font-size:22px;padding:30px">
+    <p id="m1">The river winds through the valley and the hills.</p>
+    <p id="m2" lang="ja">毎日学校で勉強します。</p></body></html>`,
+  );
+  await h.sw.evaluate(() => chrome.storage.local.remove("vocab:mt"));
+  await h.setSettings("translate", { enabled: true, engine: "google", fallback: [], target: "vi", endpoints: { google: { translate: h.urlA("/an-mt") } } });
+  await call("store", "put", { collection: "vocab.items", record: { id: "en:river", lang: "en", text: "river", kind: "word", status: "new", meaning: "dòng sông; con sông", forms: [], tags: [] } });
+  await call("store", "put", { collection: "vocab.items", record: { id: "ja:勉強", lang: "ja", text: "勉強", kind: "word", status: "learning", meaning: "(n) học tập, sự học", forms: [], tags: [] } });
+  await h.setSettings("annotate", { layers: { "en.meaning": { on: true }, "ja.meaning": { on: true }, "en.ipa": { on: false }, "ja.reading": { on: false } } });
+  const mp = await h.ctx.newPage();
+  await mp.goto(h.urlA("/an-mean"));
+  const meanings = (sel, layer) =>
+    mp.evaluate(([s, l]) => [...document.querySelectorAll(`${s} rt[data-l="${l}"]`)].map((rt) => `${rt.closest("ruby").querySelector("furi-b").textContent}=${rt.textContent}`), [sel, layer]);
+  const m1 = await until(async () => {
+    const en = await meanings("#m1", "en.meaning");
+    const ja = await meanings("#m2", "ja.meaning");
+    return en.length && ja.length ? { en, ja } : null;
+  }, 15000);
+  h.check("annotate: meaning layer — notebook words get their saved meaning (first sense, notes dropped)", JSON.stringify(m1) === JSON.stringify({ en: ["river=dòng sông"], ja: ["勉強=học tập, sự học"] }), JSON.stringify(m1 ?? { en: await meanings("#m1", "en.meaning"), ja: await meanings("#m2", "ja.meaning") }));
+  h.check("annotate: meaning layer limited to notebook words → no machine translation requested", mtHits.length === 0, JSON.stringify(mtHits));
+  await h.setSettings("annotate", { layers: { "en.meaning": { on: true, notebook: false }, "ja.meaning": { on: true, notebook: false }, "en.ipa": { on: false }, "ja.reading": { on: false } } });
+  const m2 = await until(async () => {
+    const en = await meanings("#m1", "en.meaning");
+    const ja = await meanings("#m2", "ja.meaning");
+    return en.includes("valley=thung lũng") && ja.includes("学校=trường học") ? { en, ja } : null;
+  }, 15000);
+  h.check("annotate: meaning layer — other words machine-translated (en → vi, ja → vi), saved meaning still wins", !!m2 && m2.en.includes("river=dòng sông") && m2.ja.includes("勉強=học tập, sự học"), JSON.stringify(m2 ?? { en: await meanings("#m1", "en.meaning"), ja: await meanings("#m2", "ja.meaning") }));
+  const asked = mtHits.map((x) => x.q);
+  h.check(
+    "annotate: meaning layer skips common English words and particles, never re-asks notebook words",
+    !asked.some((q) => ["the", "and", "through", "river", "で", "毎日学校で"].includes(q)) && mtHits.every((x) => x.tl === "vi"),
+    JSON.stringify(mtHits),
+  );
+  const n0 = mtHits.length;
+  await mp.reload();
+  await until(async () => ((await meanings("#m1", "en.meaning")).includes("valley=thung lũng") ? true : null), 10000);
+  h.check("annotate: machine-translated meanings cached (reload → no new requests)", mtHits.length === n0, `${n0} → ${mtHits.length}`);
+  const visibleM = await mp.evaluate(() => {
+    const w = document.createTreeWalker(document.querySelector("#m1"), NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.parentElement.closest("rt,rp") ? 2 : 1) });
+    let out = "";
+    for (let t = w.nextNode(); t; t = w.nextNode()) out += t.data;
+    return out;
+  });
+  h.check("annotate: meaning layer leaves the text itself unchanged", visibleM === "The river winds through the valley and the hills.", visibleM);
+
+  // ---- excluded pages: settings list, handler of the context menu; the tab's own choice still wins ----
+  const anyRt = () => mp.evaluate(() => document.querySelectorAll("#m1 rt, #m2 rt").length);
+  await h.setSettings("annotate", { exclude: ["localhost:1/an-mean"] }); // port ignored → this page
+  const offX = await until(async () => ((await anyRt()) === 0 ? true : null), 8000);
+  h.check("annotate: page in the exclusion list → annotations removed live", !!offX, String(await anyRt()));
+  await mp.reload();
+  await mp.waitForTimeout(2000);
+  h.check("annotate: excluded page stays plain after reload", (await anyRt()) === 0, String(await anyRt()));
+  const by = await call("annotate", "excludedBy", { url: h.urlA("/an-mean") });
+  h.check("annotate: excludedBy reports the matching entry", JSON.stringify(by) === JSON.stringify({ site: [], page: ["localhost:1/an-mean"] }), JSON.stringify(by));
+  const still = await call("annotate", "exclude", { url: h.urlA("/an-mean"), scope: "page", on: false });
+  const back = await until(async () => ((await anyRt()) > 0 ? true : null), 10000);
+  h.check("annotate: un-excluding (context menu handler) annotates the open page again", still === false && !!back, `${still} rt=${await anyRt()}`);
+  await call("annotate", "exclude", { url: h.urlA("/an-mean"), scope: "site", on: true });
+  const sx = await raw("m:annotate");
+  const off2 = await until(async () => ((await anyRt()) === 0 ? true : null), 8000);
+  h.check("annotate: 'exclude this site' adds the host and turns the page off", JSON.stringify(sx?.exclude) === '["localhost"]' && !!off2, JSON.stringify(sx?.exclude));
+  const t2 = await h.ctx.newPage();
+  await t2.goto(h.urlA("/an-icons"));
+  await t2.waitForTimeout(1500);
+  const otherOff = await t2.evaluate(() => document.querySelectorAll("rt").length);
+  await t2.close();
+  const btn = await h.menuButton(mp, "annotate:toggle");
+  await btn.asElement()?.click();
+  const forced = await until(async () => ((await anyRt()) > 0 ? true : null), 10000);
+  h.check("annotate: other pages of an excluded site stay plain; the tab button still switches it on", otherOff === 0 && !!forced, `other=${otherOff} forced=${!!forced}`);
+  await mp.close();
+  await h.setSettings("translate", { enabled: false, endpoints: {} });
   await h.sw.evaluate(() => chrome.storage.sync.remove(["m:annotate"]));
   await h.setSettings("ipa", { online: true });
   await ext.close();

@@ -145,13 +145,15 @@ annotationLayers: [{
 }]
 ```
 
-Handler `({ texts, lang, opts }) → { segs, partial? } | null` — `null` when the module is off. For each
+Handler `({ texts, lang, opts, filter }) → { segs, partial? } | null` — `null` when the module is off. For each
 text, `segs` is `[{ text, ann?, key?, color?, baseColor? }]` whose `text`s concatenate to the input
 text exactly: `ann` = the annotation (plain text), `key` = the word's lemma (the notebook filter matches
 it: Japanese dictionary form, English lower-case word), `color` / `baseColor` = optional colors of the
 annotation / annotated text. Cut segments on word (token) boundaries so layers line up: the engine
 merges overlapping annotated ranges of all layers into one unit (pieces of one layer inside a unit are
 joined with a space). `partial: true` = some data is still loading (the engine asks again later).
+`filter` = `{ statuses }` when the layer's "only notebook words" switch is on (else `null`): a layer
+that fetches data per word (machine translation) can skip the other words — the engine filters anyway.
 
 - One layer on a unit → `<ruby>` on its side; two → nested ruby (first over, second under); more → a
   hover tip (CSS pseudo-element). Annotations are in `<rt>` (or the tip): never in the copied text.
@@ -165,10 +167,16 @@ joined with a space). `partial: true` = some data is still loading (the engine a
 - The notebook filter asks `vocab` (`notebookAny`, `notebookMatch`); without vocab a filtered layer is off.
 - Per tab: `annotate` handlers `state` / `setOn` / `toggle`; menu item `annotate:toggle`
   ("Chú thích trên tab này"); manifest command `toggle-furigana` (Alt+Shift+F). `m:annotate.autoStart`
-  = default for new page loads.
+  = default for new page loads. `m:annotate.exclude` = pages / sites where it does not start by itself
+  (`exclude.js`: `a.com` site + subdomains, `a.com/docs` one page, `a.com/docs/*` wildcard); a choice made
+  in the tab still wins. Context menu (page): "Không chú thích trang web này / trang này" (checkboxes,
+  ticked for the active tab); handlers `exclude { url?, scope, on }`, `excludedBy { url? }`.
 
 Layers today: `ja.reading`, `ja.romaji` (furigana), `ja.hanviet` (mazii, Mazii kanji API, cached per
-kanji in `chrome.storage.local`), `en.ipa` (ipa, offline CMUdict, notebook words only by default).
+kanji in `chrome.storage.local`), `en.ipa` (ipa, offline CMUdict, notebook words only by default),
+`ja.meaning` / `en.meaning` / `zh.meaning` / `ko.meaning` (vocab, "Nghĩa": saved notebook meaning, else a
+machine translation of the word through `translate`, cached in `chrome.storage.local` `vocab:mt`;
+words: Japanese tokenizer, Latin letters, `Intl.Segmenter` for zh / ko; off by default, notebook words only).
 A `zh.pinyin` / `ko.romaja` is one more entry + handler.
 
 ## Data: the `store` module

@@ -1,3 +1,27 @@
+// "Nghĩa" layers drawn by the annotate module (contract: docs/MODULES.md › Annotation layers) — one per
+// language; handler meaningLayer (background.js), helpers meaning.js. Options stored by the annotate module.
+const TARGETS = [["", "Như nghĩa đã lưu (ngôn ngữ đích của tab Dịch)"], ["vi", "Tiếng Việt"], ["en", "Tiếng Anh"], ["ja", "Tiếng Nhật"], ["zh-CN", "Tiếng Trung"], ["ko", "Tiếng Hàn"]];
+const meaningLayer = (lang, chars, extra = []) => ({
+  id: `${lang}.meaning`,
+  lang,
+  label: "Nghĩa",
+  method: "meaningLayer",
+  status: "meaningStatus",
+  defaultOn: false,
+  position: "under",
+  filter: { notebook: true, statuses: ["new", "learning"] },
+  chars,
+  order: 40,
+  hint: "Nghĩa ngắn của từ: nghĩa đã lưu trong sổ từ, thiếu thì dịch máy từng từ (module Dịch, lưu lại trên máy).",
+  options: [
+    { key: "source", label: "Lấy nghĩa từ", type: "choice", default: "auto", choices: [["auto", "Sổ từ, thiếu thì dịch máy"], ["notebook", "Chỉ sổ từ"], ["mt", "Chỉ dịch máy"]] },
+    { key: "to", label: "Nghĩa bằng", hint: "Khác ngôn ngữ đích của tab Dịch thì luôn dịch máy (nghĩa đã lưu thường là tiếng Việt).", type: "select", default: "", choices: TARGETS },
+    { key: "maxLen", label: "Độ dài", type: "choice", default: "24", choices: [["14", "Ngắn"], ["24", "Vừa"], ["48", "Dài"]] },
+    ...extra,
+  ],
+});
+const HAN = "\\p{Script=Han}";
+
 export default {
   id: "vocab",
   title: "Sổ từ",
@@ -10,6 +34,14 @@ export default {
     { id: "saveSelection", label: "Lưu từ đang chọn vào sổ từ", default: "", hint: "Bôi đen một từ / cụm từ rồi bấm: lưu với trạng thái “Mới”." },
     { id: "panel", label: "Mở “Từ trên trang này”", default: "" },
     { id: "notebook", label: "Mở sổ từ", default: "" },
+  ],
+  annotationLayers: [
+    meaningLayer("ja", `[${HAN}\\p{Script=Hiragana}\\p{Script=Katakana}]`),
+    meaningLayer("en", "[A-Za-z]", [
+      { key: "skipCommon", label: "Không dịch từ thông dụng", hint: "Bỏ qua ~1000 từ tiếng Anh hay gặp nhất (the, have, make…) khi dịch máy; từ trong sổ từ vẫn hiện.", type: "switch", default: true },
+    ]),
+    meaningLayer("zh", `[${HAN}]`),
+    meaningLayer("ko", "[\\p{Script=Hangul}]"),
   ],
   defaults: {
     enabled: true,

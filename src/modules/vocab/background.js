@@ -9,6 +9,7 @@ import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capS
 import { normalizeUrl, siteOf } from "./url.js";
 import { CANDIDATES, IGNORED, matchRules, sightAllowed, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
 import { hash } from "./model.js";
+import { spansOf, notebookMeanings, lookupIn, shortMeaning, mtWorthy, meaningOfTranslation, meaningSegments, MT_CODE } from "./meaning.js";
 
 let hub = null;
 const NOTEBOOK = "modules/vocab/notebook.html";
@@ -276,6 +277,142 @@ function collectData() {
   return data;
 }
 
+// ---------- "Nghĩa" annotation layers (ja / en / zh / ko .meaning) ----------
+// Saved notebook meaning first; otherwise a machine translation of the word (translate module),
+// cached in chrome.storage.local (MT_KEY). Missing translations load in the background: the layer
+// answers `partial` and the annotate engine asks again.
+
+const MT_KEY = "vocab:mt"; // { "<from>><to>:<word>": meaning ("" = nothing useful) }
+const MT_MAX = 5000;
+const MT_WAIT_MS = 1500; // a layer call waits at most this long for new translations
+const MT_FAIL_MS = 10 * 60000; // a failed word is not retried for this long
+const MT_WORKERS = 3;
+const MT_QUEUE_MAX = 400;
+
+const mt = {
+  map: null, // Map, insertion order = age
+  loading: null,
+  failed: new Map(), // key → time
+  queue: [],
+  queued: new Set(),
+  waiters: new Map(), // key → [resolve]
+  running: 0,
+  saveTimer: 0,
+  key: (from, to, w) => `${from}>${to}:${w}`,
+  async ready() {
+    if (this.map) return;
+    this.loading ??= chrome.storage.local.get(MT_KEY).then((r) => (this.map = new Map(Object.entries(r[MT_KEY] ?? {}))));
+    await this.loading;
+  },
+  /** string | undefined (not known yet) — a recent failure counts as "" */
+  get(k) {
+    if (this.map.has(k)) return this.map.get(k);
+    const f = this.failed.get(k);
+    if (f && Date.now() - f < MT_FAIL_MS) return "";
+    return undefined;
+  },
+  set(k, v) {
+    this.map.delete(k);
+    this.map.set(k, v);
+    while (this.map.size > MT_MAX) this.map.delete(this.map.keys().next().value);
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => chrome.storage.local.set({ [MT_KEY]: Object.fromEntries(this.map) }).catch(() => {}), 1000);
+  },
+  done(k) {
+    this.queued.delete(k);
+    for (const r of this.waiters.get(k) ?? []) r();
+    this.waiters.delete(k);
+  },
+  /** Queue words; resolves when they are all in or after `ms`. */
+  want(jobs, ms) {
+    const waits = [];
+    for (const j of jobs) {
+      if (!this.queued.has(j.k)) {
+        if (this.queue.length >= MT_QUEUE_MAX) continue;
+        this.queued.add(j.k);
+        this.queue.push(j);
+      }
+      waits.push(new Promise((ok) => this.waiters.set(j.k, [...(this.waiters.get(j.k) ?? []), ok])));
+    }
+    this.pump();
+    let t;
+    return Promise.race([Promise.all(waits), new Promise((ok) => (t = setTimeout(ok, ms)))]).finally(() => clearTimeout(t));
+  },
+  pump() {
+    while (this.running < MT_WORKERS && this.queue.length) {
+      const j = this.queue.shift();
+      this.running++;
+      callMod("translate", "translate", { text: j.word, from: j.from, to: j.to })
+        .then((r) => this.set(j.k, meaningOfTranslation(j.word, r)))
+        .catch(() => this.failed.set(j.k, Date.now()))
+        .finally(() => {
+          this.running--;
+          this.done(j.k);
+          this.pump();
+        });
+    }
+  },
+  clear() {
+    this.map = new Map();
+    this.failed.clear();
+    return chrome.storage.local.remove(MT_KEY);
+  },
+};
+
+const baseOf = (l) => String(l ?? "").toLowerCase().split("-")[0];
+
+/**
+ * Layer "<lang>.meaning": { texts, lang, opts: { source, to, maxLen, skipCommon }, filter: { statuses } | null }
+ * → { segs, partial } | null (module off). `filter` = the layer's "only notebook words" switch.
+ */
+async function meaningLayer({ texts = [], lang, opts = {}, filter = null } = {}) {
+  if ((await hub.getSettings()).enabled === false || !texts.length || !MT_CODE[lang]) return null;
+  const source = opts.source || "auto";
+  const max = Number(opts.maxLen) || 24;
+  const tr = await getSettings("translate");
+  const target = tr.target || "vi";
+  const to = opts.to || target;
+  const savedOk = source !== "mt" && baseOf(to) === baseOf(target); // saved meanings are in the translate target
+  const mtOk = source !== "notebook" && tr.enabled !== false && baseOf(to) !== baseOf(lang);
+  const items = await allItems();
+  const saved = notebookMeanings(items, lang);
+  const only = filter ? notebookMeanings(items, lang, filter.statuses ?? null) : null;
+  const tokens = lang === "ja" ? await callMod("furigana", "tokens", { texts }).catch(() => null) : null;
+  const common = mtOk && lang === "en" && opts.skipCommon !== false ? (await collectData()).common : null;
+  if (mtOk) await mt.ready();
+  const spans = texts.map((t, i) => spansOf(t, lang, Array.isArray(tokens?.[i]) ? tokens[i] : null));
+  const from = MT_CODE[lang];
+  const build = () => {
+    const missing = new Map();
+    const segs = texts.map((t, i) =>
+      meaningSegments(t, spans[i], (sp) => {
+        const inBook = only ? lookupIn(only, sp, lang).hit : false;
+        if (only && !inBook) return "";
+        if (savedOk) {
+          const r = lookupIn(saved, sp, lang);
+          if (r.meaning) return shortMeaning(r.meaning, max);
+        }
+        if (!mtOk || (!inBook && !mtWorthy(sp, lang, common))) return "";
+        const word = isCjk(lang) ? sp.key : normalizeText(sp.key, lang);
+        const k = mt.key(from, to, word);
+        const v = mt.get(k);
+        if (v === undefined) {
+          missing.set(k, { k, word, from, to });
+          return "";
+        }
+        return v ? shortMeaning(v, max) : "";
+      }),
+    );
+    return { segs, missing };
+  };
+  let r = build();
+  if (r.missing.size) {
+    await mt.want([...r.missing.values()], MT_WAIT_MS);
+    r = build();
+  }
+  return { segs: r.segs, partial: r.missing.size > 0 };
+}
+
 /** Rules of the sender's tab (the top page URL decides, also for cross-origin iframes). */
 async function rulesFor(sender, url) {
   const s = await hub.getSettings();
@@ -470,6 +607,9 @@ async function remove({ id }) {
 export default {
   init(h) {
     hub = h;
+    globalThis.addEventListener?.("lh:store-changed", (e) => {
+      if (e.detail?.collection == null || e.detail.collection === ITEMS) invalidate();
+    });
     chrome.tabs.onUpdated.addListener((tabId, info) => {
       if (info.status !== "loading") return;
       withLock(tabId, () => session.remove(HITS(tabId))).catch(() => {});
@@ -484,6 +624,16 @@ export default {
   },
   handlers: {
     index,
+    meaningLayer,
+    /** Options (annotate tab): state of the "Nghĩa" layers → { ok, reason, cached } */
+    async meaningStatus() {
+      const tr = await getSettings("translate");
+      await mt.ready();
+      const n = mt.map.size;
+      if (tr.enabled === false) return { ok: true, text: "Module Dịch đang tắt — chỉ dùng nghĩa đã lưu trong sổ từ." };
+      return { ok: true, text: n ? `Sẵn sàng · đã lưu ${n} nghĩa dịch máy trên máy này` : "Sẵn sàng" };
+    },
+    clearMeanings: () => mt.clear().then(() => true),
     // ---- notebook filter of the annotate module ("only words in the notebook") ----
     /** { lang, statuses } → does the notebook hold any word of this language with these statuses? */
     async notebookAny({ lang, statuses } = {}) {
