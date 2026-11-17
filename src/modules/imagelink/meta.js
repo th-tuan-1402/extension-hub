@@ -1,21 +1,15 @@
 export default {
   id: "imagelink",
   title: "Ảnh → link",
-  description: "kéo thả ảnh vào chú heo → upload (Catbox, ImgBB) hoặc base64, link tự vào clipboard",
+  description: "kéo thả ảnh vào chú heo → base64 hoặc upload lên nguồn bạn thêm (Catbox, ImgBB…), link tự vào clipboard",
   offscreenReasons: ["CLIPBOARD"], // copy from the offscreen page when the tab has no focus
   defaults: {
     enabled: true,
-    order: ["catbox", "imgbb", "dataurl"], // tried in this order, next on failure (providers.js)
-    off: [], // providers switched off
+    // tried in this order, the next one on failure (providers.js). Zero config = Base64 only; the user adds
+    // the others (Thêm nguồn). API keys / userhash live in the secret "s:imagelink" as `src.<id>`.
+    sources: [{ id: "dataurl", type: "dataurl" }],
     copyAs: "url", // url | markdown | html
     stripExif: true, // JPEG re-encoded before upload: GPS / camera data dropped
-    catboxMode: "catbox", // catbox (permanent) | litterbox (deleted after litterTime)
-    litterTime: "72h", // 1h | 12h | 24h | 72h
-    imgbbExpire: 0, // seconds until ImgBB deletes the image, 0 = never
-    dataMaxKB: 300, // base64: bigger images are converted to WebP when that is smaller
-    catboxUrl: "https://catbox.moe/user/api.php",
-    litterboxUrl: "https://litterbox.catbox.moe/resources/internals/api.php",
-    imgbbUrl: "https://api.imgbb.com/1/upload",
     historySize: 50,
   },
 };

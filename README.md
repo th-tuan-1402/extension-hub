@@ -24,7 +24,7 @@
 | **Trên trang** | Chú thích | Nhiều lớp chú thích theo ngôn ngữ của từng đoạn: furigana (hiragana / katakana / romaji, tô màu cấp JLPT), Hán Việt, IPA, nghĩa (lấy từ sổ từ hoặc dịch máy, có thể thay từ gốc bằng nghĩa). Chạy cả trong iframe và shadow DOM. |
 | | Highlight | Tô sáng, ghi chú, tag, bookmark trang, sidebar, thư viện, xuất Markdown / file, tóm tắt trang bằng AI (máy chủ OpenAI-compatible). |
 | | Chụp màn hình | Vùng nhìn, cả trang, vùng chọn, một phần tử; trình chỉnh sửa (cắt, chú thích); tải PNG / JPG / PDF; lịch sử ảnh. |
-| | Ảnh → link | Kéo ảnh thả vào chú heo → upload (Catbox, ImgBB) hoặc base64, link tự vào clipboard. Không cần cài đặt; đổi thứ tự nguồn bằng kéo thả. |
+| | Ảnh → link | Kéo ảnh thả vào chú heo → link tự vào clipboard. Mặc định base64 (không cần cài đặt, không công khai); thêm nguồn upload (Catbox, ImgBB — nhiều key) và kéo thả để đổi thứ tự. |
 | **Học** | Sổ từ | Lưu từ / cụm từ kèm câu và trang gặp; gạch chân khi gặp lại; tự thu thập theo luật URL; xuất CSV, gửi sang Anki (AnkiConnect). |
 | | Ôn tập | Lặp lại ngắt quãng FSRS: lật thẻ, chọn nghĩa, gõ từ, nghe; số từ đến hạn hiện trên nút extension. |
 | | Tập trung | Pomodoro trồng cây (bỏ dở thì cây héo), chặn trang gây xao nhãng, âm thanh nền tổng hợp (mưa, gió, sóng…), chế độ đọc, thước đọc. |
@@ -115,9 +115,9 @@ Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ si
 ### Ảnh → link
 
 - Kéo một ảnh (file trong máy, ảnh trên trang web) lên trang: chú heo hiện ra với dòng **Thả vào chú heo**. Thả vào là xong, link nằm sẵn trong clipboard, một thông báo nhỏ cho xem lại link, mở ảnh, xoá ảnh (ImgBB). Hoặc bấm **Ảnh→link** trong menu nổi để chọn file.
-- Không cần cài đặt: mặc định dùng **Catbox** (không cần tài khoản), lỗi thì tự chuyển sang **base64**. Nhập API key ImgBB (miễn phí) thì ImgBB vào hàng thử.
-- Cài đặt › Trên trang › **Ảnh → link**: kéo thẻ để đổi thứ tự nguồn, tắt từng nguồn, nút **Kiểm tra**, chép dạng link / Markdown / HTML, ảnh tạm tự xoá (litterbox 1–72 giờ, ImgBB), danh sách ảnh đã upload.
-- Catbox và ImgBB là link công khai. Ảnh có dữ liệu nhạy cảm: đưa Base64 lên đầu. Ảnh JPEG được xoá thông tin GPS / máy chụp trước khi upload.
+- Không cần cài đặt: mặc định là **Base64** (ảnh nằm luôn trong đoạn chữ, không gửi đi đâu).
+- Muốn link ngắn: Cài đặt › Trên trang › **Ảnh → link** › chọn loại nguồn → **Tiếp** → điền (tên, API key…) → **Kiểm tra** → **Lưu & thêm**. Catbox không cần tài khoản; ImgBB cần API key miễn phí và **thêm được nhiều lần, mỗi lần một key**: key này hết lượt thì tự sang key sau. Kéo thẻ (hoặc ↑ ↓) để đổi thứ tự thử; mỗi nguồn có công tắc, Sửa, Xoá. Ngoài ra: chép dạng link / Markdown / HTML, ảnh tạm tự xoá (litterbox 1–72 giờ, ImgBB), danh sách ảnh đã upload.
+- Catbox và ImgBB là link công khai: ảnh có dữ liệu nhạy cảm thì để Base64 đứng đầu. Key chỉ lưu trên máy này, không đồng bộ. Ảnh JPEG được xoá thông tin GPS / máy chụp trước khi upload.
 
 ### Tập trung
 

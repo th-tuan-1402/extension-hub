@@ -83,16 +83,16 @@ export default {
         const text = done.map((r) => r.text).join("\n");
         const copied = await copy(text);
         const one = done[0];
-        const fellBack = one.tried?.length ? `${one.tried.map((t) => t.id).join(", ")} lỗi → dùng ${one.label}` : "";
+        const fellBack = one.tried?.length ? `${one.tried.map((t) => t.name).join(", ")} lỗi → dùng ${one.label}` : "";
         toast([
           h("b", {}, `${copied ? "Đã copy" : "Chưa copy được"} ${done.length > 1 ? `${done.length} link` : "link"} · ${one.label}`),
-          h("div", { class: "u" }, one.provider === "dataurl" ? `${one.text.slice(0, 80)}… (${Math.round(one.text.length / 1024)} KB chữ)` : text),
+          h("div", { class: "u" }, one.type === "dataurl" ? `${one.text.slice(0, 80)}… (${Math.round(one.text.length / 1024)} KB chữ)` : text),
           fellBack ? h("div", { class: "note" }, fellBack) : null,
           h(
             "div",
             { class: "acts" },
             h("button", { onclick: async (e) => (e.target.textContent = (await copy(text)) ? "Đã copy" : "Lỗi") }, "Copy lại"),
-            one.provider !== "dataurl" ? h("a", { href: one.url, target: "_blank", rel: "noopener" }, "Mở ảnh") : null,
+            one.type !== "dataurl" ? h("a", { href: one.url, target: "_blank", rel: "noopener" }, "Mở ảnh") : null,
             one.deleteUrl ? h("a", { href: one.deleteUrl, target: "_blank", rel: "noopener" }, "Xoá ảnh") : null,
           ),
         ].filter(Boolean), { ms: 10000 });

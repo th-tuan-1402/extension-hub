@@ -1,13 +1,27 @@
-// Upload providers of "Ảnh → link" (pure: fetch / FormData / Blob injected or global; unit-tested in
-// providers.test.mjs). Zero config: Catbox needs no account, base64 needs no network; ImgBB joins the
-// chain once an API key is saved. A drop tries the providers in the user's order, the next one on failure.
+// Upload sources of "Ảnh → link" (pure: fetch / FormData / Blob injected or global; unit-tested in
+// providers.test.mjs).
 //
-// Provider: { label, hint, ready(s, secret) → true | reason, maxBytes, upload(file, env) → { url, deleteUrl?, expiresAt? } }
-//   file = { blob, name, type, size, dataUrl() }   env = { s, secret, fetch, test }
-
-export const DEFAULT_ORDER = ["catbox", "imgbb", "dataurl"];
+// Zero config = one source, Base64 (no network, nothing public). Other sources are added by the user one
+// by one (pick a type → fill its fields → test → save) and tried in the user's order, the next one on
+// failure. Types that work with an API key (free tier with a quota / credit) can be added several times,
+// one entry per key: when one key is out of quota, the next entry takes over.
+//
+// Source (settings, synced): { id, type, name, off?, ...config }       secret (chrome.storage.local "s:imagelink",
+// never synced): { [`src.${id}`]: { key?, userhash? } }
+// Type: { label, hint, multi, removable, fields[], defaults, ready(cfg, secret) → true | reason,
+//         maxBytes, upload(file, { cfg, secret, fetch, test }) → { url, deleteUrl?, expiresAt? } }
+//   field: { key, label, type: "text" | "url" | "number" | "select" | "secret", options?, required?, advanced?, hint?, when? }
+//   file = { blob, name, type, size, dataUrl(maxKB) }
 
 const LITTER_HOURS = { "1h": 1, "12h": 12, "24h": 24, "72h": 72 };
+const EXPIRE = [
+  ["0", "Không tự xoá"],
+  ["3600", "1 giờ"],
+  ["86400", "1 ngày"],
+  ["604800", "7 ngày"],
+  ["2592000", "30 ngày"],
+  ["15552000", "180 ngày"],
+];
 
 async function readText(res) {
   const t = (await res.text()).trim();
@@ -15,39 +29,72 @@ async function readText(res) {
   return t;
 }
 
-export const PROVIDERS = {
+export const TYPES = {
+  dataurl: {
+    label: "Base64 (data URL)",
+    hint: "Không cần mạng, không công khai: ảnh nằm luôn trong đoạn chữ. Link rất dài; GitHub, Slack… thường không hiện ảnh dạng này.",
+    multi: false,
+    removable: false,
+    public: false,
+    maxBytes: Infinity,
+    defaults: { maxKB: 300 },
+    fields: [{ key: "maxKB", label: "Đổi sang WebP khi lớn hơn (KB)", type: "number", hint: "Ảnh lớn được đổi sang WebP nếu nhỏ hơn." }],
+    ready: () => true,
+    async upload(file, { cfg }) {
+      return { url: await file.dataUrl(Number(cfg.maxKB) || 300) };
+    },
+  },
   catbox: {
     label: "Catbox",
     hint: "Không cần tài khoản. Link công khai, ai có link đều xem được. Chế độ litterbox: ảnh tự xoá sau 1–72 giờ.",
+    multi: false,
+    removable: true,
     public: true,
     maxBytes: 200 * 1024 * 1024,
+    defaults: { mode: "catbox", litterTime: "72h", url: "https://catbox.moe/user/api.php", litterUrl: "https://litterbox.catbox.moe/resources/internals/api.php" },
+    fields: [
+      { key: "mode", label: "Lưu ảnh", type: "select", options: [["catbox", "Vĩnh viễn (catbox.moe)"], ["litterbox", "Tạm thời, tự xoá (litterbox)"]] },
+      { key: "litterTime", label: "Tự xoá sau", type: "select", options: [["1h", "1 giờ"], ["12h", "12 giờ"], ["24h", "24 giờ"], ["72h", "72 giờ"]], when: (c) => c.mode === "litterbox" },
+      { key: "userhash", label: "Userhash", type: "secret", hint: "Tuỳ chọn: tài khoản catbox.moe, để xoá ảnh trên web catbox." },
+      { key: "url", label: "Địa chỉ API", type: "url", advanced: true },
+      { key: "litterUrl", label: "API litterbox", type: "url", advanced: true },
+    ],
     ready: () => true,
-    async upload(file, { s, secret, fetch, test }) {
-      const litter = test || s.catboxMode === "litterbox";
+    async upload(file, { cfg, secret, fetch, test }) {
+      const litter = test || cfg.mode === "litterbox";
+      const time = test ? "1h" : LITTER_HOURS[cfg.litterTime] ? cfg.litterTime : "72h";
       const form = new FormData();
       form.append("reqtype", "fileupload");
-      if (litter) form.append("time", test ? "1h" : LITTER_HOURS[s.litterTime] ? s.litterTime : "72h");
-      else if (secret.catboxHash) form.append("userhash", secret.catboxHash);
+      if (litter) form.append("time", time);
+      else if (secret.userhash) form.append("userhash", secret.userhash);
       form.append("fileToUpload", file.blob, file.name);
-      const url = await readText(await fetch(litter ? s.litterboxUrl : s.catboxUrl, { method: "POST", body: form }));
+      const url = await readText(await fetch(litter ? cfg.litterUrl : cfg.url, { method: "POST", body: form }));
       if (!/^https?:\/\//.test(url)) throw new Error(url.slice(0, 120) || "trả về rỗng");
-      const hours = test ? 1 : LITTER_HOURS[s.litterTime] ?? 72;
-      return { url, expiresAt: litter ? Date.now() + hours * 3600_000 : undefined };
+      return { url, expiresAt: litter ? Date.now() + LITTER_HOURS[time] * 3600_000 : undefined };
     },
   },
   imgbb: {
     label: "ImgBB",
-    hint: "Cần API key miễn phí (api.imgbb.com). Ảnh tối đa 32 MB, có link xoá ảnh và tuỳ chọn tự xoá.",
+    hint: "Miễn phí với API key (api.imgbb.com). Ảnh tối đa 32 MB, có link xoá ảnh và tuỳ chọn tự xoá. Thêm được nhiều lần, mỗi lần một key: key này hết lượt thì dùng key sau.",
+    multi: true,
+    removable: true,
     public: true,
     maxBytes: 32 * 1024 * 1024,
-    ready: (s, secret) => (secret.imgbbKey ? true : "cần API key"),
-    async upload(file, { s, secret, fetch, test }) {
-      const q = new URLSearchParams({ key: secret.imgbbKey });
-      const exp = test ? 60 : Number(s.imgbbExpire) || 0;
+    keyUrl: "https://api.imgbb.com/",
+    defaults: { expire: "0", url: "https://api.imgbb.com/1/upload" },
+    fields: [
+      { key: "key", label: "API key", type: "secret", required: true, hint: "Lấy ở api.imgbb.com (đăng nhập → Get API key)." },
+      { key: "expire", label: "Tự xoá sau", type: "select", options: EXPIRE },
+      { key: "url", label: "Địa chỉ API", type: "url", advanced: true },
+    ],
+    ready: (cfg, secret) => (secret.key ? true : "cần API key"),
+    async upload(file, { cfg, secret, fetch, test }) {
+      const q = new URLSearchParams({ key: secret.key });
+      const exp = test ? 60 : Number(cfg.expire) || 0;
       if (exp) q.set("expiration", String(exp));
       const form = new FormData();
       form.append("image", file.blob, file.name);
-      const res = await fetch(`${s.imgbbUrl}?${q}`, { method: "POST", body: form });
+      const res = await fetch(`${cfg.url}?${q}`, { method: "POST", body: form });
       const text = await res.text();
       let j = null;
       try {
@@ -58,48 +105,71 @@ export const PROVIDERS = {
       return { url, deleteUrl: j.data.delete_url, expiresAt: exp ? Date.now() + exp * 1000 : undefined };
     },
   },
-  dataurl: {
-    label: "Base64 (data URL)",
-    hint: "Không cần mạng, ảnh nằm luôn trong đoạn chữ. Link rất dài; GitHub, Slack… thường không hiện ảnh dạng này. Ảnh lớn được đổi sang WebP cho gọn.",
-    public: false,
-    maxBytes: Infinity,
-    ready: () => true,
-    async upload(file) {
-      return { url: await file.dataUrl() };
-    },
-  },
 };
 
-/** Providers to try, in order: the user's order (unknown ids dropped, new ones appended), on, ready. */
-export function chain(s, secret) {
-  const order = [...(Array.isArray(s.order) ? s.order : []), ...DEFAULT_ORDER].filter((id, i, a) => PROVIDERS[id] && a.indexOf(id) === i);
-  const off = new Set(s.off ?? []);
-  return order.filter((id) => !off.has(id) && PROVIDERS[id].ready(s, secret) === true);
+export const DEFAULT_SOURCES = [{ id: "dataurl", type: "dataurl" }];
+
+/** Sources with defaults filled in; unknown types dropped; Base64 always present (first when missing). */
+export function sourcesOf(s) {
+  const list = (Array.isArray(s?.sources) ? s.sources : DEFAULT_SOURCES).filter((x) => x?.id && TYPES[x.type]);
+  const seen = new Set();
+  const out = [];
+  for (const x of list) {
+    if (seen.has(x.id) || (!TYPES[x.type].multi && out.some((o) => o.type === x.type))) continue;
+    seen.add(x.id);
+    out.push({ ...TYPES[x.type].defaults, ...x, name: x.name || TYPES[x.type].label });
+  }
+  if (!out.some((o) => o.type === "dataurl")) out.unshift({ ...TYPES.dataurl.defaults, ...DEFAULT_SOURCES[0], name: TYPES.dataurl.label });
+  return out;
 }
 
-/** Full order for the settings list (same rule as chain, nothing filtered). */
-export const orderOf = (s) => [...(Array.isArray(s.order) ? s.order : []), ...DEFAULT_ORDER].filter((id, i, a) => PROVIDERS[id] && a.indexOf(id) === i);
+export const secretOf = (secrets, id) => secrets?.[`src.${id}`] ?? {};
+
+/** Why a source is skipped (null = it will be tried). */
+export function skipReason(src, secrets) {
+  if (src.off) return "Tắt";
+  const r = TYPES[src.type].ready(src, secretOf(secrets, src.id));
+  return r === true ? null : r;
+}
+
+/** Sources to try, in order. */
+export const chain = (s, secrets) => sourcesOf(s).filter((x) => !skipReason(x, secrets));
+
+/** Types the "Thêm nguồn" select offers: multi types always, single ones once. */
+export const addable = (s) => Object.entries(TYPES).filter(([t, T]) => T.removable && (T.multi || !sourcesOf(s).some((x) => x.type === t))).map(([t]) => t);
+
+/** Id + default name of a new source of `type` ("ImgBB", "ImgBB 2", …). */
+export function newSource(type, s, rand = () => Math.random().toString(36).slice(2, 8)) {
+  const list = sourcesOf(s);
+  const n = list.filter((x) => x.type === type).length;
+  let id = type;
+  while (list.some((x) => x.id === id)) id = `${type}-${rand()}`;
+  return { ...TYPES[type].defaults, id, type, name: n ? `${TYPES[type].label} ${n + 1}` : TYPES[type].label };
+}
+
+/** Missing required fields of a draft (labels). */
+export const missing = (src, secret) => TYPES[src.type].fields.filter((f) => f.required && !(f.type === "secret" ? secret?.[f.key] : src[f.key])).map((f) => f.label);
 
 /**
- * Try the chain until one provider returns a link. → { url, deleteUrl?, expiresAt?, provider, tried: [{ id, error }] }
+ * Try the chain until one source returns a link. → { url, deleteUrl?, expiresAt?, source, tried: [{ id, name, error }] }
  * Throws (message lists every failure) when none works.
  */
-export async function uploadChain(file, env, ids = chain(env.s, env.secret)) {
+export async function uploadChain(file, { sources, secrets, fetch, test = false }) {
   const tried = [];
-  for (const id of ids) {
-    const p = PROVIDERS[id];
-    if (file.size > p.maxBytes) {
-      tried.push({ id, error: `ảnh lớn hơn ${Math.round(p.maxBytes / 1048576)} MB` });
+  for (const src of sources) {
+    const T = TYPES[src.type];
+    if (file.size > T.maxBytes) {
+      tried.push({ id: src.id, name: src.name, error: `ảnh lớn hơn ${Math.round(T.maxBytes / 1048576)} MB` });
       continue;
     }
     try {
-      const r = await p.upload(file, env);
-      return { ...r, provider: id, tried };
+      const r = await T.upload(file, { cfg: src, secret: secretOf(secrets, src.id), fetch, test });
+      return { ...r, source: src, tried };
     } catch (e) {
-      tried.push({ id, error: e?.message || String(e) });
+      tried.push({ id: src.id, name: src.name, error: e?.message || String(e) });
     }
   }
-  const err = new Error(tried.length ? tried.map((t) => `${PROVIDERS[t.id].label}: ${t.error}`).join(" · ") : "chưa bật nguồn nào");
+  const err = new Error(tried.length ? tried.map((t) => `${t.name}: ${t.error}`).join(" · ") : "chưa bật nguồn nào");
   err.tried = tried;
   throw err;
 }
