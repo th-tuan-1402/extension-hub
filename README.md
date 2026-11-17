@@ -45,6 +45,10 @@
 
 ## Cài đặt
 
+**Từ bản phát hành:** tải `lens-hub-vX.Y.Z.zip` ở trang [Releases](https://github.com/rakusvn-tttuan/extension-hub/releases), giải nén, rồi làm bước 1–2 dưới đây với thư mục vừa giải nén (Chrome không cho cài file `.crx` ngoài Chrome Web Store, nên chỉ có zip).
+
+**Từ mã nguồn:**
+
 ```bash
 npm install
 npm run build          # → dist/
@@ -128,6 +132,8 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 | `npm run build` / `npm run watch` | Build `dist/` (watch: build lại khi sửa) |
 | `npm test` | Unit test (`src/**/*.test.mjs`) |
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
+| `npm run bump -- patch|minor|major` | Nâng version (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
+| `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
 | `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`src/core/mascot.js`) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 

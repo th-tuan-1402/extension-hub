@@ -24,8 +24,18 @@ never edit one of them by hand.
 - Several commits pushed together: each one has its own bump.
 - Chrome accepts 1–4 dot-separated integers only: no `-beta`, no build suffix.
 - Put the new version at the end of the commit subject, e.g. `annotate: excluded pages (v0.5.0)`.
-- GitHub release (`gh release create vX.Y.Z --target <full sha>`) only when the user asks; notes in Vietnamese,
-  grouped like the settings menu (Tra từ · Trên trang · Học · Dữ liệu · Chung).
+- GitHub release only when the user asks; notes in Vietnamese, grouped like the settings menu
+  (Tra từ · Trên trang · Học · Dữ liệu · Chung).
+
+## Release
+
+1. Tests pass on the commit to release (unit + E2E).
+2. `gh release create vX.Y.Z --target <full sha> --title … --notes-file …` (`--target` needs the full SHA).
+3. `PACK_OUT=<folder with room> npm run pack -- --upload`: minified build (`HUB_MINIFY=1`) + `lens-hub-vX.Y.Z.zip`,
+   attached to the release. Optionally check the minified build first:
+   `HUB_OUT=<PACK_OUT>/lens-hub-vX.Y.Z E2E_TMP=… node test/e2e/run.mjs`.
+- Ship a zip, never a `.crx` (Chrome on Windows blocks .crx from outside the Web Store). Never commit the zip.
+- `.map` files stay in the build folder, not the zip; `dist/` stays unminified for development.
 
 ## Before a commit
 

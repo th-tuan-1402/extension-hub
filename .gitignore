@@ -10,3 +10,4 @@ src/lib/
 src/offscreen.html
 dist-*/
 .shot-*.mjs
+release/
