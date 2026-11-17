@@ -74,6 +74,7 @@ async function main() {
       callModule: call,
       onMessage: (method, fn) => ((tabHandlers[id] ??= {})[method] = fn),
       menu: { add: (item) => fab?.add({ ...item, module: id }) },
+      drop: { provide: (p) => fab?.dropProvide({ ...p, module: id }) }, // top frame only (the floating button)
       lookup: { provide: (provider) => lookup.provide({ ...provider, module: id }) },
       shortcuts: { on: (sid, fn) => shortcuts.on(`${id}:${sid}`, fn) },
       onEvent: (type, fn) => (eventSubs[type] ??= []).push({ module: id, fn }),

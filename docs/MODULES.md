@@ -59,6 +59,7 @@ ctx.onMessage(method, fn)               // handle hub.sendTab(...)
 ctx.onEvent(type, fn)                   // handle hub.broadcast(type, payload) — e.g. "store:changed"
 ctx.menu.add({ id, label, icon, short?, type: "toggle"|"action", get?, set?(on), run?, order? })   // top frame only
 ctx.lookup.provide({ id, label, langs: ["ja"|"en"|"*"], css?, lookup(query) => Node|null })
+ctx.drop.provide({ id, label, accepts(types) => bool, drop({ files, uris, html }) })   // top frame: things dropped on the pig
 ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 ```
 
@@ -89,6 +90,13 @@ Handle in content: `ctx.shortcuts.on("visible", () => ctx.call("captureVisible")
 `Ctrl+Alt+Shift+Meta+<Key>` (letters/digits by physical key), need a modifier or F1–F12; user overrides
 live in core settings. They fire in the focused frame of a normal web page (not on chrome:// pages).
 Chrome-level commands (work without page focus) can only be declared in `manifest.json` → ask the maintainer.
+
+### Drop target (the pig)
+
+Dragging something a provider `accepts` (its `DataTransfer.types`, e.g. `"Files"`, `"text/uri-list"`) over the page
+shows the floating button (even when hidden) with the hint `Thả vào chú heo: <label>`; dropping on it calls `drop()`
+of the first enabled provider that accepts it, and the pig shows a busy ring until the promise settles.
+Used by `imagelink` (image → link in the clipboard).
 
 ### Lookup providers (the shared popup)
 

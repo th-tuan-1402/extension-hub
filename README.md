@@ -24,6 +24,7 @@
 | **Trên trang** | Chú thích | Nhiều lớp chú thích theo ngôn ngữ của từng đoạn: furigana (hiragana / katakana / romaji, tô màu cấp JLPT), Hán Việt, IPA, nghĩa (lấy từ sổ từ hoặc dịch máy, có thể thay từ gốc bằng nghĩa). Chạy cả trong iframe và shadow DOM. |
 | | Highlight | Tô sáng, ghi chú, tag, bookmark trang, sidebar, thư viện, xuất Markdown / file, tóm tắt trang bằng AI (máy chủ OpenAI-compatible). |
 | | Chụp màn hình | Vùng nhìn, cả trang, vùng chọn, một phần tử; trình chỉnh sửa (cắt, chú thích); tải PNG / JPG / PDF; lịch sử ảnh. |
+| | Ảnh → link | Kéo ảnh thả vào chú heo → upload (Catbox, ImgBB) hoặc base64, link tự vào clipboard. Không cần cài đặt; đổi thứ tự nguồn bằng kéo thả. |
 | **Học** | Sổ từ | Lưu từ / cụm từ kèm câu và trang gặp; gạch chân khi gặp lại; tự thu thập theo luật URL; xuất CSV, gửi sang Anki (AnkiConnect). |
 | | Ôn tập | Lặp lại ngắt quãng FSRS: lật thẻ, chọn nghĩa, gõ từ, nghe; số từ đến hạn hiện trên nút extension. |
 | | Tập trung | Pomodoro trồng cây (bỏ dở thì cây héo), chặn trang gây xao nhãng, âm thanh nền tổng hợp (mưa, gió, sóng…), chế độ đọc, thước đọc. |
@@ -110,6 +111,13 @@ Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ si
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Chụp vùng chọn (kéo chuột) |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Chụp một phần tử |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Lịch sử ảnh chụp |
+
+### Ảnh → link
+
+- Kéo một ảnh (file trong máy, ảnh trên trang web) lên trang: chú heo hiện ra với dòng **Thả vào chú heo**. Thả vào là xong, link nằm sẵn trong clipboard, một thông báo nhỏ cho xem lại link, mở ảnh, xoá ảnh (ImgBB). Hoặc bấm **Ảnh→link** trong menu nổi để chọn file.
+- Không cần cài đặt: mặc định dùng **Catbox** (không cần tài khoản), lỗi thì tự chuyển sang **base64**. Nhập API key ImgBB (miễn phí) thì ImgBB vào hàng thử.
+- Cài đặt › Trên trang › **Ảnh → link**: kéo thẻ để đổi thứ tự nguồn, tắt từng nguồn, nút **Kiểm tra**, chép dạng link / Markdown / HTML, ảnh tạm tự xoá (litterbox 1–72 giờ, ImgBB), danh sách ảnh đã upload.
+- Catbox và ImgBB là link công khai. Ảnh có dữ liệu nhạy cảm: đưa Base64 lên đầu. Ảnh JPEG được xoá thông tin GPS / máy chụp trước khi upload.
 
 ### Tập trung
 

@@ -2,6 +2,9 @@
 // Items: ctx.menu.add({ id, label, icon, short?, type: "toggle"|"action", get, set, run, order })
 //   icon  = extension-owned SVG markup (or 1–2 characters / emoji)
 //   label = full name; shown under the icon when ≤ SHORT_MAX chars (or `short` given), else as a hover tip
+// Drop target: ctx.drop.provide({ id, label, accepts(types) → bool, drop({ files, uris, html }) → Promise })
+//   dragging files / links over the page shows the button (even when hidden) with a hint; dropping on it
+//   calls the first enabled provider that accepts the drag; the pig is busy until drop() settles.
 import { h } from "./dom.js";
 import { setSettings } from "./settings.js";
 import { layout, arcAngles } from "./menu-layout.js";
@@ -26,6 +29,18 @@ const STYLE = `
 .fab.bare { background: none; box-shadow: none; }
 .fab.bare svg.hg { width: 60px; height: 60px; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .28)); }
 .fab:focus-visible { outline: 2px solid #e8577c; outline-offset: 2px; }
+.drop-tip { position: absolute; right: 54px; top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--tip);
+  color: #fff; padding: 5px 9px; border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / .3); pointer-events: none; display: none; }
+.wrap.drag-ready .drop-tip { display: block; }
+.wrap.drag-ready .fab { opacity: 1; animation: lh-drop-pulse 1s ease-in-out infinite; }
+.wrap.drag-over .fab { transform: scale(1.25); animation: none; }
+.wrap.drag-over .drop-tip { background: #e8577c; }
+.wrap.busy .fab { cursor: progress; }
+.wrap.busy .fab::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid transparent;
+  border-top-color: #f5b301; animation: lh-spin .8s linear infinite; }
+@keyframes lh-drop-pulse { 50% { transform: scale(1.15); } }
+@keyframes lh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wrap.drag-ready .fab, .wrap.busy .fab::after { animation: none; } }
 ${PIG_CSS}
 .menu { position: fixed; border-radius: 50%; background: var(--ring); box-shadow: 0 14px 40px rgb(0 0 0 / .35);
   backdrop-filter: blur(6px); transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .16s ease-out, opacity .16s; }
@@ -79,6 +94,9 @@ export function createFab(core, isEnabled = () => true) {
   let geom = null; // { cx, cy, r } of the open ring (viewport coords)
   let groups = {};
   let fabBtn = null;
+  const drops = []; // drop providers (ctx.drop.provide)
+  let dropTip = null;
+  let dragDepth = 0;
 
   /** core.fabStyle: "bare" = the pig alone (drop shadow) · "dark" = the pig in the dark round button. */
   function styleFab() {
@@ -96,7 +114,9 @@ export function createFab(core, isEnabled = () => true) {
     styleFab();
     menu = h("div", { class: "menu", role: "menu" });
     sub = h("div", { class: "sub", role: "menu", hidden: true });
-    wrap = h("div", { class: "wrap" }, menu, sub, fab);
+    dropTip = h("div", { class: "drop-tip", role: "status" });
+    wrap = h("div", { class: "wrap" }, menu, sub, fab, dropTip);
+    dropTarget(fab, pig);
     root.append(h("style", {}, STYLE), wrap);
     document.documentElement.append(host);
     position(cfg.fabPos);
@@ -107,6 +127,72 @@ export function createFab(core, isEnabled = () => true) {
     document.addEventListener("keydown", (e) => {
       if (!isOpen || e.key !== "Escape") return;
       openGroup ? closeGroup() : close();
+    });
+  }
+
+  // ---------- drop target ----------
+
+  const dropFor = (types) => drops.find((d) => isEnabled(d.module) && d.accepts([...(types ?? [])]));
+
+  function dragEnd() {
+    dragDepth = 0;
+    wrap?.classList.remove("drag-ready", "drag-over");
+    if (host && !cfg.showFab && !isOpen && !wrap.classList.contains("busy")) host.hidden = true;
+  }
+
+  // Page-wide: a drag with something a provider takes → show the button + hint.
+  function watchDrags() {
+    addEventListener("dragenter", (e) => {
+      const d = dropFor(e.dataTransfer?.types);
+      if (!d) return;
+      dragDepth++;
+      if (!host) build();
+      host.hidden = false;
+      dropTip.textContent = `Thả vào chú heo: ${d.label}`;
+      wrap.classList.add("drag-ready");
+    }, true);
+    addEventListener("dragleave", (e) => {
+      if (!dragDepth) return;
+      if (--dragDepth <= 0 || !e.relatedTarget) dragEnd();
+    }, true);
+    addEventListener("drop", () => dragDepth && dragEnd(), true);
+    addEventListener("dragend", () => dragDepth && dragEnd(), true);
+  }
+
+  function dropTarget(fab, pig) {
+    const over = (e) => {
+      if (!dropFor(e.dataTransfer?.types)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      wrap.classList.add("drag-over");
+    };
+    fab.addEventListener("dragenter", over);
+    fab.addEventListener("dragover", over);
+    fab.addEventListener("dragleave", () => wrap.classList.remove("drag-over"));
+    fab.addEventListener("drop", async (e) => {
+      const d = dropFor(e.dataTransfer?.types);
+      if (!d) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const dt = e.dataTransfer;
+      const payload = {
+        files: [...(dt.files ?? [])],
+        uris: (dt.getData("text/uri-list") || "").split(/\r?\n/).filter((u) => u && !u.startsWith("#")),
+        html: dt.getData("text/html") || "",
+      };
+      dragEnd();
+      if (host) host.hidden = false;
+      wrap.classList.add("busy");
+      pig.classList.add("excited");
+      try {
+        await d.drop(payload);
+      } catch (err) {
+        console.warn("[Lens Hub] drop", err);
+      } finally {
+        wrap.classList.remove("busy");
+        pig.classList.remove("excited");
+        if (!cfg.showFab && !isOpen) host.hidden = true;
+      }
     });
   }
 
@@ -309,13 +395,19 @@ export function createFab(core, isEnabled = () => true) {
   }
 
   if (cfg.showFab) build();
+  watchDrags();
 
   return {
     add(item) {
       items.push(item);
     },
+    /** Drop provider: { module, id, label, accepts(types), drop(payload) } (see top of file). */
+    dropProvide(p) {
+      drops.push(p);
+    },
     removeModule(module) {
       for (let i = items.length - 1; i >= 0; i--) if (items[i].module === module) items.splice(i, 1);
+      for (let i = drops.length - 1; i >= 0; i--) if (drops[i].module === module) drops.splice(i, 1);
     },
     open,
     /** Items as registered (for the options page's "Menu nổi" card). */

@@ -23,7 +23,8 @@ function findChromium() {
 }
 
 /**
- * h.route(path, html | (url) => html)   register a page on both origins
+ * h.route(path, html | (url, req) => html | { status?, type?, body })   register a page / mock API on both origins
+ * h.body(req)                            request body as a string (POST mocks)
  * h.urlA(path) / h.urlB(path)            absolute URLs
  * h.ctx, h.sw, h.extId                   Playwright context, service worker, extension id
  * h.check(name, ok, detail)              record a result
@@ -31,15 +32,19 @@ function findChromium() {
  */
 export async function createHarness({ headed = false } = {}) {
   const routes = new Map();
-  const handler = (req, res) => {
+  const handler = async (req, res) => {
     const url = new URL(req.url, "http://x");
     const r = routes.get(url.pathname);
     if (!r) {
       res.statusCode = 404;
       return res.end("not found");
     }
-    res.setHeader("content-type", "text/html; charset=utf-8");
-    res.end(typeof r === "function" ? r(url) : r);
+    // a route function gets (url, req) and may be async; it returns html, or { status?, type?, body } (mock APIs)
+    const out = typeof r === "function" ? await r(url, req) : r;
+    const o = out && typeof out === "object" && !Buffer.isBuffer(out) ? out : { body: out };
+    res.statusCode = o.status ?? 200;
+    res.setHeader("content-type", o.type ?? "text/html; charset=utf-8");
+    res.end(o.body ?? "");
   };
   const servers = await Promise.all(
     [PORT_A, PORT_B].map((p) => new Promise((ok) => {
@@ -72,6 +77,13 @@ export async function createHarness({ headed = false } = {}) {
     extId,
     results,
     route: (path, html) => routes.set(path, html),
+    body: (req) =>
+      new Promise((ok, no) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => ok(Buffer.concat(chunks).toString("latin1")));
+        req.on("error", no);
+      }),
     urlA: (path) => `http://localhost:${PORT_A}${path}`,
     urlB: (path) => `http://127.0.0.1:${PORT_B}${path}`,
     check(name, ok, detail = "") {

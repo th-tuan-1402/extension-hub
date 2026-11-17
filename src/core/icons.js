@@ -15,6 +15,7 @@ export const ICONS = {
   sync: svg('<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>'),
   translate: svg('<path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 3-3 7-6 9"/><path d="m13 21 4-9 4 9M14.5 18h5"/>'),
   sound: svg('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>'),
+  imageLink: svg('<rect x="3" y="3" width="14" height="12" rx="2"/><path d="m3 13 4-4 4 4 2-2 4 4"/><path d="M14 19.5a2.5 2.5 0 0 1 0-3.5l1-1a2.5 2.5 0 0 1 3.5 3.5M21 17.5a2.5 2.5 0 0 1 0 3.5l-1 1a2.5 2.5 0 0 1-3.5-3.5"/>'),
 };
 
 /** Icon of a module's group button in the floating menu (meta.icon overrides). */
@@ -29,6 +30,7 @@ export const MODULE_ICONS = {
   translate: ICONS.translate,
   mazii: ICONS.search,
   ipa: ICONS.sound,
+  imagelink: ICONS.imageLink,
   review: ICONS.note,
   focus: svg('<path d="M12 22v-6"/><path d="M12 3c-3 3-6 6-6 9a6 6 0 0 0 12 0c0-3-3-6-6-9z"/>'),
 };
