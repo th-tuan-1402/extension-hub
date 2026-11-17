@@ -21,11 +21,11 @@ test("zero config: Base64 only, first", () => {
 
 test("sources added one by one: key types several times, single types once", () => {
   const s0 = {};
-  assert.deepEqual(addable(s0), ["catbox", "imgbb"]);
+  assert.deepEqual(addable(s0), ["catbox", "imgbb", "custom"]);
   const a = newSource("imgbb", s0);
   assert.deepEqual([a.id, a.name, a.expire], ["imgbb", "ImgBB", "0"]);
   const s1 = { sources: [{ id: "dataurl", type: "dataurl" }, a, CAT] };
-  assert.deepEqual(addable(s1), ["imgbb"]); // Catbox already there
+  assert.deepEqual(addable(s1), ["imgbb", "custom"]); // Catbox already there
   const b = newSource("imgbb", s1, () => "k2");
   assert.deepEqual([b.id, b.name], ["imgbb-k2", "ImgBB 2"]);
   assert.deepEqual(missing(b, {}), ["API key"]);

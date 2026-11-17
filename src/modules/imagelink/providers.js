@@ -13,7 +13,9 @@
 //   field: { key, label, type: "text" | "url" | "number" | "select" | "secret", options?, required?, advanced?, hint?, when? }
 //   file = { blob, name, type, size, dataUrl(maxKB) }
 
-const LITTER_HOURS = { "1h": 1, "12h": 12, "24h": 24, "72h": 72 };
+import { BODY_TYPES, requestVars, buildRequest, readResult, check } from "./custom.js";
+
+const LITTER_HOURS ={ "1h": 1, "12h": 12, "24h": 24, "72h": 72 };
 const EXPIRE = [
   ["0", "Không tự xoá"],
   ["3600", "1 giờ"],
@@ -127,6 +129,47 @@ export const TYPES = {
       }
       return { url, deleteUrl: j.data.delete_url, expiresAt: exp ? Date.now() + exp * 1000 : undefined };
     },
+  },
+};
+
+TYPES.custom = {
+  label: "Tuỳ chỉnh (HTTP)",
+  hint: "Máy chủ của bạn hoặc API bất kỳ (Zipline, XBackBone, Chevereto, Worker riêng…): khai báo endpoint, header, body, cách lấy link — hoặc dán file .sxcu của ShareX. Thêm được nhiều lần.",
+  multi: true,
+  removable: true,
+  public: true,
+  maxBytes: Infinity,
+  defaults: {
+    method: "POST",
+    body: "multipart",
+    fileField: "file",
+    fields: "",
+    json: '{\n  "image": "{base64}",\n  "name": "{filename}"\n}',
+    headers: "Authorization: Bearer {token}",
+    resultUrl: "{json:url}",
+    deleteUrl: "",
+    errorMessage: "",
+  },
+  fields: [
+    { key: "method", label: "Method", type: "select", options: [["POST", "POST"], ["PUT", "PUT"], ["PATCH", "PATCH"]] },
+    { key: "url", label: "Endpoint", type: "url", required: true, hint: "Ví dụ https://img.example.com/api/upload — dùng được biến, vd. …/{yyyy}/{uuid}.{ext}" },
+    { key: "body", label: "Gửi ảnh dạng", type: "select", options: BODY_TYPES },
+    { key: "fileField", label: "Tên trường file", type: "text", when: (c) => c.body === "multipart", hint: "Tên trường chứa ảnh trong form (file, image, upload…)." },
+    { key: "fields", label: "Trường gửi kèm", type: "textarea", when: (c) => c.body === "multipart" || c.body === "form", hint: "Mỗi dòng key=value. Form urlencoded: ảnh là {base64}." },
+    { key: "json", label: "JSON body", type: "textarea", when: (c) => c.body === "json", hint: "Ảnh: {base64} hoặc {dataurl}. Biến chỉ thay trong chuỗi, không làm hỏng JSON." },
+    { key: "headers", label: "Header", type: "textarea", hint: "Mỗi dòng Tên: giá trị. Key / token đừng viết thẳng ở đây: để ở ô Token và dùng {token}." },
+    { key: "token", label: "Token / key", type: "secret", hint: "Lưu trên máy này, không đồng bộ; đưa vào header, endpoint hay trường gửi kèm bằng {token}." },
+    { key: "resultUrl", label: "Link ảnh", type: "text", required: true, hint: "Lấy từ phản hồi: {json:data.url}, {json:files[0].url}, {response} (cả phản hồi), {header:Location}, hoặc ghép: https://cdn.example.com/{uuid}.{ext}" },
+    { key: "deleteUrl", label: "Link xoá ảnh", type: "text", advanced: true, hint: "Tuỳ chọn, cùng cú pháp, vd. {json:data.delete_url}." },
+    { key: "errorMessage", label: "Thông báo lỗi", type: "text", advanced: true, hint: "Tuỳ chọn: lấy câu lỗi từ phản hồi, vd. {json:error.message}." },
+  ],
+  vars: "Biến: {filename} {name} {ext} {mime} {size} {uuid} {random} {timestamp} {yyyy} {mm} {dd} {hh} {token} · trong body: {base64} {dataurl} · từ phản hồi: {json:đường.dẫn} {response} {header:Tên}",
+  check,
+  ready: (cfg) => (cfg.url && cfg.resultUrl ? true : "chưa có endpoint"),
+  async upload(file, { cfg, secret, fetch }) {
+    const vars = requestVars(file, secret.token ?? "");
+    const req = await buildRequest(cfg, file, vars);
+    return readResult(cfg, await fetch(req.url, req.init), vars, explainHttp);
   },
 };
 

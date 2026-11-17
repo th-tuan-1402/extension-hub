@@ -28,6 +28,7 @@ const fileOf = (blob, name) => ({
   type: blob.type,
   size: blob.size,
   dataUrl: async (maxKB) => blobToDataUrl(await compactForDataUrl(blob, maxKB)),
+  base64: async () => (await blobToDataUrl(blob)).split(",")[1], // custom sources: {base64} in a JSON / form body
 });
 
 async function remember(rec, s) {

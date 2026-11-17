@@ -30,6 +30,15 @@ export default async function (h) {
     if (key === "KEY-A") return { status: 400, type: "application/json", body: JSON.stringify({ status_code: 400, error: { message: "Rate limit reached" } }) };
     return { type: "application/json", body: JSON.stringify({ success: true, data: { url: `https://i.ibb.co/${key}/a.png`, delete_url: "https://ibb.co/e2e/del" } }) };
   });
+  h.route("/il-custom", async (url, req) => {
+    uploads.push({ to: "custom", auth: req.headers.authorization, body: await h.body(req) });
+    if (req.headers.authorization !== "Bearer SECRET-T") return { status: 401, type: "application/json", body: JSON.stringify({ error: "bad token" }) };
+    return { type: "application/json", body: JSON.stringify({ files: [{ url: "https://self.host/a.png" }], del: "https://self.host/del/a" }) };
+  });
+  h.route("/il-zip", async (url, req) => {
+    uploads.push({ to: "zip", auth: req.headers.authorization, fmt: req.headers["x-zipline-format"], body: await h.body(req) });
+    return { type: "application/json", body: JSON.stringify({ files: [{ url: "https://zip.host/r4nd.png" }] }) };
+  });
   await h.ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: h.urlA("") });
 
   const page = await h.ctx.newPage();
@@ -81,13 +90,13 @@ export default async function (h) {
   await op.waitForSelector(`${P} [data-il="sources"] .il-p`);
   const cards = () => op.$$eval(`${P} [data-il="sources"] .il-p`, (ns) => ns.map((n) => `${n.querySelector(".il-name").textContent}:${n.querySelector("[data-il=state]").textContent}`));
   const types = () => op.$$eval(`${P} [data-il="add-type"] option`, (os) => os.map((o) => o.value).filter(Boolean));
-  h.check("imagelink options: zero config lists Base64 only; Catbox and ImgBB can be added", (await cards()).join("|") === "Base64 (data URL):Dùng trước tiên" && (await types()).join() === "catbox,imgbb", `${(await cards()).join("|")} / ${(await types()).join()}`);
+  h.check("imagelink options: zero config lists Base64 only; Catbox, ImgBB and custom HTTP sources can be added", (await cards()).join("|") === "Base64 (data URL):Dùng trước tiên" && (await types()).join() === "catbox,imgbb,custom", `${(await cards()).join("|")} / ${(await types()).join()}`);
 
   async function add(type, fill) {
     await op.selectOption(`${P} [data-il="add-type"]`, type);
     await op.click(`${P} [data-il="add-next"]`);
     await op.waitForSelector(`${P} [data-il="form"][data-type="${type}"]`);
-    await op.evaluate((p) => document.querySelector(`${p} [data-il="form"] details`)?.setAttribute("open", ""), P);
+    await op.evaluate((p) => document.querySelectorAll(`${p} [data-il="form"] details`).forEach((d) => d.setAttribute("open", "")), P);
     for (const [k, v] of Object.entries(fill)) await op.fill(`${P} [data-il="form"] [data-il="f-${k}"]`, v);
   }
   const formOut = () => op.textContent(`${P} [data-il="form"] .il-out`);
@@ -99,7 +108,7 @@ export default async function (h) {
   h.check("imagelink options: “Kiểm tra” in the form tests the unsaved settings (1-pixel image, temporary host)", /Được: https:\/\/litter\.catbox\.moe\/tmp1\.png/.test(ft ?? "") && /name="time"\r\n\r\n1h/.test(uploads.at(-1)?.body ?? ""), ft);
   await op.click(`${P} [data-il="form-save"]`);
   const k1 = await until(async () => ((await cards()).length === 2 ? cards() : null), 4000);
-  h.check("imagelink options: saved source appended after Base64; Catbox no longer offered", k1?.join("|") === "Base64 (data URL):Dùng trước tiên|Catbox:Sẵn sàng" && (await types()).join() === "imgbb", `${k1?.join("|")} / ${(await types()).join()}`);
+  h.check("imagelink options: saved source appended after Base64; Catbox no longer offered", k1?.join("|") === "Base64 (data URL):Dùng trước tiên|Catbox:Sẵn sàng" && (await types()).join() === "imgbb,custom", `${k1?.join("|")} / ${(await types()).join()}`);
 
   // ImgBB twice: a key is required; each entry keeps its own key (local secret, not synced)
   await add("imgbb", { url: h.urlA("/il-imgbb") });
@@ -175,7 +184,61 @@ export default async function (h) {
   await op.click(`${P} .il-p[data-source="${ids[1]}"] [data-il="remove"]`);
   const k5 = await until(async () => ((await cards()).length === 3 ? cards() : null), 4000);
   const local = await h.sw.evaluate(async () => (await chrome.storage.local.get("s:imagelink"))["s:imagelink"]);
-  h.check("imagelink options: switch off; remove a source (its key goes too); ImgBB still addable", k5?.join("|") === "ImgBB chính:Tắt|Base64 (data URL):Dùng trước tiên|Catbox:Sẵn sàng" && !local[`src.${ids[1]}`] && (await types()).join() === "imgbb", `${k5?.join("|")} | ${JSON.stringify(local)}`);
+  h.check("imagelink options: switch off; remove a source (its key goes too); ImgBB still addable", k5?.join("|") === "ImgBB chính:Tắt|Base64 (data URL):Dùng trước tiên|Catbox:Sẵn sàng" && !local[`src.${ids[1]}`] && (await types()).join() === "imgbb,custom", `${k5?.join("|")} | ${JSON.stringify(local)}`);
+  // ---- custom HTTP source: fields → checks → Kiểm tra → Lưu ----
+  await add("custom", { name: "Máy chủ riêng", url: h.urlA("/il-custom"), fileField: "image", fields: "album=e2e", headers: "Authorization: Bearer abc123", resultUrl: "{json:files[0].url}", deleteUrl: "{json:del}" });
+  await op.click(`${P} [data-il="form-save"]`);
+  const warn = await until(async () => (/ô Token/.test(await formOut()) ? formOut() : null), 3000);
+  h.check("imagelink custom: a token written straight into a header is refused (headers are synced)", !!warn, warn);
+  await op.fill(`${P} [data-il="form"] [data-il="f-headers"]`, "Authorization: Bearer {token}");
+  await op.fill(`${P} [data-il="form"] [data-il="f-token"]`, "SECRET-T");
+  await op.click(`${P} [data-il="form-test"]`);
+  const ct = await until(async () => (/Được|Lỗi/.test(await formOut()) ? formOut() : null), 6000);
+  const cu = uploads.findLast((u) => u.to === "custom");
+  h.check(
+    "imagelink custom: “Kiểm tra” sends the configured request (method, {token} header, file field, extra fields) and reads the link from the JSON path",
+    /Được: https:\/\/self\.host\/a\.png/.test(ct ?? "") && cu?.auth === "Bearer SECRET-T" && /name="album"\r\n\r\ne2e/.test(cu.body) && /name="image"; filename="lens-hub-test.png"/.test(cu.body),
+    `${ct} | ${cu?.auth}`,
+  );
+  await op.click(`${P} [data-il="form-save"]`);
+  await until(async () => ((await cards()).some((c) => c.startsWith("Máy chủ riêng")) ? true : null), 4000);
+
+  // ---- .sxcu import (Zipline-style file: raw token in Authorization) ----
+  await op.selectOption(`${P} [data-il="add-type"]`, "custom");
+  await op.click(`${P} [data-il="add-next"]`);
+  await op.waitForSelector(`${P} [data-il="form"][data-type="custom"]`);
+  await op.evaluate((p) => document.querySelectorAll(`${p} [data-il="form"] details`).forEach((d) => d.setAttribute("open", "")), P);
+  const sxcu = { Version: "15.0.0", Name: "Zipline nhà", RequestMethod: "POST", RequestURL: h.urlA("/il-zip"), Headers: { Authorization: "zip.token.123", "X-Zipline-Format": "random" }, Body: "MultipartFormData", FileFormName: "file", URL: "{json:files[0].url}" };
+  await op.fill(`${P} [data-il="sxcu"]`, JSON.stringify(sxcu));
+  await op.click(`${P} [data-il="sxcu-apply"]`);
+  const filled = await op.evaluate((p) => ({
+    name: document.querySelector(`${p} [data-il="form"] [data-il="f-name"]`).value,
+    url: document.querySelector(`${p} [data-il="form"] [data-il="f-url"]`).value,
+    headers: document.querySelector(`${p} [data-il="form"] [data-il="f-headers"]`).value,
+    token: document.querySelector(`${p} [data-il="form"] [data-il="f-token"]`).value,
+    note: document.querySelector(`${p} [data-il="form"] .il-out`).textContent,
+  }), P);
+  h.check("imagelink custom: a pasted .sxcu fills the form, the raw token moves to the Token field", filled.name === "Zipline nhà" && filled.url.endsWith("/il-zip") && filled.headers === "Authorization: {token}\nX-Zipline-Format: random" && filled.token === "zip.token.123" && /ô Token/.test(filled.note), JSON.stringify(filled));
+  await op.click(`${P} [data-il="form-save"]`);
+  await until(async () => ((await cards()).some((c) => c.startsWith("Zipline nhà")) ? true : null), 4000);
+  const sync2 = await h.sw.evaluate(async () => JSON.stringify((await chrome.storage.sync.get("m:imagelink"))["m:imagelink"]));
+  h.check("imagelink custom: tokens stay out of the synced settings", !sync2.includes("SECRET-T") && !sync2.includes("zip.token.123") && sync2.includes("{token}"), sync2.slice(0, 200));
+  // move "Zipline nhà" to the top with ↑, then drop an image through it
+  for (let i = 0; i < 6; i++) {
+    const first = (await cards())[0];
+    if (first.startsWith("Zipline nhà")) break;
+    await op.evaluate((p) => [...document.querySelectorAll(`${p} .il-p`)].find((n) => n.querySelector(".il-name").textContent === "Zipline nhà").querySelector('button[title="Lên"]').click(), P);
+    await op.waitForTimeout(300);
+  }
+  await page.bringToFront();
+  await clearToasts();
+  await drop({ png: true });
+  const t6 = await copied();
+  const c6 = await clip();
+  const zu = uploads.findLast((u) => u.to === "zip");
+  h.check("imagelink custom: drop → the imported self-hosted source (token header, extra header) → its link", !!t6 && /Zipline nhà/.test(t6) && c6 === "https://zip.host/r4nd.png" && zu?.auth === "zip.token.123" && zu?.fmt === "random", `${t6} | ${c6} | ${zu?.auth}`);
+  await op.bringToFront();
+
   const hist = await until(async () => {
     const t = await op.textContent(`${P} [data-il="history"]`);
     return t.includes("i.ibb.co/KEY-B") ? t : null;

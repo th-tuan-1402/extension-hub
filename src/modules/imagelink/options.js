@@ -2,6 +2,7 @@
 // default; "Thêm nguồn": pick a type → fill its fields → Kiểm tra → Lưu (key-based types any number of
 // times, one per key). What goes to the clipboard; recent uploads.
 import { TYPES, addable, newSource, missing } from "./providers.js";
+import { importSxcu } from "./custom.js";
 
 const CSS = `
 .il-list { display: grid; gap: 8px; margin-top: 6px; }
@@ -25,6 +26,10 @@ const CSS = `
 .il-cfg input[type=text], .il-cfg input[type=password], .il-cfg input[type=url] { width: 100%; box-sizing: border-box; padding: 6px 8px;
   border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .il-cfg .hint { grid-column: 2; margin: -2px 0 2px; }
+.il-cfg textarea { width: 100%; box-sizing: border-box; min-height: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: inherit; font: 12px/1.45 ui-monospace, Consolas, monospace; resize: vertical; }
+.il-vars { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); margin: 4px 0; }
+.il-import { display: grid; gap: 6px; margin: 6px 0; }
 .il-adv { margin-top: 4px; font-size: 13px; }
 .il-adv summary { cursor: pointer; color: var(--muted); }
 .il-acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
@@ -81,6 +86,8 @@ export default {
 
       const control = (f) => {
         if (f.type === "select") return ui.select(String(draft[f.key] ?? ""), f.options, (v) => ((draft[f.key] = v), drawFields()));
+        if (f.type === "textarea")
+          return h("textarea", { dataset: { il: `f-${f.key}` }, spellcheck: false, rows: Math.min(8, Math.max(2, String(draft[f.key] ?? "").split("\n").length + 1)), oninput: (e) => (draft[f.key] = e.target.value) }, draft[f.key] ?? "");
         if (f.type === "secret")
           return h("input", {
             type: "password",
@@ -140,9 +147,10 @@ export default {
           dataset: { il: "form-save" },
           onclick: async () => {
             const lack = missing(draft, { ...saved, ...typed });
-            if (lack.length) {
+            const issues = [...(lack.length ? [`Thiếu: ${lack.join(", ")}`] : []), ...(T.check?.(draft) ?? [])];
+            if (issues.length) {
               out.className = "il-out err";
-              out.textContent = `Thiếu: ${lack.join(", ")}`;
+              out.textContent = issues.join(" · ");
               return;
             }
             const secret = Object.fromEntries(Object.entries(typed).filter(([, v]) => v));
@@ -163,9 +171,42 @@ export default {
         { class: "il-form", dataset: { il: "form", type: src.type } },
         h("div", { class: "il-head" }, h("span", { class: "il-name" }, isNew ? `Thêm nguồn: ${T.label}` : `Sửa: ${src.name}`)),
         h("p", { class: "hint" }, T.hint),
+        src.type === "custom" ? sxcuBox(draft, typed, drawFields, out) : null,
         body,
+        T.vars ? h("details", { class: "il-adv" }, h("summary", {}, "Biến dùng được"), h("div", { class: "il-vars" }, T.vars)) : null,
         h("div", { class: "il-acts" }, testBtn, h("button", { class: "btn", onclick: () => ((editing = null), draw()) }, "Huỷ"), saveBtn),
         out,
+      );
+    }
+
+    /** Paste / pick a ShareX .sxcu (Zipline, XBackBone, Chevereto… export one) → the form is filled. */
+    function sxcuBox(draft, typed, redraw, out) {
+      const ta = h("textarea", { placeholder: '{ "RequestURL": "https://…", "Headers": { … }, "URL": "{json:url}" }', dataset: { il: "sxcu" }, spellcheck: false, rows: 4 });
+      const apply = (text) => {
+        try {
+          const r = importSxcu(text);
+          for (const [k, v] of Object.entries(r.cfg)) if (v !== undefined && (k !== "name" || v)) draft[k] = v;
+          if (r.token) typed.token = r.token;
+          redraw();
+          out.className = "il-out";
+          out.textContent = ["Đã điền từ file .sxcu.", ...r.notes].join(" ");
+        } catch (e) {
+          out.className = "il-out err";
+          out.textContent = `Không đọc được .sxcu: ${e.message}`;
+        }
+      };
+      const pick = h("input", { type: "file", accept: ".sxcu,.json,application/json", style: { display: "none" }, onchange: async (e) => e.target.files[0] && apply(await e.target.files[0].text()) });
+      return h(
+        "details",
+        { class: "il-adv" },
+        h("summary", {}, "Nhập cấu hình ShareX (.sxcu)"),
+        h(
+          "div",
+          { class: "il-import" },
+          h("p", { class: "hint" }, "Nhiều máy chủ ảnh tự host xuất sẵn file này (Zipline, XBackBone, Chevereto…). Key / token trong file được tách ra ô Token."),
+          ta,
+          h("div", { class: "il-acts" }, pick, h("button", { class: "btn", onclick: () => pick.click() }, "Chọn file…"), h("button", { class: "btn", dataset: { il: "sxcu-apply" }, onclick: () => apply(ta.value) }, "Điền vào form")),
+        ),
       );
     }
 
@@ -176,7 +217,7 @@ export default {
       const state = src.skip === "Tắt" ? ["", "Tắt"] : src.skip ? ["warn", `${src.skip[0].toUpperCase()}${src.skip.slice(1)} — đang bỏ qua`] : ["ok", first ? "Dùng trước tiên" : "Sẵn sàng"];
       const out = h("div", { class: "il-out" });
       const summary = T.fields
-        .filter((f) => !f.advanced && (!f.when || f.when(src)))
+        .filter((f) => !f.advanced && f.type !== "textarea" && (!f.when || f.when(src)))
         .map((f) => (f.type === "secret" ? (src.saved?.[f.key] ? `${f.label}: đã lưu` : f.required ? `${f.label}: chưa có` : null) : f.type === "select" ? `${f.label}: ${f.options.find(([v]) => v === String(src[f.key]))?.[1] ?? src[f.key]}` : `${f.label}: ${src[f.key]}`))
         .filter(Boolean)
         .join(" · ");
