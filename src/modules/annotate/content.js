@@ -11,8 +11,8 @@
 // and a <furi-w> with the annotated copy is inserted right before it. If the page later rewrites T,
 // we see a characterData mutation and redo it; if the page removes T, we remove the copy too.
 import { buildFragment, buildCss, WRAP_TAG, BASE_TAG } from "./render.js";
-import { layersOf, layerConfig, hasAnnotation } from "./layers.js";
-import { decideLang, pickDetected, scriptOf, fits, baseLang, LETTER } from "./langdetect.js";
+import { layersOf, layerConfig, hasAnnotation, LANG_LABEL } from "./layers.js";
+import { decideLang, pickDetected, pagePrior, blockAttr, scriptOf, fits, baseLang, LETTER } from "./langdetect.js";
 import { ICONS } from "../../core/icons.js";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -57,6 +57,16 @@ function iconLike(el) {
 const BATCH_NODES = 200;
 const BATCH_CHARS = 20000;
 const STYLE_ID = "lens-hub-annotate-style";
+const LANG_ATTR = "data-lh-lang"; // debug view: detected language of a block
+const LANG_CSS = [
+  ["vi", "#16a34a"],
+  ["en", "#2563eb"],
+  ["ja", "#dc2626"],
+  ["zh", "#ea580c"],
+  ["ko", "#9333ea"],
+]
+  .map(([l, c]) => `[${LANG_ATTR}^="${l} "]{outline-color:${c}!important}`)
+  .join("");
 const PARTIAL_RETRY_MS = [1500, 3000, 6000, 12000]; // a layer still loading (Hán Việt) → ask again
 const NOTEBOOK = "vocab.items";
 
@@ -83,6 +93,7 @@ function init(ctx) {
   const roots = new Set(); // Document / open ShadowRoots we observe
   const ownEmptied = new WeakSet(); // text nodes we just emptied (to tell our mutations from the page's)
   let done = new WeakMap(); // node → { text, lang, g } processed with nothing to show
+  const seenLangs = new Set(); // languages met in this frame (debug view: redo them all when switched on)
   const langGen = {}; // lang → generation (bumped when its layers change → done entries expire)
   let blockLangs = new WeakMap(); // block element → Promise<lang | null>
   let flushTimer = 0;
@@ -191,20 +202,30 @@ function init(ctx) {
     return b ?? el;
   }
 
+  // The page as a whole is clearly Vietnamese → "vi" (prior for Latin text without evidence of its own,
+  // and <html lang> is ignored: templates often keep lang="en"). Computed once there is enough text.
+  let prior;
+  function pageLang() {
+    if (prior !== undefined) return prior;
+    const p = pagePrior(blockText(document.body ?? document.documentElement, 4000));
+    if (p !== undefined) prior = p;
+    return p ?? null;
+  }
+
   function attrLang(el) {
     for (let n = el; n; ) {
       const x = n.closest?.("[lang]");
-      if (x) return baseLang(x.getAttribute("lang"));
+      if (x) return blockAttr(x.getAttribute("lang"), x === document.documentElement, pageLang());
       const root = n.getRootNode?.();
       n = typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot ? root.host : null;
     }
     return "";
   }
 
-  function blockText(block) {
+  function blockText(block, max = 400) {
     let s = "";
     const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-    for (let t = w.nextNode(); t && s.length < 400; t = w.nextNode()) {
+    for (let t = w.nextNode(); t && s.length < max; t = w.nextNode()) {
       if (t.parentElement?.closest("rt,rp,script,style,noscript,textarea")) continue;
       s += t.data;
     }
@@ -221,28 +242,54 @@ function init(ctx) {
 
   const detecting = new Set(); // detector calls in flight (short Han text waits for them)
 
+  /** → { lang, why } (why = the evidence, shown by the "show detected language" debug view). */
   async function computeLang(text, attr) {
-    const d = decideLang(text, attr);
-    if (!d.detect) return tally(d.lang, d.script);
+    const d = decideLang(text, attr, { prior: pageLang() });
+    if (!d.detect) return { lang: tally(d.lang, d.script), why: d.why };
     const short = text.replace(/\s+/g, "").length < 12;
     if (short || settings.detectLanguage === false || !chrome.i18n?.detectLanguage) {
-      if (d.script !== "han") return d.lang;
+      if (d.script !== "han") return { lang: d.lang, why: short ? `${d.why}, ngắn` : d.why };
       await Promise.resolve(); // let the rest of the batch start its detections (a heading comes before its paragraph)
       if (detecting.size) await Promise.all([...detecting]).catch(() => {});
-      return hanTally.zh > 0 && hanTally.ja === 0 ? "zh" : d.lang;
+      return hanTally.zh > 0 && hanTally.ja === 0 ? { lang: "zh", why: "page-zh" } : { lang: d.lang, why: d.why };
     }
     const job = (async () => {
       try {
         const r = await new Promise((ok) => chrome.i18n.detectLanguage(text.slice(0, 1000), ok));
-        const picked = pickDetected(r, d.script, d.lang);
-        return picked !== d.lang || r?.isReliable ? tally(picked, d.script) : picked;
+        const picked = pickDetected(r, d.script, d.lang, d.why === "page-vi" || d.why === "vi-hint");
+        const top = r?.languages?.[0];
+        const why = top ? `${d.why} → Chrome: ${top.language} ${top.percentage ?? "?"}%${r.isReliable ? "" : " (không chắc)"}` : `${d.why} → Chrome: ?`;
+        return { lang: picked !== d.lang || r?.isReliable ? tally(picked, d.script) : picked, why };
       } catch {
-        return d.lang;
+        return { lang: d.lang, why: d.why };
       }
     })();
     detecting.add(job); // settles after the tally
     job.finally(() => detecting.delete(job));
     return job;
+  }
+
+  // Debug view (setting showLang): every block that got a language is outlined in its colour and says
+  // why on hover (title, only when the page gave it none).
+  function markLang(block, d) {
+    if (!settings.showLang || !block?.setAttribute) return;
+    const label = `${d.lang ?? "?"} · ${d.why}`;
+    if (block.getAttribute(LANG_ATTR) === label) return;
+    block.setAttribute(LANG_ATTR, label);
+    if (!block.hasAttribute("title") || block.hasAttribute(`${LANG_ATTR}-t`)) {
+      block.setAttribute("title", `Lens Hub: ${LANG_LABEL[d.lang] ?? d.lang ?? "không rõ"} — ${d.why}`);
+      block.setAttribute(`${LANG_ATTR}-t`, "");
+    }
+  }
+
+  function unmarkLang() {
+    for (const root of roots) {
+      for (const el of root.querySelectorAll?.(`[${LANG_ATTR}]`) ?? []) {
+        el.removeAttribute(LANG_ATTR);
+        if (el.hasAttribute(`${LANG_ATTR}-t`)) el.removeAttribute("title");
+        el.removeAttribute(`${LANG_ATTR}-t`);
+      }
+    }
   }
 
   async function langOf(node, text) {
@@ -254,10 +301,17 @@ function init(ctx) {
       p = computeLang(blockText(block), attrLang(block));
       blockLangs.set(block, p);
     }
-    const bl = await p;
+    const bd = await p;
+    const bl = bd.lang;
     const sc = scriptOf(text);
-    if (bl && (!sc || fits(bl, sc))) return bl;
-    return sc ? computeLang(text, attrLang(el)) : null; // e.g. an English word inside a Japanese paragraph
+    if (bl && (!sc || fits(bl, sc))) {
+      markLang(block, bd);
+      return bl;
+    }
+    if (!sc) return null;
+    const d = await computeLang(text, attrLang(el)); // e.g. an English word inside a Japanese paragraph
+    markLang(el, d);
+    return d.lang;
   }
 
   // ---------- roots & style ----------
@@ -267,7 +321,8 @@ function init(ctx) {
   }
 
   function css() {
-    return buildCss(LAYERS.map((l) => ({ id: l.id, ...cfgOf(l.id) })));
+    const debug = settings.showLang ? `[${LANG_ATTR}]{outline:1px dashed #64748b!important;outline-offset:1px}${LANG_CSS}` : "";
+    return buildCss(LAYERS.map((l) => ({ id: l.id, ...cfgOf(l.id) }))) + debug;
   }
 
   function applyStyle(root) {
@@ -375,6 +430,7 @@ function init(ctx) {
   function nothingFor(node, lang, text) {
     if (mapped.has(node)) restore(node);
     done.set(node, { text, lang, g: langGen[lang] ?? 0 });
+    seenLangs.add(lang);
   }
 
   function apply(node, units, lang, layers) {
@@ -540,10 +596,12 @@ function init(ctx) {
       m.wrap.remove();
     }
     mapped.clear();
+    unmarkLang();
     for (const root of roots) root.getElementById(STYLE_ID)?.remove();
     roots.clear();
     done = new WeakMap();
     blockLangs = new WeakMap();
+    prior = undefined;
     count = 0;
     warned = false;
   }
@@ -589,10 +647,13 @@ function init(ctx) {
   ctx.onMessage("set", ({ on }) => (on ? enable() : disable()));
 
   ctx.onSettings((next) => {
+    const wasShowing = !!settings.showLang;
     settings = next;
     if (settings.enabled === false) return disable();
+    if (wasShowing && !settings.showLang) unmarkLang();
     for (const root of roots) applyStyle(root);
-    scheduleReplan(langsWhere(() => true)); // position / filters / layer options may have changed → annotate again
+    const showNow = !wasShowing && settings.showLang;
+    scheduleReplan([...langsWhere(() => true), ...(showNow ? seenLangs : [])]); // position / filters / layer options may have changed → annotate again
   });
 
   // A layer's owner was switched on / off (or vocab, for filtered layers) → that language again.

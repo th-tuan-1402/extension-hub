@@ -295,6 +295,49 @@ export default async function (h) {
   h.check("annotate: option back on → annotations removed from buttons / tabs", !!c3, JSON.stringify(c3 ?? (await ipaCount())));
   await ip.close();
 
+  // ---- Vietnamese page that keeps a template's <html lang="en">: no English layers on Vietnamese text ----
+  h.route(
+    "/an-vi",
+    () => `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body>
+    <nav><a id="nav1" href="#">Trang chu</a> <a id="nav2" href="#">Xem them</a></nav>
+    <p id="vi1">Giá vàng hôm nay tăng mạnh sau khi ngân hàng công bố chính sách mới, nhiều nhà đầu tư đã chuyển sang mua vàng miếng.</p>
+    <p id="vi2">Thị trường chứng khoán vẫn giao dịch thận trọng, thanh khoản giảm so với phiên trước và khối ngoại bán ròng.</p>
+    <p id="vi3">con ban may the an tin</p>
+    <p id="en1">The quick brown fox jumps over the lazy dog while the farmer watches from the old wooden fence near the river.</p>
+    </body></html>`,
+  );
+  const vp = await h.ctx.newPage();
+  await vp.goto(h.urlA("/an-vi"));
+  const viIds = ["nav1", "nav2", "vi1", "vi2", "vi3", "en1"];
+  const viCount = () => vp.evaluate((list) => Object.fromEntries(list.map((id) => [id, document.getElementById(id).querySelectorAll('rt[data-l="en.ipa"]').length])), viIds);
+  const v1 = await until(async () => {
+    const c = await viCount();
+    return c.en1 > 0 ? c : null;
+  }, 8000);
+  await vp.waitForTimeout(600);
+  const v1b = await viCount();
+  h.check(
+    "annotate: Vietnamese text on a page with <html lang=\"en\"> gets no IPA (diacritics, short menu items, words without diacritics); the English paragraph does",
+    !!v1 && v1b.en1 > 0 && ["nav1", "nav2", "vi1", "vi2", "vi3"].every((id) => v1b[id] === 0),
+    JSON.stringify(v1b),
+  );
+  await h.setSettings("annotate", { layers: { "en.ipa": { on: true, notebook: false } }, showLang: true });
+  const marks = () => vp.evaluate(() => Object.fromEntries(["vi1", "vi3", "en1"].map((id) => [id, document.getElementById(id).getAttribute("data-lh-lang")])));
+  const lm1 = await until(async () => {
+    const m = await marks();
+    return m.vi1 && m.en1 ? m : null;
+  }, 6000);
+  h.check("annotate debug view: blocks show the detected language and why", !!lm1 && /^vi /.test(lm1.vi1) && /^vi /.test(lm1.vi3) && /^en /.test(lm1.en1), JSON.stringify(lm1 ?? (await marks())));
+  const outline = await vp.evaluate(() => getComputedStyle(document.getElementById("vi1")).outlineStyle);
+  h.check("annotate debug view: outlined", outline === "dashed", outline);
+  await h.setSettings("annotate", { layers: { "en.ipa": { on: true, notebook: false } }, showLang: false });
+  const lm2 = await until(async () => {
+    const left = await vp.evaluate(() => document.querySelectorAll("[data-lh-lang]").length);
+    return left === 0 ? true : null;
+  }, 6000);
+  h.check("annotate debug view: switched off → marks removed", !!lm2);
+  await vp.close();
+
   // ---- "Nghĩa" layers (vocab): saved meaning for notebook words, machine translation (mocked) for the rest ----
   const mtHits = [];
   const MT = { valley: "thung lũng", river: "SHOULD-NOT-BE-USED", 学校: "trường học" };

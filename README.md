@@ -80,6 +80,7 @@ Nút trong menu có thể đưa ra ngoài, gom vào nhóm hoặc ẩn.
 - Mỗi ngôn ngữ có các lớp riêng (Cài đặt › Trên trang › **Chú thích**): bật lớp, vị trí trên / dưới chữ, chỉ hiện khi rê chuột, chỉ chú thích từ trong sổ từ. Ô **Xem trước** cho thấy kết quả ngay.
 - Không muốn chú thích một trang / một website: chuột phải › **Không chú thích trang này** / **Không chú thích trang web này**, hoặc ô **Trang không chú thích** trong cài đặt.
 - Lớp **Nghĩa** có tuỳ chọn **Thay từ gốc bằng nghĩa** (kèm "Chỉ hiện khi rê chuột" thì chỉ đổi khi rê chuột). Copy vẫn ra câu gốc.
+- Ngôn ngữ của từng đoạn: dấu tiếng Việt → thuộc tính `lang` → chữ viết → cả trang là tiếng Việt → bộ nhận diện của Chrome. Thấy chú thích sai ngôn ngữ (ví dụ IPA trên chữ tiếng Việt): bật **Hiện ngôn ngữ nhận diện (gỡ lỗi)** ở mục Chung, mỗi đoạn được viền màu theo ngôn ngữ, rê chuột xem lý do.
 
 ![Trang cài đặt, mục Chú thích](docs/images/settings.png)
 
