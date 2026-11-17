@@ -35,7 +35,8 @@ never edit one of them by hand.
    attached to the release. Optionally check the minified build first:
    `HUB_OUT=<PACK_OUT>/lens-hub-vX.Y.Z E2E_TMP=… node test/e2e/run.mjs`.
 - Ship a zip, never a `.crx` (Chrome on Windows blocks .crx from outside the Web Store). Never commit the zip.
-- `.map` files stay in the build folder, not the zip; `dist/` stays unminified for development.
+- Production has no source maps at all (no `.map` file, no `sourceMappingURL`); the pack fails if one appears.
+  Source / readable code is only for local development: `dist/` stays unminified.
 
 ## Before a commit
 

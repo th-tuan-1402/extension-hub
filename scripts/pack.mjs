@@ -2,8 +2,8 @@
 // Release package: a minified build and lens-hub-v<version>.zip, manifest at the zip root
 // (Load unpacked after unzipping, or upload to the Chrome Web Store). No .crx: Chrome on Windows refuses
 // .crx files that do not come from the Web Store.
-// Source maps (*.map) stay in the build folder, not in the zip: to debug a release build, DevTools › Sources ›
-// right-click the file › Add source map.
+// Production never ships source maps: the build makes none, and the pack fails if a .map file or a
+// sourceMappingURL comment shows up anyway (e.g. from a copied asset). Debug with the local dev build (dist/).
 //
 // Env: PACK_OUT=<folder>   where the build folder and the zip go (default: release/, gitignored).
 //                          On this machine use a drive with room, e.g. PACK_OUT=F:/tmp/lens-hub.
@@ -34,10 +34,17 @@ const walk = (d) => {
   for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const p = join(d, e.name);
     if (e.isDirectory()) walk(p);
-    else if (!e.name.endsWith(".map")) files.push(p);
+    else files.push(p);
   }
 };
 walk(dir);
+const leaks = files.filter(
+  (f) => f.endsWith(".map") || (/\.(js|css|html)$/.test(f) && /[#@] sourceMappingURL=/.test(readFileSync(f, "utf8"))),
+);
+if (leaks.length) {
+  console.error(`Source maps in the release build (not allowed):\n  ${leaks.map((f) => relative(dir, f)).join("\n  ")}`);
+  process.exit(1);
+}
 
 const dosTime = (d) => ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xffff;
 const dosDate = (d) => (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xffff;

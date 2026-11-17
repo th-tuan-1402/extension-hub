@@ -4,7 +4,7 @@
 //   HUB_OUT=dist-ipa              output folder (default: dist)
 //   HUB_MODULES=furigana,ipa      build only these modules; the others become empty stubs,
 //                                 so unfinished code in another module can't break your build
-//   HUB_MINIFY=1                  minify + external .map files (release build, used by scripts/pack.mjs)
+//   HUB_MINIFY=1                  minify, no source maps (release build, used by scripts/pack.mjs)
 //
 // Per-module hook: src/modules/<id>/build.mjs may export
 //   esbuildPlugins: Plugin[]                       — added to the shared esbuild run
@@ -66,7 +66,6 @@ const options = {
   charset: "utf8",
   legalComments: "eof",
   minify,
-  sourcemap: minify ? "external" : false,
   plugins: [stubOthers, ...Object.values(hooks).flatMap((h) => h.esbuildPlugins ?? [])],
   logLevel: "info",
 };
