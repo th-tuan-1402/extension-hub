@@ -1,42 +1,153 @@
-# Lens Hub
+<p align="center">
+  <img src="docs/images/logo.svg" width="150" alt="Lens Hub — heo đội chong chóng tre ôm cục vàng">
+</p>
 
-Personal Chrome extension (MV3) that replaces several overlapping reading / language-learning
-extensions with one: **one floating menu, one lookup popup, one settings page**.
+<h1 align="center">Lens Hub</h1>
 
-| Module | Replaces | How |
+<p align="center">
+  Extension Chrome (MV3) cá nhân gom các công cụ đọc và học ngoại ngữ vào một chỗ:<br>
+  <b>một nút nổi, một popup tra từ, một trang cài đặt</b>.
+</p>
+
+<p align="center">
+  <img src="docs/images/annotate.png" width="720" alt="Furigana trên tiếng Nhật và IPA trên tiếng Anh, cùng một trang">
+</p>
+
+## Tính năng
+
+| Nhóm | Module | Làm gì |
 |---|---|---|
-| `furigana` | Furiganator | rewritten (original only worked in the top frame); also provides Japanese tokenization to other modules |
-| `mazii` | Mazii (closed source) | own UI + configurable API layer over Mazii's web API, user's own account |
-| `translate` | Mouse Tooltip Translator (MIT) | only the used parts (engines + TTS) vendored from upstream |
-| `ipa` | Phonetic Portal | rewritten, offline CMUdict |
-| `focus` | Forest-style focus timer, LeechBlock-style blocking, reader / ruler (new) | Pomodoro that grows a procedural SVG tree per cycle (withers when abandoned), declarativeNetRequest blocking (focus periods + schedules), synthesized ambient sounds, Readability reader view, reading ruler |
-| `review` | MochiVocab-style review (new) | FSRS scheduler ([ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) over the vocab notebook: flip / choice / typing / listening, 5 memory levels |
+| **Tra từ** | Popup tra từ | <kbd>Shift</kbd> + rê chuột hoặc bôi đen để tra. Một popup gom mọi nguồn, chip ở đầu popup để ẩn / hiện từng phần. |
+| | Mazii | Từ điển Nhật–Việt qua API Mazii: nghĩa, Hán Việt, ví dụ, chữ Hán. |
+| | Dịch | Google / Bing / Yandex (không cần khoá), nghĩa theo từ loại, dịch câu, đọc to. |
+| | Phiên âm IPA | IPA tiếng Anh (Mỹ), ~126 nghìn từ offline (CMUdict), tra online khi thiếu, nút nghe. |
+| **Trên trang** | Chú thích | Nhiều lớp chú thích theo ngôn ngữ của từng đoạn: furigana (hiragana / katakana / romaji, tô màu cấp JLPT), Hán Việt, IPA, nghĩa (lấy từ sổ từ hoặc dịch máy, có thể thay từ gốc bằng nghĩa). Chạy cả trong iframe và shadow DOM. |
+| | Highlight | Tô sáng, ghi chú, tag, bookmark trang, sidebar, thư viện, xuất Markdown / file, tóm tắt trang bằng AI (máy chủ OpenAI-compatible). |
+| | Chụp màn hình | Vùng nhìn, cả trang, vùng chọn, một phần tử; trình chỉnh sửa (cắt, chú thích); tải PNG / JPG / PDF; lịch sử ảnh. |
+| **Học** | Sổ từ | Lưu từ / cụm từ kèm câu và trang gặp; gạch chân khi gặp lại; tự thu thập theo luật URL; xuất CSV, gửi sang Anki (AnkiConnect). |
+| | Ôn tập | Lặp lại ngắt quãng FSRS: lật thẻ, chọn nghĩa, gõ từ, nghe; số từ đến hạn hiện trên nút extension. |
+| | Tập trung | Pomodoro trồng cây (bỏ dở thì cây héo), chặn trang gây xao nhãng, âm thanh nền tổng hợp (mưa, gió, sóng…), chế độ đọc, thước đọc. |
+| **Dữ liệu** | Lưu trữ & đồng bộ | Kho dữ liệu chung theo profile; đồng bộ qua Google (Chrome sync), WebDAV, máy chủ HTTP riêng; xuất / nhập JSON. |
+| | Xuất ghi chú | Xuất highlight và sổ từ thành trang Markdown sang SilverBullet (một chiều). |
 
-Integration rule: simple / small extension → rewrite as a built-in module; large one → keep only
-the parts in use; closed source → replace, with every endpoint / header / cookie configurable in settings.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/lookup.png" alt="Popup tra từ: Dịch, IPA, Sổ từ"></td>
+    <td width="50%"><img src="docs/images/menu.png" alt="Menu nổi hình tròn"></td>
+  </tr>
+  <tr>
+    <td align="center">Popup tra từ (<kbd>Shift</kbd> + rê chuột)</td>
+    <td align="center">Menu nổi: bấm vào chú heo</td>
+  </tr>
+</table>
 
-## Build & install
+![Highlight và sidebar](docs/images/highlight.png)
+
+## Cài đặt
 
 ```bash
 npm install
 npm run build          # → dist/
 ```
 
-`chrome://extensions` → Developer mode → **Load unpacked** → `dist/`.
-Then turn off / remove the extensions it replaces so their popups don't overlap.
+1. Mở `chrome://extensions`, bật **Developer mode**.
+2. **Load unpacked** → chọn thư mục `dist/`.
+3. Mỗi lần build lại: bấm **Reload** ở thẻ Lens Hub.
+4. Tắt / gỡ các extension mà Lens Hub thay thế (Mazii, Mouse Tooltip Translator, Furiganator, Web Highlights…) để popup không chồng nhau.
 
-- Floating button (drag to move) or the toolbar button → menu: furigana on/off for the tab, lookup on/off, settings.
-- Look up: hold <kbd>Shift</kbd> and hover a word, or select text. Furigana: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>.
+## Hướng dẫn dùng
 
-## Develop
+### Nút nổi (chú heo)
 
-- Module contract and parallel-work rules: [docs/MODULES.md](docs/MODULES.md).
-- `npm test` — unit tests (`src/**/*.test.mjs`); `node test/e2e/run.mjs [suite…] [--headed]` — E2E in Chromium
-  (Playwright's cached Chromium or `$CHROMIUM`).
+Chú heo đội chong chóng tre ở góc màn hình là nút nổi: **bấm** để mở menu tròn, **kéo** để đổi chỗ. Rê chuột vào thì heo hít hít nhanh hơn.
+Đổi kiểu (không nền / vòng tròn tối) hoặc ẩn nút: Cài đặt › Chung › **Nút & menu nổi**. Khi ẩn, bấm icon Lens Hub trên thanh công cụ để mở menu.
+Nút trong menu có thể đưa ra ngoài, gom vào nhóm hoặc ẩn.
+
+### Tra từ
+
+- Giữ <kbd>Shift</kbd> và rê chuột lên một từ, hoặc bôi đen một đoạn rồi thả chuột.
+- Phím giữ khi rê chuột và khi bôi đen đổi được ở Cài đặt › Tra từ › **Cách tra**.
+- Trong popup: <kbd>Esc</kbd> để đóng, nút **Lưu** để đưa từ vào sổ từ.
+- Mazii cần giá trị header bí mật và đăng nhập mazii.net: Cài đặt › Tra từ › **Mazii** (chỉ lưu trên máy, không đồng bộ).
+
+### Chú thích trên chữ
+
+- Bật / tắt cho tab: nút **Chú thích** trong menu nổi hoặc <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd>.
+- Mỗi ngôn ngữ có các lớp riêng (Cài đặt › Trên trang › **Chú thích**): bật lớp, vị trí trên / dưới chữ, chỉ hiện khi rê chuột, chỉ chú thích từ trong sổ từ. Ô **Xem trước** cho thấy kết quả ngay.
+- Không muốn chú thích một trang / một website: chuột phải › **Không chú thích trang này** / **Không chú thích trang web này**, hoặc ô **Trang không chú thích** trong cài đặt.
+- Lớp **Nghĩa** có tuỳ chọn **Thay từ gốc bằng nghĩa** (kèm "Chỉ hiện khi rê chuột" thì chỉ đổi khi rê chuột). Copy vẫn ra câu gốc.
+
+![Trang cài đặt, mục Chú thích](docs/images/settings.png)
+
+### Highlight
+
+| Phím | Việc |
+|---|---|
+| <kbd>Alt</kbd>+<kbd>A</kbd> | Highlight đoạn đang chọn (màu / định dạng gần nhất) |
+| <kbd>Alt</kbd>+<kbd>S</kbd> | Highlight và chọn màu |
+| <kbd>Alt</kbd>+<kbd>Q</kbd> | Bật / tắt highlight nhanh cho tab (bôi đen là tô) |
+| <kbd>Alt</kbd>+<kbd>W</kbd> | Mở / đóng sidebar: danh sách highlight, ghi chú trang, tag, xuất file |
+
+Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ sidebar hoặc menu nổi.
+
+### Sổ từ và ôn tập
+
+- Lưu từ từ popup tra từ, phím tắt hoặc menu nổi. Từ đã lưu được gạch chân theo trạng thái (Mới / Đang học / Đã thuộc) khi gặp lại.
+- **Từ trên trang này** (menu nổi) liệt kê từ trong sổ xuất hiện ở trang đang đọc.
+- **Ôn tập** mở một phiên ôn theo lịch FSRS; số trên icon extension là số từ đến hạn.
+
+### Chụp màn hình
+
+| Phím | Việc |
+|---|---|
+| <kbd>Alt</kbd>+<kbd>P</kbd> | Chụp vùng đang xem |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Chụp cả trang (cuộn tự động) |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Chụp vùng chọn (kéo chuột) |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Chụp một phần tử |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Lịch sử ảnh chụp |
+
+### Tập trung
+
+Mở **Tập trung** từ menu nổi: chọn cây, bấm bắt đầu; cây lớn dần sau mỗi phiên, dừng giữa chừng thì cây héo.
+Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có thể "vẫn vào" sau khi chờ).
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> chế độ đọc, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> thước đọc.
+
+![Trang Tập trung](docs/images/focus.png)
+
+### Cài đặt, phím tắt, dữ liệu
+
+- Trang cài đặt chia nhóm ở menu bên trái; ô **Tìm cài đặt** tìm được cả khi gõ không dấu.
+- Mọi phím tắt trong trang đổi được ở Cài đặt › Chung › **Phím tắt** (phím trống = chưa đặt).
+- Đồng bộ và sao lưu: Cài đặt › Dữ liệu › **Lưu trữ & đồng bộ** (kênh Google / WebDAV / HTTP, xuất / nhập JSON). Chi tiết: [docs/SYNC.md](docs/SYNC.md).
+- Mật khẩu, token, API key chỉ lưu trên máy (`chrome.storage.local`), không bao giờ đồng bộ.
+
+## Phát triển
+
+| Lệnh | Việc |
+|---|---|
+| `npm run build` / `npm run watch` | Build `dist/` (watch: build lại khi sửa) |
+| `npm test` | Unit test (`src/**/*.test.mjs`) |
+| `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`) |
+| `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`src/core/mascot.js`) |
+| `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 
 ```
-src/core/        router (SW, offscreen, content), settings, lookup popup, floating menu, options shell
-src/modules/<id> meta / background / content / offscreen / options / build hook / tests
+src/core/          service worker, offscreen, content router, cài đặt, popup tra từ, nút nổi, trang cài đặt
+src/modules/<id>/  meta / background / content / offscreen / options / build hook / tests
 ```
 
-Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Hợp đồng module (cách thêm module, trang cài đặt, lớp chú thích, kho dữ liệu): [docs/MODULES.md](docs/MODULES.md).
+- Nguyên tắc tích hợp: extension nhỏ thì viết lại thành module; extension lớn thì chỉ giữ phần dùng; mã nguồn đóng thì thay thế, mọi endpoint / header / cookie cấu hình được trong cài đặt.
+
+| Module | Thay cho |
+|---|---|
+| `furigana` + `annotate` | Furiganator (viết lại; bản gốc chỉ chạy ở khung trên cùng) |
+| `mazii` | Mazii (mã nguồn đóng → giao diện riêng trên API web của Mazii, tài khoản của chính người dùng) |
+| `translate` | Mouse Tooltip Translator (MIT, chỉ lấy engine dịch và đọc) |
+| `ipa` | Phonetic Portal (viết lại, CMUdict offline) |
+| `highlight` | Web Highlights |
+| `capture` | GoFullPage, Screenshot |
+| `focus` | Forest, LeechBlock (viết mới) |
+| `review` | Kiểu MochiVocab (viết mới, [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) |
+
+Giấy phép của mã và dữ liệu bên thứ ba: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

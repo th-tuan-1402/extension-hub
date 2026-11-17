@@ -1,9 +1,9 @@
 // Toolbar / store icons from the mascot (src/core/mascot.js), rendered by Chromium (playwright-core,
 // same browser as the E2E tests; CHROMIUM=/path/to/chrome to override).
 // 16 / 32 px = the simplified face (pigMiniSvg), 48 / 128 px = the whole pig, still frame.
-// Writes icons/{active,inactive}-{16,32,48,128}.png — inactive = grey.
+// Writes icons/{active,inactive}-{16,32,48,128}.png (inactive = grey) and docs/images/logo.svg.
 import { chromium } from "playwright-core";
-import { existsSync, readdirSync, mkdirSync } from "node:fs";
+import { existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pigSvg, pigMiniSvg, PIG_CSS } from "../src/core/mascot.js";
@@ -38,3 +38,9 @@ for (const [state, filter] of Object.entries(STATES)) {
   }
 }
 await browser.close();
+
+// Animated logo for the README (CSS animations inside the SVG play in GitHub's <img>).
+mkdirSync("docs/images", { recursive: true });
+const logo = pigSvg("logo").replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" ').replace("<defs>", `<style>${PIG_CSS}</style><defs>`);
+writeFileSync("docs/images/logo.svg", logo);
+console.log("docs/images/logo.svg");
