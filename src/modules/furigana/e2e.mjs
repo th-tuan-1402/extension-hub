@@ -109,8 +109,8 @@ export default async function (h) {
     .waitForFunction(() => [...document.querySelectorAll('.preview rt[data-l="ja.reading"]')].some((r) => r.style.color) && document.querySelectorAll('#panel-annotate [data-layer="ja.reading"] .legend .chip').length === 5, null, { timeout: 8000 })
     .then(() => true, () => false);
   h.check("furigana: color by level (preview colored + legend)", colored);
-  const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
-  h.check("furigana: no separate Furigana tab", !tabs.includes("Furigana") && tabs.includes("Chú thích"), tabs.join(" | "));
+  const tabs = await opt.$$eval("#nav a", (as) => as.map((a) => a.textContent));
+  h.check("furigana: no separate Furigana page", !tabs.includes("Furigana") && tabs.includes("Chú thích"), tabs.join(" | "));
   await h.setSettings("annotate", { layers: {} });
   await opt.close();
   await pg.close();

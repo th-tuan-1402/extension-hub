@@ -15,6 +15,8 @@ const REASON_LABEL = { manual: "bấm tay", auto: "tự động sau thay đổi"
 
 export default {
   title: "Xuất ghi chú",
+  group: "data",
+  order: 20,
   async render(el, api) {
     const { h, ui } = api;
     const s = await api.getSettings();
@@ -206,7 +208,7 @@ export default {
           h("button", { class: "btn primary", dataset: { notes: "export" }, onclick: (e) => doExport(e.target, {}) }, "Xuất ngay"),
         ),
       ),
-      h("p", { class: "hint" }, "Phím tắt (không có mặc định) đặt ở tab Phím tắt; nút “Xuất SB” có trong menu nổi."),
+      h("p", { class: "hint" }, "Phím tắt (không có mặc định) đặt ở trang Phím tắt; nút “Xuất SB” có trong menu nổi."),
     );
 
     el.append(h("style", {}, CSS), target, what, timing, now);

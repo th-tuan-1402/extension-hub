@@ -28,6 +28,16 @@ const charPoint = (frame, sel, n) =>
     [sel, n],
   );
 
+const until = async (fn, ms = 8000, step = 150) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = await fn().catch(() => null);
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return null;
+};
+
 export default async function (h) {
   h.route("/core", PAGE);
   await h.setSettings("annotate", { autoStart: false }); // plain text for exact hit-testing
@@ -214,18 +224,73 @@ export default async function (h) {
   const framePopup = await h.popupText(frame);
   h.check("core: Shift+hover inside iframe", framePopup?.startsWith("Reading"), JSON.stringify(framePopup?.slice(0, 40)));
 
-  // ---- options shell lists module tabs ----
+  // ---- options shell: side menu with groups of pages ----
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html`);
-  const tabs = await opt.$$eval("#tabs a", (as) => as.map((a) => a.textContent));
-  h.check("core: options tabs", tabs[0] === "Chung" && tabs.includes("Chú thích") && tabs.includes("Phím tắt") && tabs.at(-1) === "Giới thiệu", tabs.join(" | "));
-  await opt.waitForSelector('[data-module="store"]'); // tab "Chung" renders asynchronously
+  await opt.waitForSelector("#nav a");
+  const tabs = await opt.$$eval("#nav a", (as) => as.map((a) => a.textContent));
+  const groups = await opt.$$eval("#nav .nav-group", (els) => els.map((e) => e.textContent));
+  h.check("core: options side menu groups", groups.join("|") === "Tra từ|Trên trang|Học|Dữ liệu|Chung", groups.join(" | "));
+  h.check(
+    "core: options pages ordered by group",
+    tabs[0] === "Cách tra" && tabs.slice(1, 4).join() === "Mazii,Dịch,Phiên âm IPA" && tabs.includes("Chú thích") && tabs.includes("AI tóm tắt") && tabs.at(-2) === "Phím tắt" && tabs.at(-1) === "Giới thiệu",
+    tabs.join(" | "),
+  );
+  await opt.waitForSelector("#panel-lookup:not([hidden]) [data-part]");
+  h.check("core: first page = Cách tra (popup parts)", true);
+  await opt.goto(`chrome-extension://${h.extId}/options.html#core`);
+  await opt.waitForSelector("#panel-lookup:not([hidden])", { timeout: 5000 }).catch(() => {});
+  h.check("core: old #core link opens Cách tra", await opt.$eval("#panel-lookup", (e) => !e.hidden));
+  await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
+  await opt.waitForSelector('[data-module="store"]');
   const switches = await opt.$$eval("[data-module]", (els) => els.map((e) => e.dataset.module));
   h.check("core: module manager lists modules", switches.includes("annotate") && switches.includes("store"), switches.join(","));
-  // Every tab: .segmented controls hide their <input> and style `input:checked + span`, so each input
+  // the switch in a module page's header = the module switch (synced with page "Module" and the menu)
+  await opt.goto(`chrome-extension://${h.extId}/options.html#mazii`);
+  await opt.waitForSelector('#panel-mazii .page-head [data-enable="mazii"]');
+  const dupBat = await opt.$$eval("#panel-mazii .row .label", (els) => els.filter((e) => e.textContent === "Bật").length);
+  h.check("core: module page has its switch in the header (no duplicated 'Bật' row)", dupBat === 0, String(dupBat));
+  const swState = () =>
+    opt.evaluate(async () => ({
+      head: document.querySelector('[data-enable="mazii"]').checked,
+      nav: !document.getElementById("tab-mazii").classList.contains("off"),
+      list: document.querySelector('[data-module="mazii"]').checked,
+      saved: (await chrome.storage.sync.get("m:mazii"))["m:mazii"]?.enabled !== false,
+    }));
+  const sw0 = await swState();
+  await opt.click('[data-enable="mazii"]');
+  await opt.waitForTimeout(300);
+  const sw1 = await swState();
+  const flipped = Object.values(sw1).every((v) => v === !sw0.head);
+  h.check("core: header switch toggles the module (saved, menu dimmed, page Module synced)", flipped, JSON.stringify({ sw0, sw1 }));
+  await opt.click('[data-enable="mazii"]');
+  await opt.waitForTimeout(300);
+  // search: diacritics-insensitive, only matching rows / cards stay, Escape restores
+  await opt.goto(`chrome-extension://${h.extId}/options.html#lookup`);
+  await opt.waitForSelector("#panel-lookup [data-part]");
+  await opt.fill("#q", "bang mau");
+  const found = await until(
+    () =>
+      opt.evaluate(() => {
+        const vis = [...document.querySelectorAll(".panel:not([hidden])")].map((p) => p.id);
+        return document.body.classList.contains("searching") && vis.includes("panel-highlight") ? { vis, hits: [...document.querySelectorAll("#nav a.s-hit")].map((a) => a.id) } : null;
+      }),
+    15000,
+  );
+  h.check("core: search finds 'Bảng màu' (highlight) without diacritics", !!found && found.vis.includes("panel-highlight") && !found.vis.includes("panel-mazii") && found.hits.includes("tab-highlight"), JSON.stringify(found));
+  const hiddenRows = await opt.evaluate(() => {
+    const card = [...document.querySelectorAll("#panel-highlight .card")].find((c) => c.querySelector("h2")?.textContent === "Sidebar");
+    return getComputedStyle(card).display;
+  });
+  h.check("core: search hides non-matching cards", hiddenRows === "none", hiddenRows);
+  await opt.press("#q", "Escape");
+  await opt.waitForTimeout(300);
+  const back = await opt.evaluate(() => ({ searching: document.body.classList.contains("searching"), vis: [...document.querySelectorAll(".panel:not([hidden])")].map((p) => p.id), hidden: document.querySelectorAll(".s-hide").length }));
+  h.check("core: Escape clears the search and shows the current page again", !back.searching && back.vis.join() === "panel-lookup" && back.hidden === 0, JSON.stringify(back));
+  // Every page: .segmented controls hide their <input> and style `input:checked + span`, so each input
   // must be inside a <label> and followed by a <span> — otherwise clicks save but nothing changes on screen.
   const badSegmented = [];
-  for (const tab of await opt.$$eval("#tabs a", (as) => as.map((a) => a.getAttribute("href").slice(1)))) {
+  for (const tab of await opt.$$eval("#nav a", (as) => as.map((a) => a.getAttribute("href").slice(1)))) {
     await opt.goto(`chrome-extension://${h.extId}/options.html#${tab}`);
     await opt.waitForTimeout(400);
     const bad = await opt.$$eval(`#panel-${tab} .segmented input`, (inputs) =>

@@ -6,6 +6,9 @@ const D = META.defaults;
 
 export default {
   title: "Phiên âm IPA",
+  group: "lookup",
+  order: 30,
+  enableHint: "Hiện mục IPA trong popup khi rê chuột (kèm phím) hoặc bôi đen từ tiếng Anh.",
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();
@@ -97,8 +100,7 @@ export default {
     el.append(
       h("style", {}, `.ipa-out { --chip: var(--bg); min-height: 28px; margin-top: 8px; } ${CSS}`),
       ui.card(
-        "Phiên âm IPA",
-        ui.row("Bật", "Hiện mục IPA trong popup khi rê chuột (kèm phím) hoặc bôi đen từ tiếng Anh.", ui.switch(s.enabled, (v) => save({ enabled: v }))),
+        "Cơ bản",
         h("p", { class: "hint", "data-ipa": "info" }, info),
       ),
       h("div", { class: "card" }, h("h2", {}, "Thử"), input, out),

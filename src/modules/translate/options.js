@@ -11,6 +11,9 @@ const ENDPOINT_GROUPS = { googleTts: "Google TTS" };
 
 export default {
   title: "Dịch",
+  group: "lookup",
+  order: 20,
+  enableHint: "Thêm mục “Dịch” vào popup tra từ (rê chuột kèm phím / bôi đen).",
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();
@@ -28,8 +31,7 @@ export default {
 
     // ---------- languages ----------
     const langCard = ui.card(
-      "Dịch",
-      ui.row("Bật", "Thêm mục “Dịch” vào popup tra từ (rê chuột kèm phím / bôi đen).", ui.switch(s.enabled, (v) => save({ enabled: v }))),
+      "Cơ bản",
       ui.row("Ngôn ngữ đích", null, ui.select(s.target, LANGS, (v) => save({ target: v }))),
       ui.row("Ngôn ngữ phụ", "Dùng khi văn bản đã ở ngôn ngữ đích (vd. đang đọc trang tiếng Việt).", ui.select(s.target2, [["", "Không — ẩn mục Dịch"], ...LANGS], (v) => save({ target2: v }))),
       ui.row("Nghĩa từ điển", "Các nghĩa theo từ loại khi tra một từ (Google).", ui.switch(s.showDict, (v) => save({ showDict: v }))),

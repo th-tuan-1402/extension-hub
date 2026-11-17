@@ -1,4 +1,4 @@
-// Tab "Highlight": behaviour, palette, sidebar, disabled websites, export, AI endpoint, data stats.
+// Page "Highlight": behaviour, palette, sidebar, disabled websites, export. Also page "AI tóm tắt" and a stats section in the store page.
 import meta from "./meta.js";
 import { FORMATS } from "./export.js";
 
@@ -19,15 +19,26 @@ const STYLE = `
 .hl-opt .stat b { display: block; font-size: 20px; }
 `;
 
+async function setup(el, api) {
+  const st = { s: await api.getSettings(), root: api.h("div", { class: "hl-opt" }) };
+  st.save = async (patch) => (st.s = await api.save(patch));
+  el.append(api.h("style", {}, STYLE), st.root);
+  return st;
+}
+
 export default {
   title: "Highlight",
+  group: "page",
+  order: 20,
+  // the AI endpoint gets its own page (other modules may use it later); the data stats join the store page
+  pages: [{ id: "ai", title: "AI tóm tắt", group: "data", order: 30, render: renderAi }],
+  sections: [{ page: "store", slot: "data", render: renderData }],
   async render(el, api) {
     const { h, ui } = api;
-    let s = await api.getSettings();
-    const sec = await api.getSecret();
-    const save = async (patch) => (s = await api.save(patch));
-    const root = h("div", { class: "hl-opt" });
-    el.append(h("style", {}, STYLE), root);
+    const st = await setup(el, api);
+    let s = st.s;
+    const save = async (patch) => (s = await st.save(patch));
+    const root = st.root;
 
     // ---- palette ----
     const pal = h("div", { class: "pal" });
@@ -65,84 +76,6 @@ export default {
       }),
     );
 
-    // ---- AI ----
-    const text = (key, attrs = {}) => ui.text(s[key], (v) => save({ [key]: v.trim() }), { class: "wide", ...attrs });
-    const keyInput = h("input", {
-      type: "password",
-      autocomplete: "off",
-      spellcheck: false,
-      placeholder: sec.apiKey ? "•••••• (đã lưu — dán key mới để thay)" : "sk-…",
-      "aria-label": "API key",
-      onchange: async (e) => {
-        const v = e.target.value.trim();
-        if (!v) return;
-        await api.setSecret({ apiKey: v });
-        e.target.value = "";
-        e.target.placeholder = "•••••• (đã lưu — dán key mới để thay)";
-      },
-    });
-    const headers = h("textarea", { placeholder: '{"HTTP-Referer": "https://…"}', "aria-label": "Header thêm (JSON)" });
-    headers.value = s.aiHeaders ?? "";
-    const headersOut = h("span", { class: "out" });
-    headers.addEventListener("change", () => {
-      const v = headers.value.trim();
-      if (v) {
-        try {
-          const j = JSON.parse(v);
-          if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("cần một object");
-        } catch (e) {
-          headersOut.className = "out bad";
-          headersOut.textContent = `JSON không hợp lệ: ${e.message}`;
-          return;
-        }
-      }
-      headersOut.textContent = "";
-      save({ aiHeaders: v });
-    });
-    const prompt = h("textarea", { placeholder: "Trống = lời nhắc mặc định. {lang} = ngôn ngữ ở trên.", "aria-label": "Lời nhắc hệ thống" });
-    prompt.value = s.aiPrompt ?? "";
-    prompt.addEventListener("change", () => save({ aiPrompt: prompt.value }));
-    const testOut = h("span", { class: "out", dataset: { out: "ai" } });
-    const testBtn = h(
-      "button",
-      {
-        class: "btn",
-        onclick: async () => {
-          testOut.className = "out";
-          testOut.textContent = "Đang thử…";
-          try {
-            const r = await api.call("aiTest");
-            testOut.className = "out ok";
-            testOut.textContent = `OK — ${r.model}, ${r.ms} ms: "${r.reply}"`;
-          } catch (e) {
-            testOut.className = "out bad";
-            testOut.textContent = e.message;
-          }
-        },
-      },
-      "Kiểm tra kết nối",
-    );
-
-    // ---- data ----
-    const stats = h("div", { class: "stats" }, h("span", { class: "hint" }, "Đang đếm…"));
-    const drawStats = async () => {
-      try {
-        const [items, pages] = await Promise.all([api.callModule("store", "list", { collection: "highlight.items" }), api.callModule("store", "list", { collection: "highlight.pages" })]);
-        const keys = new Set(items.map((i) => i.key));
-        const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, String(n)), label);
-        stats.replaceChildren(
-          stat(items.length, "highlight"),
-          stat(keys.size, "trang có highlight"),
-          stat(items.filter((i) => i.note).length + pages.filter((p) => p.note).length, "ghi chú"),
-          stat(pages.filter((p) => p.bookmarked).length, "bookmark"),
-          stat(items.filter((i) => i.kind === "image").length, "ảnh"),
-        );
-      } catch (e) {
-        stats.replaceChildren(h("span", { class: "hint" }, `Không đọc được kho dữ liệu: ${e.message}`));
-      }
-    };
-    drawStats();
-
     root.append(
       ui.card(
         "Khi bôi đen",
@@ -169,35 +102,125 @@ export default {
         ui.row("Kèm ghi chú", null, ui.switch(s.exportNotes, (v) => save({ exportNotes: v }))),
         ui.row("Thư viện", "Tìm, lọc theo màu / tag / trang / ngày, xuất & nhập JSON.", h("button", { class: "btn", onclick: () => api.call("openLibrary") }, "Mở thư viện")),
       ),
-      ui.card(
-        "AI tóm tắt (OpenAI-compatible)",
-        h("p", { class: "hint" }, "Tắt cho tới khi có API key (hoặc đổi Base URL sang máy chủ không cần key, vd Ollama http://localhost:11434/v1). Key chỉ lưu trên máy này, không đồng bộ."),
-        ui.row("Base URL", null, text("aiBaseUrl", { placeholder: D.aiBaseUrl })),
-        ui.row("Đường dẫn", null, text("aiPath", { placeholder: D.aiPath })),
-        ui.row("Model", null, text("aiModel", { placeholder: D.aiModel })),
-        ui.row("API key", sec.apiKey ? "Đã lưu." : "Chưa có.", keyInput),
-        ui.row("Header thêm (JSON)", null, h("div", {}, headers, headersOut)),
-        ui.row("Ngôn ngữ tóm tắt", null, text("aiLanguage")),
-        ui.row("Lời nhắc hệ thống", null, prompt),
-        ui.row(
-          "Giới hạn ký tự gửi đi",
-          null,
-          h("input", {
-            type: "number",
-            min: "2000",
-            max: "200000",
-            step: "1000",
-            value: String(s.aiMaxChars),
-            onchange: (e) => {
-              const n = Math.round(Number(e.target.value));
-              if (n >= 2000 && n <= 200000) save({ aiMaxChars: n });
-              else e.target.value = s.aiMaxChars;
-            },
-          }),
-        ),
-        h("div", { class: "row" }, h("span"), h("div", {}, testBtn, testOut)),
-      ),
-      ui.card("Dữ liệu trên máy này", stats, h("p", { class: "hint" }, "Lưu trong kho chung (module Lưu trữ) — collection highlight.items và highlight.pages.")),
+      h("p", { class: "hint" }, "AI tóm tắt: trang “AI tóm tắt” (nhóm Dữ liệu). Số highlight trên máy: trang “Lưu trữ & đồng bộ”."),
     );
   },
 };
+
+// ---------- page "AI tóm tắt" (OpenAI-compatible endpoint used by the sidebar's summary) ----------
+async function renderAi(el, api) {
+  const { h, ui } = api;
+  const st = await setup(el, api);
+  const save = (patch) => st.save(patch);
+  const sec = await api.getSecret();
+  const s = st.s;
+  const text = (key, attrs = {}) => ui.text(s[key], (v) => save({ [key]: v.trim() }), { class: "wide", ...attrs });
+  const keyInput = h("input", {
+    type: "password",
+    autocomplete: "off",
+    spellcheck: false,
+    placeholder: sec.apiKey ? "•••••• (đã lưu — dán key mới để thay)" : "sk-…",
+    "aria-label": "API key",
+    onchange: async (e) => {
+      const v = e.target.value.trim();
+      if (!v) return;
+      await api.setSecret({ apiKey: v });
+      e.target.value = "";
+      e.target.placeholder = "•••••• (đã lưu — dán key mới để thay)";
+    },
+  });
+  const headers = h("textarea", { placeholder: '{"HTTP-Referer": "https://…"}', "aria-label": "Header thêm (JSON)" });
+  headers.value = s.aiHeaders ?? "";
+  const headersOut = h("span", { class: "out" });
+  headers.addEventListener("change", () => {
+    const v = headers.value.trim();
+    if (v) {
+      try {
+        const j = JSON.parse(v);
+        if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("cần một object");
+      } catch (e) {
+        headersOut.className = "out bad";
+        headersOut.textContent = `JSON không hợp lệ: ${e.message}`;
+        return;
+      }
+    }
+    headersOut.textContent = "";
+    save({ aiHeaders: v });
+  });
+  const prompt = h("textarea", { placeholder: "Trống = lời nhắc mặc định. {lang} = ngôn ngữ ở trên.", "aria-label": "Lời nhắc hệ thống" });
+  prompt.value = s.aiPrompt ?? "";
+  prompt.addEventListener("change", () => save({ aiPrompt: prompt.value }));
+  const testOut = h("span", { class: "out", dataset: { out: "ai" } });
+  const testBtn = h(
+    "button",
+    {
+      class: "btn",
+      onclick: async () => {
+        testOut.className = "out";
+        testOut.textContent = "Đang thử…";
+        try {
+          const r = await api.call("aiTest");
+          testOut.className = "out ok";
+          testOut.textContent = `OK — ${r.model}, ${r.ms} ms: "${r.reply}"`;
+        } catch (e) {
+          testOut.className = "out bad";
+          testOut.textContent = e.message;
+        }
+      },
+    },
+    "Kiểm tra kết nối",
+  );
+  st.root.append(
+    ui.card(
+      "Máy chủ AI (OpenAI-compatible)",
+      h("p", { class: "hint" }, "Dùng cho nút “Tóm tắt” trong sidebar Highlight. Tắt cho tới khi có API key (hoặc đổi Base URL sang máy chủ không cần key, vd Ollama http://localhost:11434/v1). Key chỉ lưu trên máy này, không đồng bộ."),
+      ui.row("Base URL", null, text("aiBaseUrl", { placeholder: D.aiBaseUrl })),
+      ui.row("Đường dẫn", null, text("aiPath", { placeholder: D.aiPath })),
+      ui.row("Model", null, text("aiModel", { placeholder: D.aiModel })),
+      ui.row("API key", sec.apiKey ? "Đã lưu." : "Chưa có.", keyInput),
+      ui.row("Header thêm (JSON)", null, h("div", {}, headers, headersOut)),
+      ui.row("Ngôn ngữ tóm tắt", null, text("aiLanguage")),
+      ui.row("Lời nhắc hệ thống", null, prompt),
+      ui.row(
+        "Giới hạn ký tự gửi đi",
+        null,
+        h("input", {
+          type: "number",
+          min: "2000",
+          max: "200000",
+          step: "1000",
+          value: String(s.aiMaxChars),
+          onchange: (e) => {
+            const n = Math.round(Number(e.target.value));
+            if (n >= 2000 && n <= 200000) save({ aiMaxChars: n });
+            else e.target.value = st.s.aiMaxChars;
+          },
+        }),
+      ),
+      h("div", { class: "row" }, h("span"), h("div", {}, testBtn, testOut)),
+    ),
+  );
+}
+
+// ---------- section in the store page's "Dữ liệu trên máy này" card ----------
+async function renderData(el, api) {
+  const { h } = api;
+  const root = h("div", { class: "hl-opt" });
+  el.append(h("style", {}, STYLE), root);
+  const stats = h("div", { class: "stats" }, h("span", { class: "hint" }, "Đang đếm…"));
+  root.append(h("h3", {}, "Highlight"), stats);
+  try {
+    const [items, pages] = await Promise.all([api.callModule("store", "list", { collection: "highlight.items" }), api.callModule("store", "list", { collection: "highlight.pages" })]);
+    const keys = new Set(items.map((i) => i.key));
+    const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, String(n)), label);
+    stats.replaceChildren(
+      stat(items.length, "highlight"),
+      stat(keys.size, "trang có highlight"),
+      stat(items.filter((i) => i.note).length + pages.filter((p) => p.note).length, "ghi chú"),
+      stat(pages.filter((p) => p.bookmarked).length, "bookmark"),
+      stat(items.filter((i) => i.kind === "image").length, "ảnh"),
+    );
+  } catch (e) {
+    stats.replaceChildren(h("span", { class: "hint" }, `Không đọc được kho dữ liệu: ${e.message}`));
+  }
+}

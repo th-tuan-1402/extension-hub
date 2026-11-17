@@ -17,6 +17,9 @@ const EDITOR = "modules/capture/editor.html";
 
 export default {
   title: "Chụp màn hình",
+  group: "page",
+  order: 30,
+  enableHint: "Menu nút nổi: Vùng nhìn · Cả trang · Vùng chọn · Phần tử · Lịch sử. Phím tắt đổi ở trang “Phím tắt”.",
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();
@@ -99,8 +102,7 @@ export default {
 
     root.append(
       ui.card(
-        "Chụp màn hình",
-        ui.row("Bật", "Menu nút nổi: Vùng nhìn · Cả trang · Vùng chọn · Phần tử · Lịch sử. Phím tắt đổi ở tab “Phím tắt”.", ui.switch(s.enabled !== false, (v) => save({ enabled: v }))),
+        "Cơ bản",
         ui.row(
           "Sau khi chụp",
           "Trình chỉnh sửa: cắt, chú thích, tải PNG / JPG / PDF, chép ảnh — miễn phí.",

@@ -7,6 +7,8 @@ const DAYS = [[1, "T2"], [2, "T3"], [3, "T4"], [4, "T5"], [5, "T6"], [6, "T7"], 
 
 export default {
   title: "Tập trung",
+  group: "learn",
+  order: 30,
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();

@@ -46,6 +46,9 @@ const MAZII_EXT_DIR = "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Exten
 
 export default {
   title: "Mazii",
+  group: "lookup",
+  order: 10,
+  enableHint: "Thêm mục Mazii vào popup tra từ (tiếng Nhật).",
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();
@@ -261,8 +264,7 @@ export default {
 
     root.append(
       ui.card(
-        "Mazii",
-        ui.row("Bật", "Thêm mục Mazii vào popup tra từ (tiếng Nhật).", ui.switch(s.enabled, (v) => save({ enabled: v }))),
+        "Cơ bản",
         ui.row(
           "Từ điển",
           null,

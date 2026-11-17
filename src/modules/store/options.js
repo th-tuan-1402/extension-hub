@@ -1,4 +1,4 @@
-// Tab "Lưu trữ & đồng bộ": profile, sync channels, data on this device, export / import.
+// Page "Lưu trữ & đồng bộ": profile, sync channels, data on this device, export / import.
 const CSS = `
 .st-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; width: 220px; max-width: 100%; }
 .st-bar i { display: block; height: 100%; background: var(--accent); }
@@ -18,12 +18,15 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 const when = (t) => (t ? new Date(t).toLocaleString("vi-VN") : "chưa");
 
 export default {
-  title: "Lưu trữ",
+  title: "Lưu trữ & đồng bộ",
+  group: "data",
+  order: 10,
   async render(el, api) {
     const { h, ui } = api;
     const channelsBox = h("div");
     const statsBox = h("div");
     const transferBox = h("div");
+    const dataSlot = h("div", { dataset: { slot: "data" } }); // other modules add their own stats here (options sections)
     let shownNames = "";
     const msg = (text, err) => h("p", { class: `hint${err ? " st-err" : ""}`, dataset: { store: "msg" } }, text);
 
@@ -231,6 +234,7 @@ export default {
             return ui.row(c, `${s.total - s.deleted} mục · ${s.deleted} đã xoá · ${s.excluded} chỉ trên máy · ${kb(s.bytes ?? 0)}`, h("span", { dataset: { store: `count-${c}` } }, String(s.total - s.deleted)));
           }),
           names.length ? null : h("p", { class: "hint" }, "Chưa có dữ liệu."),
+          dataSlot,
           ui.row(
             "Dọn bản ghi đã xoá",
             "Bản ghi xoá được giữ lại (tombstone) để việc xoá đồng bộ sang máy khác. Dọn những cái đã quá 30 ngày.",

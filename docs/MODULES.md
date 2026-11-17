@@ -13,7 +13,7 @@ A module is one folder `src/modules/<id>/`. The core lists every module once in
 | `background.js` | service worker | `{ init?(hub), handlers: { [method]: (payload, sender) => result } }` |
 | `content.js` | every frame of every page | `{ init(ctx) }` |
 | `offscreen.js` | shared offscreen document | `{ init?(), handlers: { [method]: (payload) => result } }` |
-| `options.js` | options page | `{ title, render(el, api) }` or `null` (no tab) |
+| `options.js` | options page | `{ title, group, order, enableHint?, render(el, api), pages?, sections? }` or `null` (no page) — see Options |
 | `build.mjs` (optional) | build (Node) | `esbuildPlugins?`, `assets?({ outDir, root })` → files land in `dist/modules/<id>/` |
 | `e2e.mjs` (optional) | E2E runner | `default async (h) => {}` — see `test/e2e/harness.mjs` |
 | `*.test.mjs` | `npm test` (node --test) | unit tests for pure code |
@@ -64,7 +64,8 @@ ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 
 ### Enable / disable
 
-`meta.defaults.enabled` (default `true`) is the module switch shown in options › Chung › Module.
+`meta.defaults.enabled` (default `true`) is the module switch shown in options › Chung › Module and in the header of the module's own page
+(so a page needs no "Bật" row of its own; `enableHint` is the line shown under that header).
 The core does not start a disabled module, starts it live when it is turned on, and on turn-off
 calls the optional `export default { destroy() }` of `content.js` (remove your DOM / listeners there)
 while hiding its menu items, popup sections, shortcuts and tab messages.
@@ -78,7 +79,7 @@ Toggle items show their on state in accent color.
 
 ### Shortcuts
 
-Declare in `meta.js` so the options tab "Phím tắt" can list and rebind them:
+Declare in `meta.js` so the options page "Phím tắt" can list and rebind them:
 
 ```js
 shortcuts: [{ id: "visible", label: "Chụp vùng đang xem", default: "Alt+Shift+V", hint?: "…" }]
@@ -207,7 +208,27 @@ collections()                          → { [collection]: { total, deleted, exc
 - `syncExclude: true` → stays on this device (big blobs such as screenshots).
 - Every write broadcasts `store:changed` `{ collection, ids }` → `ctx.onEvent("store:changed", …)`.
 
-## Options: `api`
+## Options: pages, groups, `api`
+
+The options page is a side menu of groups → pages. A module's `options.js` export:
+
+```js
+export default {
+  title: "Dịch",               // page title (menu + header), default meta.title
+  group: "lookup",             // lookup = Tra từ · page = Trên trang · learn = Học · data = Dữ liệu · general = Chung
+  order: 20,                   // order inside the group
+  enableHint?: "…",            // shown under the header switch (meta.defaults.enabled)
+  render(el, api) {},          // the page body; use ui.card / ui.row so the search can filter rows
+  pages?: [{ id, title, group, order, render(el, api) }],  // extra pages owned by the module (e.g. highlight → "ai")
+  sections?: [{ page, slot?, render(el, api) }],           // added to another page, inside its [data-slot=<slot>]
+};
+```
+
+Page ids = URL hash (`options.html#translate`); the old `#core` opens "Cách tra". The search box renders
+every page and keeps the `.card`s / `.row`s whose title, label or hint match (accents ignored).
+Core pages: `lookup` (Cách tra), `modules`, `fab` (Nút & menu nổi), `shortcuts`, `about`.
+The store page offers slot `data` (card "Dữ liệu trên máy này").
+
 
 ```js
 api.getSettings() / api.save(patch)          // save flashes "Đã lưu"

@@ -1,5 +1,5 @@
-// Options shell: tab "Chung" (core) + one tab per module that exports options + "Giới thiệu".
-// Module contract: options.js exports default { title, render(el, api) } or null.
+// Options shell: side menu of groups → pages (core pages + one per module that exports options + their extra pages).
+// Module contract (docs/MODULES.md › Options): options.js exports default { title, group, order, render(el, api), pages?, sections? } or null.
 import { OPTIONS } from "./registry.options.js";
 import { META } from "./registry.meta.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
@@ -56,14 +56,14 @@ export const ui = {
   text: (value, onchange, attrs = {}) => h("input", { type: "text", value: value ?? "", onchange: (e) => onchange(e.target.value), ...attrs }),
 };
 
-// ---------- core tab ----------
+// ---------- core pages: "Cách tra" (lookup), "Module", "Nút & menu nổi" ----------
 
-async function renderCore(el) {
+async function renderLookup(el) {
   const api = apiFor("core");
   const s = await api.getSettings();
   el.append(
     ui.card(
-      "Tra từ",
+      "Popup tra từ",
       ui.row("Bật popup tra từ", "Một popup duy nhất, gom kết quả của mọi nguồn (Mazii, dịch, IPA…).", ui.switch(s.lookupEnabled, (v) => api.save({ lookupEnabled: v }))),
       ui.row(
         "Rê chuột kèm phím",
@@ -73,12 +73,22 @@ async function renderCore(el) {
       ui.row("Bôi đen để tra", "Thả chuột sau khi bôi đen là tra.", ui.switch(s.selectLookup, (v) => api.save({ selectLookup: v }))),
       ui.row(
         "Phím kèm khi bôi đen",
-        "Chỉ mở popup nếu giữ phím này lúc thả chuột. Ngoài ra có phím tắt “Tra từ vùng đang chọn” trong tab Phím tắt.",
+        "Chỉ mở popup nếu giữ phím này lúc thả chuột. Ngoài ra có phím tắt “Tra từ vùng đang chọn” ở trang Phím tắt.",
         ui.select(s.selectKey ?? "none", [["none", "Không cần"], ["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]], (v) => api.save({ selectKey: v })),
       ),
     ),
     await partsCard(),
-    await moduleCard(),
+  );
+}
+
+async function renderModules(el) {
+  el.append(await moduleCard());
+}
+
+async function renderFab(el) {
+  const api = apiFor("core");
+  const s = await api.getSettings();
+  el.append(
     ui.card(
       "Nút nổi",
       ui.row("Hiện nút nổi", "Ẩn đi thì bấm nút Lens Hub trên thanh công cụ để mở menu.", ui.switch(s.showFab, (v) => api.save({ showFab: v }))),
@@ -88,7 +98,7 @@ async function renderCore(el) {
   );
 }
 
-// ---------- popup content parts (in tab "Chung"; same list as the chips in the popup) ----------
+// ---------- popup content parts (page "Cách tra"; same list as the chips in the popup) ----------
 
 async function partsCard() {
   const api = apiFor("core");
@@ -127,7 +137,7 @@ async function partsCard() {
   return ui.card("Nội dung trong popup", h("p", { class: "hint" }, "Bỏ chọn để ẩn. Cũng bật / tắt nhanh được bằng các chip ở đầu popup."), ...rows);
 }
 
-// ---------- floating menu layout (in tab "Chung") ----------
+// ---------- floating menu layout (page "Nút & menu nổi") ----------
 
 async function menuCard() {
   const api = apiFor("core");
@@ -185,34 +195,43 @@ async function menuCard() {
   );
 }
 
-// ---------- module manager (in tab "Chung") ----------
+// ---------- module switches: page "Module" + the switch in each module page's header ----------
+
+const enabled = {}; // module id → on (filled at start-up)
+
+async function setEnabled(id, on) {
+  enabled[id] = on;
+  await setSettings(id, { enabled: on });
+  flashSaved();
+  for (const el of document.querySelectorAll(`[data-module="${id}"], [data-enable="${id}"]`)) el.checked = on;
+  document.getElementById(`tab-${id}`)?.classList.toggle("off", !on);
+}
+
+function enableSwitch(id, attr) {
+  return h("input", {
+    class: "switch",
+    type: "checkbox",
+    checked: enabled[id] !== false,
+    dataset: { [attr]: id },
+    "aria-label": `Bật module ${META[id]?.title ?? id}`,
+    onchange: (e) => setEnabled(id, e.target.checked),
+  });
+}
 
 async function moduleCard() {
   const rows = [];
   for (const m of Object.values(META)) {
     if (m.id === "core") continue;
-    const s = await getSettings(m.id);
-    const api = apiFor(m.id);
+    const page = pages.some((p) => p.id === m.id);
     rows.push(
       ui.row(
-        h("span", {}, m.title, m.description === "(not built)" ? h("span", { class: "hint" }, " (chưa build)") : null),
+        h("span", {}, page ? h("a", { href: `#${m.id}` }, m.title) : m.title, m.description === "(not built)" ? h("span", { class: "hint" }, " (chưa build)") : null),
         m.description && m.description !== "(not built)" ? m.description : null,
-        h("input", {
-          class: "switch",
-          type: "checkbox",
-          checked: s.enabled !== false,
-          dataset: { module: m.id },
-          "aria-label": `Bật module ${m.title}`,
-          onchange: async (e) => {
-            await api.save({ enabled: e.target.checked });
-            const tab = document.getElementById(`tab-${m.id}`);
-            if (tab) tab.classList.toggle("off", !e.target.checked);
-          },
-        }),
+        enableSwitch(m.id, "module"),
       ),
     );
   }
-  return ui.card("Module", h("p", { class: "hint" }, "Bật / tắt từng module như trình quản lý extension — áp dụng ngay trên các tab đang mở."), ...rows);
+  return ui.card("Module", h("p", { class: "hint" }, "Bật / tắt từng module như trình quản lý extension — áp dụng ngay trên các tab đang mở. Công tắc ở đầu trang của mỗi module cũng là công tắc này."), ...rows);
 }
 
 // ---------- shortcuts tab ----------
@@ -308,39 +327,152 @@ function renderAbout(el) {
   );
 }
 
-// ---------- tabs ----------
+// ---------- pages, grouped in the side menu ----------
+// A module's options export may declare { group, order, enableHint }, extra pages
+// `pages: [{ id, title, group, order, render }]` and `sections: [{ page, slot?, render }]`
+// (appended to another page, inside its [data-slot=<slot>] element when there is one).
 
-const tabs = [
-  { id: "core", title: "Chung", render: renderCore },
-  ...Object.entries(OPTIONS)
-    .filter(([, o]) => o)
-    .map(([id, o]) => ({ id, title: o.title ?? META[id].title, render: (el) => o.render(el, { ...apiFor(id), ui }) })),
-  { id: "shortcuts", title: "Phím tắt", render: renderShortcuts },
-  { id: "about", title: "Giới thiệu", render: renderAbout },
+const GROUPS = [
+  ["lookup", "Tra từ"],
+  ["page", "Trên trang"],
+  ["learn", "Học"],
+  ["data", "Dữ liệu"],
+  ["general", "Chung"],
+  ["other", "Khác"],
 ];
+const ALIASES = { core: "lookup" }; // old tab "Chung"
 
-const rendered = new Set();
-async function show() {
+const moduleApi = (id) => ({ ...apiFor(id), ui });
+const groupOf = (g) => (GROUPS.some(([k]) => k === g) ? g : "other");
+const pages = [
+  { id: "lookup", title: "Cách tra", group: "lookup", order: 0, render: renderLookup },
+  { id: "modules", title: "Module", group: "general", order: 10, render: renderModules },
+  { id: "fab", title: "Nút & menu nổi", group: "general", order: 20, render: renderFab },
+  { id: "shortcuts", title: "Phím tắt", group: "general", order: 30, render: renderShortcuts },
+  { id: "about", title: "Giới thiệu", group: "general", order: 90, render: renderAbout },
+];
+const sections = [];
+for (const [id, o] of Object.entries(OPTIONS)) {
+  if (!o) continue;
+  pages.push({ id, module: id, title: o.title ?? META[id].title, group: groupOf(o.group), order: o.order ?? 100, enableHint: o.enableHint, render: (el) => o.render(el, moduleApi(id)) });
+  for (const p of o.pages ?? []) pages.push({ id: p.id, title: p.title, group: groupOf(p.group ?? o.group), order: p.order ?? 100, render: (el) => p.render(el, moduleApi(id)) });
+  for (const s of o.sections ?? []) sections.push({ ...s, owner: id });
+}
+const gi = (g) => GROUPS.findIndex(([k]) => k === g);
+pages.sort((a, b) => gi(a.group) - gi(b.group) || a.order - b.order);
+
+const rendering = new Map(); // page id → promise of its first render
+function ensure(p) {
+  if (!rendering.has(p.id)) rendering.set(p.id, renderPage(p));
+  return rendering.get(p.id);
+}
+async function renderPage(p) {
+  const panel = $(`panel-${p.id}`);
+  const body = h("div", { class: "page-body" });
+  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), p.module && META[p.module] ? enableSwitch(p.module, "enable") : null));
+  if (p.enableHint) panel.append(h("p", { class: "hint page-hint" }, p.enableHint));
+  panel.append(body);
+  try {
+    await p.render(body);
+    for (const s of sections.filter((x) => x.page === p.id)) await s.render((s.slot && body.querySelector(`[data-slot="${s.slot}"]`)) || body, moduleApi(s.owner));
+  } catch (e) {
+    body.append(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
+  }
+}
+
+function currentPage() {
   const want = location.hash.slice(1);
-  const current = tabs.find((t) => t.id === want) ?? tabs[0];
-  for (const t of tabs) {
-    $(`tab-${t.id}`).setAttribute("aria-selected", String(t === current));
-    $(`panel-${t.id}`).hidden = t !== current;
-  }
-  if (!rendered.has(current.id)) {
-    rendered.add(current.id);
-    try {
-      await current.render($(`panel-${current.id}`));
-    } catch (e) {
-      $(`panel-${current.id}`).append(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
-    }
-  }
+  return pages.find((p) => p.id === (ALIASES[want] ?? want)) ?? pages[0];
 }
 
-$("version").textContent = `v${chrome.runtime.getManifest().version}`;
-for (const t of tabs) {
-  $("tabs").append(h("a", { role: "tab", id: `tab-${t.id}`, href: `#${t.id}` }, t.title));
-  $("panels").append(h("section", { class: "panel", id: `panel-${t.id}`, role: "tabpanel", hidden: true }));
+async function show() {
+  if ($("q").value) {
+    $("q").value = "";
+    await search("");
+    return;
+  }
+  const current = currentPage();
+  for (const p of pages) {
+    const a = $(`tab-${p.id}`);
+    if (p === current) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+    $(`panel-${p.id}`).hidden = p !== current;
+  }
+  $("navsel").value = current.id;
+  document.title = `Lens Hub – ${current.title}`;
+  await ensure(current);
 }
-addEventListener("hashchange", show);
-show();
+
+// ---------- search: every page is rendered, then only the matching rows / cards stay visible ----------
+
+const norm = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
+let searchSeq = 0;
+async function search(raw) {
+  const q = norm(raw.trim());
+  const seq = ++searchSeq;
+  for (const el of document.querySelectorAll(".s-hide, .s-hit")) el.classList.remove("s-hide", "s-hit");
+  document.body.classList.toggle("searching", !!q);
+  $("noresult").hidden = true;
+  if (!q) return show();
+  await Promise.all(pages.map(ensure));
+  if (seq !== searchSeq) return;
+  let total = 0;
+  for (const p of pages) {
+    const panel = $(`panel-${p.id}`);
+    const pageHit = norm(p.title).includes(q);
+    let hits = 0;
+    for (const card of panel.querySelectorAll(".card")) {
+      if (card.parentElement.closest(".card")) continue;
+      const head = card.querySelector(":scope > h2, :scope > .card-head");
+      const cardHit = pageHit || (head && norm(head.textContent).includes(q));
+      let n = 0;
+      for (const row of card.querySelectorAll(".row")) {
+        const hit = cardHit || norm((row.querySelector(".row-text") ?? row).textContent).includes(q);
+        row.classList.toggle("s-hide", !hit);
+        if (hit && !cardHit) n++;
+      }
+      const visible = cardHit || n > 0;
+      card.classList.toggle("s-hide", !visible);
+      if (visible) hits += Math.max(n, 1);
+    }
+    panel.hidden = hits === 0;
+    $(`tab-${p.id}`).classList.toggle("s-hit", hits > 0);
+    total += hits;
+  }
+  $("noresult").hidden = total > 0;
+}
+
+// ---------- start ----------
+
+async function start() {
+  $("version").textContent = `v${chrome.runtime.getManifest().version}`;
+  await Promise.all(Object.keys(META).filter((id) => id !== "core").map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
+  for (const [g, label] of GROUPS) {
+    const list = pages.filter((p) => p.group === g);
+    if (!list.length) continue;
+    $("nav").append(h("div", { class: "nav-group" }, label));
+    const og = h("optgroup", { label });
+    for (const p of list) {
+      $("nav").append(h("a", { id: `tab-${p.id}`, href: `#${p.id}`, class: p.module && enabled[p.module] === false ? "off" : null }, p.title));
+      og.append(h("option", { value: p.id }, p.title));
+      $("panels").append(h("section", { class: "panel", id: `panel-${p.id}`, "aria-labelledby": `tab-${p.id}`, hidden: true }));
+    }
+    $("navsel").append(og);
+  }
+  $("panels").append(h("p", { class: "hint noresult", id: "noresult", hidden: true }, "Không tìm thấy cài đặt nào."));
+  $("navsel").addEventListener("change", (e) => (location.hash = e.target.value));
+  let qTimer = 0;
+  $("q").addEventListener("input", (e) => {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => search(e.target.value), 150);
+  });
+  $("q").addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && e.target.value) {
+      e.target.value = "";
+      search("");
+    }
+  });
+  addEventListener("hashchange", show);
+  await show();
+}
+start();

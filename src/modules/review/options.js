@@ -5,6 +5,8 @@ const D = META.defaults;
 
 export default {
   title: "Ôn tập",
+  group: "learn",
+  order: 20,
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();

@@ -20,6 +20,8 @@ const STATUSES = [
 
 export default {
   title: "Chú thích",
+  group: "page",
+  order: 10,
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();

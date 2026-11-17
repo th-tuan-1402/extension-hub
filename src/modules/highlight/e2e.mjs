@@ -459,14 +459,16 @@ export default async function (h) {
 
   // ---------- 16. options tab: AI health check ----------
   const opt = await h.ctx.newPage();
-  await opt.goto(`chrome-extension://${h.extId}/options.html#highlight`);
-  await opt.waitForSelector("text=Kiểm tra kết nối");
-  await opt.click("text=Kiểm tra kết nối");
+  await opt.goto(`chrome-extension://${h.extId}/options.html#ai`);
+  await opt.waitForSelector("#panel-ai >> text=Kiểm tra kết nối");
+  await opt.click("#panel-ai >> text=Kiểm tra kết nối");
   await opt.waitForTimeout(800);
   const out = await opt.$eval('[data-out="ai"]', (e) => e.textContent);
-  h.check("highlight: options — AI 'Kiểm tra kết nối'", out.startsWith("OK"), out);
-  const statText = await opt.$eval(".hl-opt .stats", (e) => e.innerText);
-  h.check("highlight: options — data stats", /\d+\s*highlight/.test(statText), statText.replace(/\s+/g, " "));
+  h.check("highlight: options — AI 'Kiểm tra kết nối' (page AI tóm tắt)", out.startsWith("OK"), out);
+  await opt.goto(`chrome-extension://${h.extId}/options.html#store`);
+  await opt.waitForFunction(() => /\d+\s*highlight/.test(document.querySelector('#panel-store [data-slot="data"] .hl-opt .stats')?.innerText ?? ""), null, { timeout: 10000 }).catch(() => {});
+  const statText = await opt.$eval('#panel-store [data-slot="data"] .hl-opt .stats', (e) => e.innerText).catch((e) => e.message);
+  h.check("highlight: data stats shown in the store page's data card", /\d+\s*highlight/.test(statText), statText.replace(/\s+/g, " "));
   await opt.close();
 
   // ---------- 16b. selectKey: toolbar only with the modifier held ----------

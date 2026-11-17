@@ -1,6 +1,6 @@
 // "Nghĩa" layers drawn by the annotate module (contract: docs/MODULES.md › Annotation layers) — one per
 // language; handler meaningLayer (background.js), helpers meaning.js. Options stored by the annotate module.
-const TARGETS = [["", "Như nghĩa đã lưu (ngôn ngữ đích của tab Dịch)"], ["vi", "Tiếng Việt"], ["en", "Tiếng Anh"], ["ja", "Tiếng Nhật"], ["zh-CN", "Tiếng Trung"], ["ko", "Tiếng Hàn"]];
+const TARGETS = [["", "Như nghĩa đã lưu (ngôn ngữ đích của trang Dịch)"], ["vi", "Tiếng Việt"], ["en", "Tiếng Anh"], ["ja", "Tiếng Nhật"], ["zh-CN", "Tiếng Trung"], ["ko", "Tiếng Hàn"]];
 const meaningLayer = (lang, chars, extra = []) => ({
   id: `${lang}.meaning`,
   lang,
@@ -16,7 +16,7 @@ const meaningLayer = (lang, chars, extra = []) => ({
   hint: "Nghĩa ngắn của từ: nghĩa đã lưu trong sổ từ, thiếu thì dịch máy từng từ (module Dịch, lưu lại trên máy).",
   options: [
     { key: "source", label: "Lấy nghĩa từ", type: "choice", default: "auto", choices: [["auto", "Sổ từ, thiếu thì dịch máy"], ["notebook", "Chỉ sổ từ"], ["mt", "Chỉ dịch máy"]] },
-    { key: "to", label: "Nghĩa bằng", hint: "Khác ngôn ngữ đích của tab Dịch thì luôn dịch máy (nghĩa đã lưu thường là tiếng Việt).", type: "select", default: "", choices: TARGETS },
+    { key: "to", label: "Nghĩa bằng", hint: "Khác ngôn ngữ đích của trang Dịch thì luôn dịch máy (nghĩa đã lưu thường là tiếng Việt).", type: "select", default: "", choices: TARGETS },
     { key: "maxLen", label: "Độ dài", type: "choice", default: "24", choices: [["14", "Ngắn"], ["24", "Vừa"], ["48", "Dài"]] },
     ...extra,
   ],
@@ -26,7 +26,7 @@ const HAN = "\\p{Script=Han}";
 export default {
   id: "vocab",
   title: "Sổ từ",
-  description: "lưu từ / cụm từ đã tra kèm nguồn (trang, câu, thời điểm); đánh dấu những từ đó khi gặp lại trên trang (chú thích chỉ cho từ trong sổ: tab Chú thích); xuất CSV / Anki.",
+  description: "lưu từ / cụm từ đã tra kèm nguồn (trang, câu, thời điểm); đánh dấu những từ đó khi gặp lại trên trang (chú thích chỉ cho từ trong sổ: trang Chú thích); xuất CSV / Anki.",
   lookupParts: [
     { id: "save", label: "Lưu / trạng thái" },
     { id: "info", label: "Nghĩa đã lưu" },

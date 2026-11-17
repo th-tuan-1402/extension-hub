@@ -13,6 +13,9 @@ const LANGS = [
 
 export default {
   title: "Sổ từ",
+  group: "learn",
+  order: 10,
+  enableHint: "Lưu từ / cụm từ từ popup tra từ (mục “Sổ từ”), phím tắt hoặc menu nổi.",
   async render(el, api) {
     const { h, ui } = api;
     let s = await api.getSettings();
@@ -59,8 +62,7 @@ export default {
 
     el.append(
       ui.card(
-        "Sổ từ",
-        ui.row("Bật", "Lưu từ / cụm từ từ popup tra từ (mục “Sổ từ”), phím tắt hoặc menu nổi.", ui.switch(s.enabled, (v) => save({ enabled: v }))),
+        "Cơ bản",
         ui.row("Sổ từ", counts, h("button", { class: "btn primary", onclick: () => api.call("openNotebook") }, "Mở sổ từ")),
       ),
       ui.card(
