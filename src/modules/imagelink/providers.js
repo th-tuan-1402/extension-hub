@@ -23,9 +23,26 @@ const EXPIRE = [
   ["15552000", "180 ngày"],
 ];
 
+/**
+ * An error page instead of an API answer → a short reason. Company firewalls (FortiGuard, Sophos, Zscaler…)
+ * block file-sharing sites with an HTML page; say so instead of dumping the HTML.
+ */
+export function explainHttp(status, body) {
+  const t = String(body ?? "").trim();
+  if (!/^<(!doctype|html)/i.test(t)) return `HTTP ${status}${t ? `: ${t.slice(0, 120)}` : ""}`;
+  const pick = (re) => re.exec(t)?.[1]?.replace(/\s+/g, " ").trim() ?? "";
+  const title = pick(/<title[^>]*>([^<]*)/i);
+  const h1 = pick(/<h1[^>]*>([^<]*)/i);
+  const page = [title, h1].filter(Boolean).join(" — ");
+  if (/fortiguard|fortinet|web filter|sophos|zscaler|websense|forcepoint|blocked by|access (is )?blocked|bluecoat|palo alto|url filtering/i.test(t))
+    return `mạng bạn đang dùng chặn trang này (${page || "bộ lọc web"}, HTTP ${status}) — dùng mạng khác hoặc nguồn khác`;
+  if (/cloudflare/i.test(t) && /attention required|just a moment|access denied/i.test(t)) return `Cloudflare của trang chặn yêu cầu (HTTP ${status})`;
+  return `HTTP ${status}${page ? ` (trang lỗi: ${page.slice(0, 100)})` : ""}`;
+}
+
 async function readText(res) {
   const t = (await res.text()).trim();
-  if (!res.ok) throw new Error(`HTTP ${res.status}${t ? `: ${t.slice(0, 120)}` : ""}`);
+  if (!res.ok) throw new Error(explainHttp(res.status, t));
   return t;
 }
 
@@ -101,7 +118,13 @@ export const TYPES = {
         j = JSON.parse(text);
       } catch {}
       const url = j?.data?.url;
-      if (!res.ok || !url) throw new Error(j?.error?.message || `HTTP ${res.status}`);
+      if (!res.ok || !url) {
+        if (!j) throw new Error(explainHttp(res.status, text));
+        const msg = j.error?.message || j.status_txt || "lỗi không rõ";
+        // ImgBB's ban message: the IP (shared office / VPN address) or the account behind the key is blocked
+        const why = /forbidden to use this website/i.test(msg) ? " — ImgBB chặn địa chỉ IP này hoặc tài khoản của key; thử mạng khác hoặc key của tài khoản khác" : "";
+        throw new Error(`${msg} (HTTP ${res.status}${j.error?.code ? `, mã ${j.error.code}` : ""})${why}`);
+      }
       return { url, deleteUrl: j.data.delete_url, expiresAt: exp ? Date.now() + exp * 1000 : undefined };
     },
   },

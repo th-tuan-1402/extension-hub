@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TYPES, sourcesOf, chain, addable, newSource, missing, skipReason, uploadChain, formatLink, fileName } from "./providers.js";
+import { explainHttp, TYPES, sourcesOf, chain, addable, newSource, missing, skipReason, uploadChain, formatLink, fileName } from "./providers.js";
 
 const file = (size = 10) => ({ blob: new Blob(["x".repeat(size)], { type: "image/png" }), name: "a.png", type: "image/png", size, dataUrl: async (kb) => `data:image/png;base64,eA==#${kb}` });
 const res = (status, body) => ({ ok: status < 400, status, text: async () => body });
@@ -75,7 +75,7 @@ test("uploadChain: an account out of quota → the next key, then the next type"
       : res(200, JSON.stringify({ data: { url: "https://i.ibb.co/b.png" } }));
   const r = await uploadChain(file(), { sources: chain(s, secrets), secrets, fetch });
   assert.equal(r.source.id, "i2");
-  assert.deepEqual(r.tried, [{ id: "i1", name: "ImgBB chính", error: "Rate limit reached" }]);
+  assert.deepEqual(r.tried, [{ id: "i1", name: "ImgBB chính", error: "Rate limit reached (HTTP 429)" }]);
   const down = async () => {
     throw new Error("network down");
   };
@@ -96,4 +96,15 @@ test("formatLink / fileName", () => {
   assert.equal(fileName("C:\\fake\\shot.PNG", "image/png"), "shot.PNG");
   assert.equal(fileName("https://site/img/photo.jpg?w=200", "image/jpeg"), "photo.jpg");
   assert.equal(fileName("", "image/webp", new Date("2026-11-17T08:09:10Z")), "image-20261117-080910.webp");
+});
+
+test("errors: firewall / ban pages explained instead of raw HTML", async () => {
+  const forti = '<!DOCTYPE html>\n<html lang="en"><head><title>Web Filter Violation</title></head><body><h1>FortiGuard Intrusion Prevention - Access Blocked</h1></body></html>';
+  assert.match(explainHttp(403, forti), /^mạng bạn đang dùng chặn trang này \(Web Filter Violation — FortiGuard Intrusion Prevention - Access Blocked, HTTP 403\)/);
+  assert.equal(explainHttp(500, "<html><head><title>Oops</title></head></html>"), "HTTP 500 (trang lỗi: Oops)");
+  assert.equal(explainHttp(412, "No file"), "HTTP 412: No file");
+  const [cfg] = sourcesOf({ sources: [CAT] }).slice(1);
+  await assert.rejects(TYPES.catbox.upload(file(), { cfg, secret: {}, fetch: async () => res(403, forti) }), /mạng bạn đang dùng chặn trang này/);
+  const ban = async () => res(403, JSON.stringify({ status_code: 403, error: { message: "You have been forbidden to use this website.", code: 403 } }));
+  await assert.rejects(TYPES.imgbb.upload(file(), { cfg: TYPES.imgbb.defaults, secret: { key: "K" }, fetch: ban }), /forbidden to use this website\. \(HTTP 403, mã 403\) — ImgBB chặn địa chỉ IP này hoặc tài khoản của key/);
 });
