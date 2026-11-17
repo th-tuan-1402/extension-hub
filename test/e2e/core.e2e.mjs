@@ -50,6 +50,29 @@ export default async function (h) {
   // ---- floating menu ----
   const fab = await pg.evaluate(() => !!document.querySelector("lens-hub-fab")?.shadowRoot?.querySelector(".fab"));
   h.check("core: floating button in top frame", fab);
+  // mascot: the pig is drawn and animated; hover → "excited"; fabStyle switches bare / dark
+  const pigState = () =>
+    pg.evaluate(() => {
+      const b = document.querySelector("lens-hub-fab").shadowRoot.querySelector(".fab");
+      const svg = b.querySelector("svg.hg");
+      const nos = svg?.querySelector(".nos");
+      return { pig: !!svg, anim: nos ? getComputedStyle(nos).animationName : "", excited: svg?.classList.contains("excited"), bare: b.classList.contains("bare"), bg: getComputedStyle(b).backgroundColor };
+    });
+  const p0 = await pigState();
+  h.check("core: floating button = animated pig (sniff), no background by default", p0.pig && p0.anim === "hg-nos" && p0.bare && p0.bg === "rgba(0, 0, 0, 0)", JSON.stringify(p0));
+  const fb = await pg.evaluate(() => {
+    const r = document.querySelector("lens-hub-fab").shadowRoot.querySelector(".fab").getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await pg.mouse.move(fb.x, fb.y);
+  await pg.waitForTimeout(150);
+  h.check("core: hovering the pig makes it sniff faster", (await pigState()).excited === true);
+  await pg.mouse.move(5, 5);
+  await h.setSettings("core", { fabStyle: "dark" });
+  await pg.waitForTimeout(400);
+  const p1 = await pigState();
+  h.check("core: fabStyle dark → pig in the dark round button", !p1.bare && p1.bg !== "rgba(0, 0, 0, 0)", JSON.stringify(p1));
+  await h.setSettings("core", { fabStyle: "bare" });
 
   // round menu: icon buttons on a ring; short labels written, long ones as hover tips
   const lookupBtn = await h.menuButton(pg, "core:lookup");

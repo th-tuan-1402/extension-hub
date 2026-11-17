@@ -92,6 +92,11 @@ async function renderFab(el) {
     ui.card(
       "Nút nổi",
       ui.row("Hiện nút nổi", "Ẩn đi thì bấm nút Lens Hub trên thanh công cụ để mở menu.", ui.switch(s.showFab, (v) => api.save({ showFab: v }))),
+      ui.row(
+        "Kiểu nút",
+        "Heo đội chong chóng tre ôm cục vàng: hít hít, đuôi ngoe nguẩy, vàng lấp lánh; rê chuột thì hít nhanh hơn. Máy bật “giảm chuyển động” thì heo đứng yên.",
+        ui.select(s.fabStyle ?? "bare", [["bare", "Heo bay (không nền)"], ["dark", "Heo trong vòng tròn tối"]], (v) => api.save({ fabStyle: v })),
+      ),
       ui.row("Vị trí", "Kéo nút trên trang để đổi chỗ.", h("button", { class: "btn", onclick: () => api.save({ fabPos: null }) }, "Về mặc định")),
     ),
     await menuCard(),

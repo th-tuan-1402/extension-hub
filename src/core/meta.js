@@ -12,6 +12,7 @@ export default {
     selectKey: "none", // none | shift | alt | ctrl — phím phải giữ khi thả chuột sau khi bôi đen
     hiddenParts: [], // ["mazii:example", …] — phần nội dung ẩn trong popup (chip ở đầu popup)
     showFab: true, // nút nổi
+    fabStyle: "bare", // bare = heo bay không nền · dark = heo trong vòng tròn tối
     fabPos: null, // { x, y } tỉ lệ 0..1 của viewport
     providerOrder: ["mazii", "translate", "ipa"], // thứ tự thẻ trong popup
     shortcuts: {}, // { "<module>:<id>": "Alt+Shift+S" | "" } — ghi đè meta.shortcuts[].default

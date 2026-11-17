@@ -7,6 +7,7 @@ import { setSettings } from "./settings.js";
 import { layout, arcAngles } from "./menu-layout.js";
 import { META } from "./registry.meta.js";
 import { MODULE_ICONS } from "./icons.js";
+import { pigSvg, PIG_CSS } from "./mascot.js";
 
 const SHORT_MAX = 9;
 const BTN = 46; // item diameter
@@ -17,10 +18,15 @@ const STYLE = `
   position: fixed; z-index: 2147483646; font: 12px/1.3 system-ui, "Segoe UI", sans-serif; width: 46px; height: 46px; }
 .fab { position: absolute; inset: 0; border-radius: 50%; border: 0; padding: 0; background: var(--bg); color: var(--fg);
   box-shadow: 0 4px 14px rgb(0 0 0 / .28); cursor: grab; display: grid; place-items: center; touch-action: none;
-  opacity: .55; transition: opacity .15s, transform .15s; }
+  opacity: .85; transition: opacity .15s, transform .15s; }
 .fab:hover, .open .fab { opacity: 1; }
+.fab:hover { transform: scale(1.08); }
 .open .fab { opacity: 0; pointer-events: none; transform: scale(.6); }
-.fab svg { width: 22px; height: 22px; }
+.fab svg.hg { width: 40px; height: 40px; pointer-events: none; }
+.fab.bare { background: none; box-shadow: none; }
+.fab.bare svg.hg { width: 60px; height: 60px; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .28)); }
+.fab:focus-visible { outline: 2px solid #e8577c; outline-offset: 2px; }
+${PIG_CSS}
 .menu { position: fixed; border-radius: 50%; background: var(--ring); box-shadow: 0 14px 40px rgb(0 0 0 / .35);
   backdrop-filter: blur(6px); transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .16s ease-out, opacity .16s; }
 .open .menu { transform: scale(1); opacity: 1; pointer-events: auto; }
@@ -51,7 +57,6 @@ const STYLE = `
 @keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
 `;
 
-const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="7" height="9" rx="1.5"/><rect x="13" y="10" width="7" height="9" rx="1.5"/><path d="M6 6h12"/></svg>`;
 
 /** Icon: SVG markup (extension-owned) or plain text. */
 function iconNode(icon, label) {
@@ -73,12 +78,22 @@ export function createFab(core, isEnabled = () => true) {
   let openGroup = null; // module whose arc is showing
   let geom = null; // { cx, cy, r } of the open ring (viewport coords)
   let groups = {};
+  let fabBtn = null;
+
+  /** core.fabStyle: "bare" = the pig alone (drop shadow) · "dark" = the pig in the dark round button. */
+  function styleFab() {
+    fabBtn?.classList.toggle("bare", cfg.fabStyle !== "dark");
+  }
 
   function build() {
     host = document.createElement("lens-hub-fab");
     const root = host.attachShadow({ mode: "open" });
     const fab = h("button", { class: "fab", title: "Lens Hub", "aria-label": "Lens Hub", "aria-haspopup": "menu" });
-    fab.innerHTML = LOGO;
+    fab.innerHTML = pigSvg("fab"); // ids are scoped to this shadow root
+    const pig = fab.firstElementChild;
+    for (const [ev, on] of [["pointerenter", true], ["pointerleave", false], ["focus", true], ["blur", false]]) fab.addEventListener(ev, () => pig.classList.toggle("excited", on));
+    fabBtn = fab;
+    styleFab();
     menu = h("div", { class: "menu", role: "menu" });
     sub = h("div", { class: "sub", role: "menu", hidden: true });
     wrap = h("div", { class: "wrap" }, menu, sub, fab);
@@ -314,6 +329,7 @@ export function createFab(core, isEnabled = () => true) {
         render();
       }
       if (cfg.showFab && !host) build();
+      styleFab();
       if (host) host.hidden = !cfg.showFab && !isOpen;
       if (host && s.fabPos) position(s.fabPos);
     },
