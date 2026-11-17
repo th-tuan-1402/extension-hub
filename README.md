@@ -127,7 +127,7 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 |---|---|
 | `npm run build` / `npm run watch` | Build `dist/` (watch: build lại khi sửa) |
 | `npm test` | Unit test (`src/**/*.test.mjs`) |
-| `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`) |
+| `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
 | `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`src/core/mascot.js`) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 

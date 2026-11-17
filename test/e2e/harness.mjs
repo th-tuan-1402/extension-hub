@@ -1,7 +1,7 @@
 // Shared E2E harness: launches Chromium with dist/ loaded, serves test pages on two origins.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
-import { readdirSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
@@ -49,7 +49,10 @@ export async function createHarness({ headed = false } = {}) {
   );
 
   const dist = resolve(process.env.HUB_OUT || "dist"); // same env as scripts/build.mjs
-  const profile = mkdtempSync(join(tmpdir(), "lens-hub-e2e-")); // removed again in close()
+  // E2E_TMP = folder for the temporary Chrome profile (e.g. another drive when C: is short of space)
+  const tmpBase = process.env.E2E_TMP || tmpdir();
+  mkdirSync(tmpBase, { recursive: true });
+  const profile = mkdtempSync(join(tmpBase, "lens-hub-e2e-")); // removed again in close()
   const ctx = await chromium.launchPersistentContext(profile, {
     executablePath: findChromium(),
     headless: false,
