@@ -60,6 +60,7 @@ ctx.onEvent(type, fn)                   // handle hub.broadcast(type, payload) �
 ctx.menu.add({ id, label, icon, short?, type: "toggle"|"action", get?, set?(on), run?, order? })   // top frame only
 ctx.lookup.provide({ id, label, langs: ["ja"|"en"|"*"], css?, lookup(query) => Node|null })
 ctx.drop.provide({ id, label, accepts(types) => bool, drop({ files, uris, html }) })   // top frame: things dropped on the pig
+ctx.pig.react({ pose, bubble, ttl })    // top frame: the pig's reaction (below); a no-op object in other frames
 ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 ```
 
@@ -97,6 +98,23 @@ Dragging something a provider `accepts` (its `DataTransfer.types`, e.g. `"Files"
 shows the floating button (even when hidden) with the hint `Thả vào chú heo: <label>`; dropping on it calls `drop()`
 of the first enabled provider that accepts it, and the pig shows a busy ring until the promise settles.
 Used by `imagelink` (image → link in the clipboard).
+
+### Reactions (the pig)
+
+`ctx.pig.react({ pose, bubble, ttl })` shows what the module is doing, on the floating pig of the top frame
+(safe to call from any frame; nothing is shown when the core setting `showFab` is off):
+
+| Field | Values |
+|---|---|
+| `pose` | `"thinking"` (a hoof scratches the chin, eyes look up) or `null` (normal) |
+| `bubble` | speech bubble above the head with a looping icon: `"sent"` (paper plane), `"working"` (bouncing dots), `"done"` (check mark), `"error"` (exclamation mark), or `null` |
+| `ttl` | ms; after it the reaction clears itself. Without `ttl` it stays until the next call, so give a cap to anything that waits for a third party |
+
+`react(null)` clears at once; a new call replaces the current reaction. The bubble is `pointer-events: none`, slides
+sideways to stay inside the viewport and flips below the pig near the top edge; it never opens the menu or changes
+dragging. `prefers-reduced-motion` gives a static icon and a static pose. Test hooks: `data-pose="thinking"` on the
+`.wrap` element of `lens-hub-fab`'s shadow root (absent when normal), `data-bubble="<state>"` on `.bubble` (`hidden` when none).
+Used by `aibridge` (see its README).
 
 ### Lookup providers (the shared popup)
 

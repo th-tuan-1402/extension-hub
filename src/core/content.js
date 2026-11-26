@@ -75,6 +75,7 @@ async function main() {
       onMessage: (method, fn) => ((tabHandlers[id] ??= {})[method] = fn),
       menu: { add: (item) => fab?.add({ ...item, module: id }) },
       drop: { provide: (p) => fab?.dropProvide({ ...p, module: id }) }, // top frame only (the floating button)
+      pig: { react: (r) => fab?.react(r) }, // top frame: pig pose + speech bubble; a no-op in other frames (docs/MODULES.md)
       lookup: { provide: (provider) => lookup.provide({ ...provider, module: id }) },
       shortcuts: { on: (sid, fn) => shortcuts.on(`${id}:${sid}`, fn) },
       onEvent: (type, fn) => (eventSubs[type] ??= []).push({ module: id, fn }),

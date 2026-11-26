@@ -1,19 +1,35 @@
 // Content side of aibridge: on a watched chat page (top frame only) it keeps a port to the service
 // worker, emits the chat state when it changes and runs commands (ask, newChat, read, turns, stop).
-// On every other page init() returns at once.
+// In the top frame of every page it also lets the pig react to `aibridge:activity` (asks from the bridge).
 import { createGemini, hostMatches } from "./gemini.js";
 
 const SECRET_KEY = "s:aibridge"; // device-local switch { connect } (see background.js)
 let stopAll = null;
+let pig = null;
+
+// phase → pig reaction; the ttl of sent / working is only a cap so a lost "done" cannot leave the pig thinking.
+const reaction = (phase, s) =>
+  ({
+    sent: { pose: "thinking", bubble: "sent", ttl: s.reactCapMs },
+    working: { pose: "thinking", bubble: "working", ttl: s.reactCapMs },
+    done: { pose: null, bubble: "done", ttl: s.reactDoneMs },
+    error: { pose: null, bubble: "error", ttl: s.reactErrorMs },
+  })[phase];
 
 export default {
   init(ctx) {
+    if (ctx.isTop) {
+      pig = ctx.pig;
+      ctx.onSettings((s) => s.reactions === false && pig.react(null));
+      ctx.onEvent("aibridge:activity", ({ phase }) => ctx.settings.reactions !== false && pig.react(reaction(phase, ctx.settings)));
+    }
     if (!ctx.isTop || !hostMatches(ctx.settings.hosts?.gemini, location)) return;
     stopAll = start(ctx, createGemini());
   },
   destroy() {
     stopAll?.();
     stopAll = null;
+    pig?.react(null);
   },
 };
 

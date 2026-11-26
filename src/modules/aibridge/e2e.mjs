@@ -97,6 +97,68 @@ export default async function (h) {
     const turns = await api("POST", "/cmd", { session: first.sid, method: "turns", payload: { n: 2 } });
     h.check("aibridge: turns returns the last exchange", JSON.stringify(turns.json.value) === JSON.stringify([{ role: "user", text: "câu thứ hai" }, { role: "model", text: "Echo: câu thứ hai", images: [] }]), JSON.stringify(turns.json));
 
+    // ---- the pig reacts on another, ordinary tab while an ask from the bridge runs ----
+    h.route("/plain", "<!doctype html><meta charset=utf-8><title>plain</title><body style='font:16px sans-serif'>trang thường");
+    await h.setSettings("aibridge", { reactDoneMs: 1500, reactErrorMs: 1500 });
+    const op = await h.ctx.newPage();
+    await op.goto(h.urlA("/plain"));
+    await op.waitForFunction(() => document.querySelector("lens-hub-fab")?.shadowRoot?.querySelector(".bubble"), null, { timeout: 8000 });
+    // record every pose / bubble state the pig goes through (the "sent" step can be short)
+    const watchPig = () =>
+      op.evaluate(() => {
+        const root = document.querySelector("lens-hub-fab").shadowRoot;
+        const wrap = root.querySelector(".wrap");
+        const bub = root.querySelector(".bubble");
+        window.__pig = { bubbles: [], poses: [] };
+        const note = () => {
+          const b = bub.hidden ? null : bub.dataset.bubble;
+          if (b && window.__pig.bubbles.at(-1) !== b) window.__pig.bubbles.push(b);
+          if (wrap.dataset.pose && !window.__pig.poses.includes(wrap.dataset.pose)) window.__pig.poses.push(wrap.dataset.pose);
+        };
+        new MutationObserver(note).observe(root, { subtree: true, attributes: true, childList: true });
+      });
+    const pigNow = () =>
+      op.evaluate(() => {
+        const root = document.querySelector("lens-hub-fab").shadowRoot;
+        const bub = root.querySelector(".bubble");
+        const r = bub.getBoundingClientRect();
+        return { pose: root.querySelector(".wrap").dataset.pose ?? null, bubble: bub.hidden ? null : bub.dataset.bubble, pe: getComputedStyle(bub).pointerEvents, vis: !bub.hidden && r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0, seen: window.__pig };
+      });
+    await watchPig();
+    h.check("aibridge pig: idle at first (no pose, no bubble)", (await pigNow()).pose === null && (await pigNow()).bubble === null);
+    const running = api("POST", "/ask", { text: "heo thử", session: first.sid, timeoutSec: 20 });
+    const mid = await until(async () => {
+      const p = await pigNow();
+      return p.pose === "thinking" && p.bubble ? p : null;
+    }, 5000);
+    h.check("aibridge pig: while the ask runs → thinking pose + visible bubble above, not clickable", mid && mid.vis && mid.pe === "none" && ["sent", "working"].includes(mid.bubble), JSON.stringify(mid));
+    await running;
+    const fin = await until(async () => ((await pigNow()).bubble === "done" ? await pigNow() : null), 3000);
+    h.check("aibridge pig: answer settled → pose back to normal + done bubble", fin && fin.pose === null && fin.seen.bubbles[0] === "sent" && fin.seen.bubbles.includes("working") && fin.seen.bubbles.at(-1) === "done", JSON.stringify(fin));
+    const calm = await until(async () => {
+      const p = await pigNow();
+      return p.bubble === null && p.pose === null ? p : null;
+    }, 4000);
+    h.check("aibridge pig: after the ttl the bubble hides and data-pose is gone", !!calm);
+    // a message the user types by hand on the chat page: no reaction anywhere
+    await watchPig();
+    await pg.evaluate(() => (document.getElementById("box").textContent = "tự gõ tay"));
+    await pg.click("#send");
+    await until(async () => (await sessions())[0]?.responses === 4 && !(await sessions())[0]?.busy, 6000);
+    await pg.waitForTimeout(1200);
+    const hand = await pigNow();
+    h.check("aibridge pig: a hand-typed chat does not react", hand.pose === null && hand.bubble === null && !hand.seen.bubbles.length && !hand.seen.poses.length, JSON.stringify(hand.seen));
+    // setting off: nothing shows
+    await h.setSettings("aibridge", { reactions: false });
+    await op.waitForTimeout(500);
+    await watchPig();
+    await api("POST", "/ask", { text: "không phản ứng", session: first.sid, timeoutSec: 20 });
+    await op.waitForTimeout(500);
+    const off = await pigNow();
+    h.check("aibridge pig: reactions off → nothing shows", off.pose === null && off.bubble === null && !off.seen.bubbles.length, JSON.stringify(off.seen));
+    await h.setSettings("aibridge", { reactions: true });
+    await op.close();
+
     // ---- a draft the user is typing is not overwritten ----
     await pg.evaluate(() => (document.getElementById("box").textContent = "bản nháp của tôi"));
     const r3 = await api("POST", "/ask", { text: "đè lên", timeoutSec: 5 });

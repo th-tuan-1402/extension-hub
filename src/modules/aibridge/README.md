@@ -11,6 +11,7 @@ content.js            background.js                    bridge/server.mjs        
 |---|---|
 | `gemini.js` | Selectors and actions for Gemini pages: `read`, `ask`, `newChat`, `stop`, `turns` |
 | `content.js` | On a watched host (top frame): emits the chat state, runs commands |
+| `activity.js` | Pure ask → sent / working / done / error transitions for the pig's reactions |
 | `background.js` | Session table, one WebSocket to the bridge, device-local switch |
 | `bridge/ws.mjs` | Minimal WebSocket server (no dependency) |
 | `bridge/hub.mjs` | Sessions, event log, `ask` (send + wait for the settled answer); no I/O |
@@ -44,6 +45,22 @@ the page has been quiet for `settleMs` and nothing is generating:
 
 `kind: "glic"` is Gemini in Chrome (the panel / floating window, `gemini.google.com/glic`).
 `ready` = a prompt box is visible. `draft` = characters the user has typed and not sent.
+
+## Pig reactions
+
+While an ask that came from the bridge runs, the floating pig of every page reacts (`ctx.pig.react`, see
+docs/MODULES.md). `background.js` tracks bridge asks per session (`activity.js`, pure, unit-tested) and broadcasts
+`aibridge:activity` `{ phase, sid }` once per transition:
+
+| phase | when | pig |
+|---|---|---|
+| `sent` | the ask command was forwarded to the chat page | thinking + paper plane |
+| `working` | first state with `busy`, or a new response, after the ask | thinking + bouncing dots |
+| `done` | first `settled` state with more responses or pictures than before | normal + check mark (`reactDoneMs`, 4 s) |
+| `error` | the ask's result is `ok: false`, or the session vanished mid-ask | normal + exclamation (`reactErrorMs`, 6 s) |
+
+Chats typed by hand never react. `sent` / `working` are capped at `reactCapMs` (5 min) so a lost `done` cannot
+leave the pig thinking. Setting `reactions` (default on; options › Cầu nối AI › Chú heo) turns it off.
 
 ## HTTP API (header `x-lh-token: <token>`; requests with an `Origin` header are refused)
 

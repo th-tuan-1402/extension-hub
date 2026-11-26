@@ -21,6 +21,15 @@ export const PIG_CSS = `
 .hg .spark { transform-box: fill-box; transform-origin: center; animation: hg-spark 2.4s ease-in-out infinite; transform: scale(0); }
 .hg .spark.s2 { animation-delay: .6s; } .hg .spark.s3 { animation-delay: 1.2s; } .hg .spark.s4 { animation-delay: 1.7s; } .hg .spark.s5 { animation-delay: .3s; animation-duration: 3s; }
 .hg .shine { animation: hg-shine 2.8s ease-in-out infinite; }
+/* pose "thinking" (class on the svg): one hoof raised to the chin, scratching; eyes look up */
+.hg .arm-t, .hg .sclera { display: none; }
+.hg.thinking .arm-r { display: none; }
+.hg.thinking .arm-t, .hg.thinking .sclera { display: inline; }
+.hg.thinking .arm-t { transform-box: view-box; transform-origin: 77px 90px; animation: hg-scratch .55s ease-in-out infinite alternate; }
+.hg .pupil { transition: transform .15s; }
+.hg.thinking .pupil { transform: translate(.6px, -2.2px); }
+.hg.thinking .pupil ellipse { rx: 2.8px; ry: 3.4px; }
+@keyframes hg-scratch { from { transform: rotate(-5deg); } to { transform: rotate(4deg); } }
 .hg.static *, .hg.paused * { animation-play-state: paused !important; }
 .hg.static .spark { animation: none; transform: scale(.85); }
 .hg.static .air { animation: none; opacity: 0; }
@@ -84,8 +93,10 @@ export function pigSvg(uid, cls = "") {
     </g>
     <ellipse cx="60" cy="50" rx="31" ry="27" fill="url(#pk-${uid})"/>
     <ellipse cx="39" cy="57" rx="5.5" ry="3.2" fill="#ff8fab" opacity=".55"/><ellipse cx="81" cy="57" rx="5.5" ry="3.2" fill="#ff8fab" opacity=".55"/>
-    <g class="eyes"><ellipse cx="47" cy="45" rx="3.3" ry="4.1" fill="#3a2230"/><ellipse cx="73" cy="45" rx="3.3" ry="4.1" fill="#3a2230"/>
-      <circle cx="48.3" cy="43.4" r="1.25" fill="#fff"/><circle cx="74.3" cy="43.4" r="1.25" fill="#fff"/></g>
+    <g class="eyes">
+      <g class="sclera" fill="#fff" stroke="#3a2230" stroke-width=".9"><ellipse cx="47" cy="45" rx="5.2" ry="6.2"/><ellipse cx="73" cy="45" rx="5.2" ry="6.2"/></g>
+      <g class="pupil"><ellipse cx="47" cy="45" rx="3.3" ry="4.1" fill="#3a2230"/><ellipse cx="73" cy="45" rx="3.3" ry="4.1" fill="#3a2230"/>
+      <circle cx="48.3" cy="43.4" r="1.25" fill="#fff"/><circle cx="74.3" cy="43.4" r="1.25" fill="#fff"/></g></g>
     <path class="air" d="M36 52 q-4 4 0 8 M31 54 q-3 2.5 0 5" fill="none" stroke="#9fc4e8" stroke-width="1.6" stroke-linecap="round"/>
     <path class="air r" d="M84 52 q4 4 0 8 M89 54 q3 2.5 0 5" fill="none" stroke="#9fc4e8" stroke-width="1.6" stroke-linecap="round"/>
     <g class="snout">
@@ -103,8 +114,12 @@ export function pigSvg(uid, cls = "") {
       <g clip-path="url(#cl-${uid})"><polygon class="shine" points="44,104 51,104 61,64 54,64" fill="#fff"/></g>
     </g>
     <ellipse cx="42" cy="86" rx="6.5" ry="9.5" transform="rotate(-28 42 86)" fill="#ffb6c6" stroke="#f08ba5" stroke-width="1.2"/>
-    <ellipse cx="78" cy="86" rx="6.5" ry="9.5" transform="rotate(28 78 86)" fill="#ffb6c6" stroke="#f08ba5" stroke-width="1.2"/>
-    <ellipse cx="46.5" cy="91.5" rx="3.2" ry="2.4" fill="#d9718c"/><ellipse cx="73.5" cy="91.5" rx="3.2" ry="2.4" fill="#d9718c"/>
+    <ellipse cx="46.5" cy="91.5" rx="3.2" ry="2.4" fill="#d9718c"/>
+    <g class="arm-r"><ellipse cx="78" cy="86" rx="6.5" ry="9.5" transform="rotate(28 78 86)" fill="#ffb6c6" stroke="#f08ba5" stroke-width="1.2"/>
+      <ellipse cx="73.5" cy="91.5" rx="3.2" ry="2.4" fill="#d9718c"/></g>
+    <g class="arm-t"><path d="M77 91 L68.5 76" fill="none" stroke="#f08ba5" stroke-width="13" stroke-linecap="round"/>
+      <path d="M77 91 L68.5 76" fill="none" stroke="#ffb6c6" stroke-width="10.6" stroke-linecap="round"/>
+      <ellipse cx="66.2" cy="73.6" rx="3.6" ry="2.7" transform="rotate(-30 66.2 73.6)" fill="#d9718c"/></g>
     <g fill="#fff7cf" stroke="#e7a400" stroke-width=".8">
       <g transform="translate(84 71)"><path class="spark" d="${star}"/></g>
       <g transform="translate(37 101) scale(.7)"><path class="spark s2" d="${star}"/></g>

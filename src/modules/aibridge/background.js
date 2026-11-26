@@ -10,7 +10,11 @@
 //
 // Whether this device connects at all is the local secret `connect` (never synced).
 
+import { createActivity } from "./activity.js";
+
 let hub = null;
+const activity = createActivity(); // asks that came from the bridge → pig reactions
+const emit = (e) => e && hub.broadcast("aibridge:activity", e); // { phase: sent|working|done|error, sid }
 const sessions = new Map(); // sid → { port, tabId, url, s, at }
 let ws = null;
 let wsUrl = "";
@@ -60,6 +64,7 @@ async function ensureBridge() {
     if (!x) return send({ t: "result", rid: msg.rid, ok: false, error: `no session ${msg.sid}` });
     try {
       x.port.postMessage({ t: "cmd", rid: msg.rid, method: msg.method, payload: msg.payload });
+      if (msg.method === "ask") emit(activity.ask(msg.sid, msg.rid, x.s));
     } catch (e) {
       send({ t: "result", rid: msg.rid, ok: false, error: `session ${msg.sid} is gone` });
     }
@@ -98,8 +103,10 @@ function onPort(port) {
       x.s = msg.s;
       x.at = Date.now();
       send({ t: "state", sid, tabId: x.tabId, url: x.url, s: msg.s });
+      emit(activity.state(sid, msg.s));
     } else if (msg?.t === "result") {
       send(msg);
+      emit(activity.result(msg.rid, msg.ok));
     }
   };
   // listeners first (synchronously), the async permission check after: nothing sent early is lost
@@ -109,6 +116,7 @@ function onPort(port) {
     if (sid && sessions.get(sid)?.port === port) {
       sessions.delete(sid);
       send({ t: "gone", sid });
+      emit(activity.gone(sid));
     }
   });
   allowed().then((settings) => {
@@ -136,6 +144,7 @@ function dropSessions() {
     send({ t: "gone", sid });
   }
   sessions.clear();
+  activity.goneAll().forEach(emit);
 }
 
 export default {

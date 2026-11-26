@@ -42,6 +42,29 @@ const STYLE = `
 @keyframes lh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wrap.drag-ready .fab, .wrap.busy .fab::after { animation: none; } }
 ${PIG_CSS}
+.bubble { position: absolute; bottom: calc(100% + 12px); left: 0; width: 50px; height: 38px; box-sizing: border-box; display: grid;
+  place-items: center; background: #fff; color: #2b2b33; border-radius: 14px; box-shadow: 0 3px 12px rgb(0 0 0 / .3); pointer-events: none;
+  animation: lh-bub-in .18s ease-out; }
+.bubble[hidden], .open .bubble { display: none; }
+.bubble.below { bottom: auto; top: calc(100% + 12px); }
+.bubble::after { content: ""; position: absolute; left: var(--tail, 25px); bottom: -6px; width: 12px; height: 12px; background: #fff;
+  border-radius: 0 0 4px 0; transform: translateX(-50%) rotate(45deg); }
+.bubble.below::after { bottom: auto; top: -6px; border-radius: 4px 0 0 0; }
+.bubble svg { width: 28px; height: 28px; overflow: visible; position: relative; z-index: 1; }
+.bubble .dot { fill: #6b6fd6; animation: lh-dot .9s ease-in-out infinite; }
+.bubble .dot:nth-child(2) { animation-delay: .15s; } .bubble .dot:nth-child(3) { animation-delay: .3s; }
+.bubble .plane { fill: #3b82f6; animation: lh-plane 1.3s ease-in infinite; }
+.bubble .tick { fill: none; stroke: #16a34a; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; animation: lh-tick .4s ease-out both; }
+.bubble[data-bubble="done"] svg { animation: lh-pop .4s cubic-bezier(.3, 1.6, .5, 1) both; }
+.bubble .bang { fill: #dc2626; }
+.bubble[data-bubble="error"] svg { animation: lh-shake .4s ease-in-out 2; }
+@keyframes lh-bub-in { from { opacity: 0; transform: translateY(4px) scale(.85); } }
+@keyframes lh-dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+@keyframes lh-plane { 0% { transform: translate(-9px, 6px); opacity: 0; } 20% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(11px, -8px); opacity: 0; } }
+@keyframes lh-tick { from { stroke-dashoffset: 24; } }
+@keyframes lh-pop { from { transform: scale(.3); } }
+@keyframes lh-shake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) { .bubble, .bubble *, .bubble svg { animation: none !important; } }
 .menu { position: fixed; border-radius: 50%; background: var(--ring); box-shadow: 0 14px 40px rgb(0 0 0 / .35);
   backdrop-filter: blur(6px); transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .16s ease-out, opacity .16s; }
 .open .menu { transform: scale(1); opacity: 1; pointer-events: auto; }
@@ -73,6 +96,14 @@ ${PIG_CSS}
 `;
 
 
+// Speech-bubble icons for fab.react({ bubble }) — extension-owned inline SVG, animated by the .bubble CSS.
+const BUBBLE_ICONS = {
+  sent: '<svg viewBox="0 0 28 28" aria-hidden="true"><path class="plane" d="M4 13 L24 4 L18 24 L13.5 16 Z"/></svg>',
+  working: '<svg viewBox="0 0 28 28" aria-hidden="true"><circle class="dot" cx="6" cy="14" r="3"/><circle class="dot" cx="14" cy="14" r="3"/><circle class="dot" cx="22" cy="14" r="3"/></svg>',
+  done: '<svg viewBox="0 0 28 28" aria-hidden="true"><path class="tick" d="M5.5 15 L11.5 21 L22.5 7.5"/></svg>',
+  error: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect class="bang" x="12.4" y="3" width="3.2" height="14" rx="1.6"/><circle class="bang" cx="14" cy="23" r="2.2"/></svg>',
+};
+
 /** Icon: SVG markup (extension-owned) or plain text. */
 function iconNode(icon, label) {
   const span = document.createElement("span");
@@ -97,6 +128,9 @@ export function createFab(core, isEnabled = () => true) {
   const drops = []; // drop providers (ctx.drop.provide)
   let dropTip = null;
   let dragDepth = 0;
+  let bubble = null; // speech bubble above the pig (react)
+  let pigEl = null;
+  let reactTimer = 0;
 
   /** core.fabStyle: "bare" = the pig alone (drop shadow) · "dark" = the pig in the dark round button. */
   function styleFab() {
@@ -115,7 +149,9 @@ export function createFab(core, isEnabled = () => true) {
     menu = h("div", { class: "menu", role: "menu" });
     sub = h("div", { class: "sub", role: "menu", hidden: true });
     dropTip = h("div", { class: "drop-tip", role: "status" });
-    wrap = h("div", { class: "wrap" }, menu, sub, fab, dropTip);
+    pigEl = pig;
+    bubble = h("div", { class: "bubble", role: "status", hidden: true });
+    wrap = h("div", { class: "wrap" }, menu, sub, fab, dropTip, bubble);
     dropTarget(fab, pig);
     root.append(h("style", {}, STYLE), wrap);
     document.documentElement.append(host);
@@ -201,6 +237,47 @@ export function createFab(core, isEnabled = () => true) {
     const x = Math.round(p.x * (innerWidth - 60)) + 8;
     const y = Math.round(p.y * (innerHeight - 60)) + 8;
     Object.assign(wrap.style, { left: `${Math.min(x, innerWidth - 54)}px`, top: `${Math.min(y, innerHeight - 54)}px` });
+    placeBubble();
+  }
+
+  /** Keep the bubble inside the viewport: slide it sideways (the tail keeps pointing at the pig), flip below near the top. */
+  function placeBubble() {
+    if (!bubble || bubble.hidden) return;
+    const W = 50;
+    const cx = wrap.offsetLeft + 23;
+    const left = Math.min(Math.max(cx - W / 2, 6), innerWidth - W - 6);
+    bubble.style.left = `${left - wrap.offsetLeft}px`;
+    bubble.style.setProperty("--tail", `${Math.min(Math.max(cx - left, 12), W - 12)}px`);
+    bubble.classList.toggle("below", wrap.offsetTop < 38 + 22);
+  }
+
+  /** Pig reaction: { pose: "thinking" | null, bubble: "sent" | "working" | "done" | "error" | null, ttl?: ms }. null clears. */
+  function react(r) {
+    clearTimeout(reactTimer);
+    const show = cfg.showFab && r && (r.pose || BUBBLE_ICONS[r.bubble]);
+    if (!show) r = null;
+    if (!wrap) return;
+    const pose = r?.pose === "thinking" ? "thinking" : null;
+    pigEl.classList.toggle("thinking", !!pose);
+    if (pose) wrap.dataset.pose = pose;
+    else delete wrap.dataset.pose;
+    const icon = r && BUBBLE_ICONS[r.bubble];
+    if (icon) {
+      if (bubble.dataset.bubble !== r.bubble) {
+        bubble.innerHTML = icon;
+        bubble.dataset.bubble = r.bubble;
+        bubble.style.animation = "none"; // replay the pop-in
+        void bubble.offsetWidth;
+        bubble.style.animation = "";
+      }
+      bubble.hidden = false;
+      placeBubble();
+    } else {
+      bubble.hidden = true;
+      bubble.replaceChildren();
+      delete bubble.dataset.bubble;
+    }
+    if (r?.ttl > 0) reactTimer = setTimeout(() => react(null), r.ttl);
   }
 
   function drag(btn) {
@@ -218,6 +295,7 @@ export function createFab(core, isEnabled = () => true) {
       if (isOpen) close();
       wrap.style.left = `${Math.min(Math.max(0, start.left + dx), innerWidth - 50)}px`;
       wrap.style.top = `${Math.min(Math.max(0, start.top + dy), innerHeight - 50)}px`;
+      placeBubble();
     });
     btn.addEventListener("pointerup", () => {
       if (!start) return;
@@ -410,12 +488,14 @@ export function createFab(core, isEnabled = () => true) {
       for (let i = drops.length - 1; i >= 0; i--) if (drops[i].module === module) drops.splice(i, 1);
     },
     open,
+    react,
     /** Items as registered (for the options page's "Menu nổi" card). */
     catalog: () =>
       items.map(({ module, id, label, short, icon, type, order }) => ({ module, id, label, short, icon, type, order })),
     update(s) {
       const relayout = JSON.stringify(s.menu ?? {}) !== JSON.stringify(cfg.menu ?? {});
       cfg = s;
+      if (!cfg.showFab) react(null);
       if (relayout && isOpen) {
         closeGroup();
         render();

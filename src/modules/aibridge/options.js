@@ -63,6 +63,10 @@ export default {
         "Nội dung gửi đi",
         ui.row("Gửi nội dung chat", "Tắt: chỉ gửi số câu hỏi / câu trả lời và trạng thái, không gửi chữ.", ui.switch(s.sendText !== false, async (v) => (s = await api.save({ sendText: v })))),
       ),
+      ui.card(
+        "Chú heo",
+        ui.row("Chú heo phản ứng khi trợ lý làm việc", "Khi trợ lý bên ngoài gửi câu hỏi: chú heo đưa tay gãi cằm suy nghĩ, bong bóng trên đầu báo đã gửi, đang trả lời, xong hoặc lỗi. Chat bạn tự gõ không có phản ứng.", ui.switch(s.reactions !== false, async (v) => (s = await api.save({ reactions: v })))),
+      ),
       h("div", { class: "card" }, h("h2", {}, "Khung chat đang theo dõi"), list),
     );
     await refresh();
