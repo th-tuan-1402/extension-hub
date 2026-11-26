@@ -55,7 +55,7 @@ function start(ctx, chat) {
     if (!port) return;
     const quiet = ctx.settings.settleMs || 3000;
     const s = chat.read(opts());
-    const waitingForText = s.responses > 0 && s.lastLen === 0; // answer element exists, still "thinking"
+    const waitingForText = s.responses > 0 && s.lastLen === 0 && s.images === 0; // answer element exists, still "thinking"
     if (s.busy || waitingForText || Date.now() - changedAt < quiet) {
       settleTimer = setTimeout(settle, quiet);
       return;
@@ -70,6 +70,8 @@ function start(ctx, chat) {
     stop: () => chat.stop(),
     turns: (p) => chat.turns({ ...opts(), ...p }),
     read: () => chat.read(opts()),
+    outline: (p) => chat.outline(p),
+    image: (p) => readPicture(ctx, chat.picture(p)),
     ping: () => "pong",
   };
   async function onMessage(msg) {
@@ -82,6 +84,7 @@ function start(ctx, chat) {
     if (msg?.t !== "cmd") return;
     try {
       if (!run[msg.method]) throw new Error(`unknown method ${msg.method}`);
+      if (ctx.settings.sendText === false && msg.method === "image") throw new Error("chat content is not shared (sendText is off)");
       if (ctx.settings.sendText === false && (msg.method === "turns" || msg.method === "read")) msg.payload = { ...msg.payload, maxChars: 0 };
       post({ t: "result", rid: msg.rid, ok: true, value: await run[msg.method](msg.payload ?? {}) });
     } catch (e) {
@@ -145,4 +148,27 @@ function start(ctx, chat) {
     port?.disconnect();
     port = null;
   };
+}
+
+const MAX_IMAGE = 8 * 1024 * 1024;
+
+/** Bytes of a picture of the chat as a data URL: read in the page when allowed, else by the service worker. */
+async function readPicture(ctx, img) {
+  const url = img.currentSrc;
+  if (url.startsWith("data:")) return { type: url.slice(5, url.indexOf(";")), dataUrl: url, alt: img.alt || "" };
+  try {
+    const blob = await (await fetch(url)).blob();
+    if (!blob.size) throw new Error("empty");
+    if (blob.size > MAX_IMAGE) throw new Error(`picture too large (${blob.size} bytes)`);
+    const dataUrl = await new Promise((ok, no) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result);
+      r.onerror = () => no(r.error);
+      r.readAsDataURL(blob);
+    });
+    return { type: blob.type, bytes: blob.size, dataUrl, alt: img.alt || "", via: "page" };
+  } catch (e) {
+    if (/too large/.test(e.message) || url.startsWith("blob:")) throw e;
+    return { ...(await ctx.call("fetchImage", { url })), alt: img.alt || "", via: "worker" }; // no page CORS there
+  }
 }

@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-const MAX_MESSAGE = 8 * 1024 * 1024;
+const MAX_MESSAGE = 24 * 1024 * 1024; // a picture travels as one base64 text message
 
 export const acceptKey = (key) => createHash("sha1").update(key + GUID).digest("base64");
 

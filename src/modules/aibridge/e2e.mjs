@@ -27,6 +27,19 @@ const CHAT = `<!doctype html><meta charset="utf-8"><title>Fake Gemini</title>
       r.innerHTML = "<span>Gemini said</span><message-content></message-content>";
       $("log").append(r);
       $("stop").hidden = false;
+      if (text.startsWith("ảnh:")) { // a picture-only answer, like image generation
+        const c = document.createElement("canvas");
+        c.width = c.height = 128;
+        c.getContext("2d").fillRect(8, 8, 100, 100);
+        setTimeout(() => {
+          const img = new Image();
+          img.alt = "ảnh thử";
+          img.src = c.toDataURL("image/png");
+          r.append(img);
+          $("stop").hidden = true;
+        }, 500);
+        return;
+      }
       const parts = ["Echo: ", text.slice(0, 5), text.slice(5)];
       parts.forEach((p, i) => setTimeout(() => {
         r.querySelector("message-content").textContent += p;
@@ -82,7 +95,7 @@ export default async function (h) {
     const r2 = await api("POST", "/ask", { text: "câu thứ hai", session: first.sid.slice(0, 4), timeoutSec: 20 });
     h.check("aibridge: second ask (session by id prefix)", r2.json.answer === "Echo: câu thứ hai" && r2.json.state.responses === 2, JSON.stringify(r2.json).slice(0, 200));
     const turns = await api("POST", "/cmd", { session: first.sid, method: "turns", payload: { n: 2 } });
-    h.check("aibridge: turns returns the last exchange", JSON.stringify(turns.json.value) === JSON.stringify([{ role: "user", text: "câu thứ hai" }, { role: "model", text: "Echo: câu thứ hai" }]), JSON.stringify(turns.json));
+    h.check("aibridge: turns returns the last exchange", JSON.stringify(turns.json.value) === JSON.stringify([{ role: "user", text: "câu thứ hai" }, { role: "model", text: "Echo: câu thứ hai", images: [] }]), JSON.stringify(turns.json));
 
     // ---- a draft the user is typing is not overwritten ----
     await pg.evaluate(() => (document.getElementById("box").textContent = "bản nháp của tôi"));
@@ -91,6 +104,17 @@ export default async function (h) {
     h.check("aibridge: ask refuses to overwrite a draft", r3.status === 400 && /draft/.test(r3.json.error) && draft === "bản nháp của tôi", JSON.stringify(r3.json));
     const r4 = await api("POST", "/ask", { text: "đè lên", force: true, timeoutSec: 20 });
     h.check("aibridge: force replaces the draft", r4.json.answer === "Echo: đè lên", JSON.stringify(r4.json).slice(0, 200));
+
+    // ---- an answer that is only a picture ----
+    const r6 = await api("POST", "/ask", { text: "ảnh: một hình vuông", timeoutSec: 20 });
+    h.check("aibridge: picture-only answer settles with the picture listed", r6.status === 200 && r6.json.answer === "" && r6.json.state.images === 1 && r6.json.state.lastImages?.[0]?.alt === "ảnh thử" && r6.json.state.lastImages[0].w === 128, JSON.stringify(r6.json).slice(0, 300));
+    const pic = await api("POST", "/cmd", { session: first.sid, method: "image", payload: { index: 0 } });
+    const png = Buffer.from(String(pic.json.value?.dataUrl).split(",")[1] ?? "", "base64");
+    h.check("aibridge: image returns the picture bytes (PNG)", pic.json.value?.type === "image/png" && png.subarray(1, 4).toString() === "PNG" && png.length > 100, JSON.stringify(pic.json).slice(0, 120));
+    const none = await api("POST", "/cmd", { session: first.sid, method: "image", payload: { index: 3 } });
+    h.check("aibridge: missing picture → clear error", none.status === 400 && /no picture #3/.test(none.json.error), JSON.stringify(none.json));
+    const outline = await api("POST", "/cmd", { session: first.sid, method: "outline" });
+    h.check("aibridge: outline gives structure without text", outline.json.value?.el === "model-response" && outline.json.value.kids.some((k) => k.el === "img" && k.w === 128) && !JSON.stringify(outline.json).includes("Gemini said"), JSON.stringify(outline.json).slice(0, 200));
 
     // ---- new chat ----
     await api("POST", "/cmd", { session: first.sid, method: "newChat" });

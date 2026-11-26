@@ -161,6 +161,19 @@ export default {
       }
       return { connect: !!settings, url: (await hub.getSettings()).bridgeUrl, link: { ...link }, sessions: [...sessions].map(summary) };
     },
+    /** A picture of a watched chat whose URL the page itself may not read (cross-origin image host). */
+    async fetchImage({ url }, sender) {
+      const known = [...sessions.values()].some((x) => x.tabId != null && x.tabId === sender?.tab?.id);
+      if (!known || !String(url).startsWith("https://")) throw new Error("fetchImage: only for a watched chat page");
+      const res = await fetch(url, { credentials: "include" });
+      if (!res.ok) throw new Error(`picture: HTTP ${res.status}`);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length > 8 * 1024 * 1024) throw new Error(`picture too large (${buf.length} bytes)`);
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      const type = res.headers.get("content-type")?.split(";")[0] || "image/png";
+      return { type, bytes: buf.length, dataUrl: `data:${type};base64,${btoa(bin)}` };
+    },
     async setConnect({ on }) {
       await hub.setSecret({ connect: !!on });
       return { connect: !!on };

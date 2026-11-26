@@ -18,7 +18,7 @@ export function createHub({ now = Date.now } = {}) {
     return e;
   }
   const view = (sid, x, text) => {
-    const { last, lastQuery, ...light } = x.s ?? {};
+    const { last, lastQuery, lastImages, ...light } = x.s ?? {};
     return { sid, tabId: x.tabId, url: x.url, at: x.at, ...(text ? x.s : light) };
   };
 

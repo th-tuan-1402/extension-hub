@@ -7,6 +7,7 @@ export const SEL = {
   box: '[role="textbox"][contenteditable="true"], rich-textarea [contenteditable="true"]',
   query: "user-query, embedded-user-query",
   queryText: "user-query-text, .query-text",
+  queryLine: ".query-text-line",
   response: "model-response",
   responseText: "message-content",
   context: "shared-tabs-list, embedded-context-sharing",
@@ -32,7 +33,20 @@ export function createGemini(doc = document, loc = location) {
     // the element starts with a screen-reader heading ("Gemini said"): only used when there is no message body
     return (parts.length ? parts.map(textOf).join("\n\n") : textOf(el).replace(/^Gemini said\s*/i, "")).trim();
   };
-  const question = (el) => textOf(el?.querySelector(SEL.queryText) ?? el);
+  // The question element starts with a screen-reader heading ("You said" + a shortened copy): drop it.
+  const question = (el) => {
+    if (!el) return "";
+    const lines = [...el.querySelectorAll(SEL.queryLine)];
+    if (lines.length) return lines.map(textOf).join("\n").trim();
+    const inner = el.querySelector(SEL.queryText);
+    if (inner) return textOf(inner);
+    const raw = textOf(el).replace(/^You said\s*/i, "");
+    const cut = raw.indexOf("…\n\n");
+    return (cut >= 0 && raw.slice(cut + 3).startsWith(raw.slice(0, Math.min(cut, 20))) ? raw.slice(cut + 3) : raw).trim();
+  };
+  // Pictures in an answer (generated images, charts): real content, not icons or avatars.
+  const pictures = (el) => (el ? [...el.querySelectorAll("img")].filter((i) => visible(i) && Math.max(i.naturalWidth, i.width) >= 96 && Math.max(i.naturalHeight, i.height) >= 96) : []);
+  const pictureInfo = (i) => ({ src: i.currentSrc.startsWith("data:") ? i.currentSrc.slice(0, 40) + "…" : i.currentSrc.slice(0, 300), alt: (i.alt || "").slice(0, 200), w: i.naturalWidth, h: i.naturalHeight });
 
   return {
     /** Snapshot of the chat. `withText: false` leaves the chat text out. */
@@ -53,10 +67,12 @@ export function createGemini(doc = document, loc = location) {
         busy: !!button(/^stop/i),
         context: textOf(doc.querySelector(SEL.context)).replace(/\s+/g, " ").slice(0, 300),
         lastLen: answer(responses.at(-1)).length,
+        images: pictures(responses.at(-1)).length,
       };
       if (withText) {
         s.last = answer(responses.at(-1)).slice(0, maxChars);
         s.lastQuery = question(queries.at(-1)).slice(0, 2000);
+        s.lastImages = pictures(responses.at(-1)).map(pictureInfo);
       }
       return s;
     },
@@ -102,7 +118,32 @@ export function createGemini(doc = document, loc = location) {
     turns({ n = 6, maxChars = 20000 } = {}) {
       return all(`${SEL.query}, ${SEL.response}`)
         .slice(-n)
-        .map((el) => (el.matches(SEL.response) ? { role: "model", text: answer(el).slice(0, maxChars) } : { role: "user", text: question(el).slice(0, 2000) }));
+        .map((el) => (el.matches(SEL.response) ? { role: "model", text: answer(el).slice(0, maxChars), images: maxChars ? pictures(el).map(pictureInfo) : pictures(el).length } : { role: "user", text: question(el).slice(0, Math.min(2000, maxChars)) }));
+    },
+
+    /** The <img> element of picture `index` in the last answer (the caller reads its bytes). */
+    picture({ index = 0 } = {}) {
+      const img = pictures(all(SEL.response).at(-1))[index];
+      if (!img) throw new Error(`the last answer has no picture #${index}`);
+      return img;
+    },
+
+    /**
+     * Tag structure of the last question or answer — no text, only tag.class, text length and picture
+     * sizes — to repair the selectors when the page changes.
+     */
+    outline({ which = "response", depth = 7 } = {}) {
+      const root = all(which === "query" ? SEL.query : SEL.response).at(-1);
+      if (!root) return null;
+      const walk = (el, d) => {
+        const cls = typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
+        const node = { el: el.tagName.toLowerCase() + cls, chars: textOf(el).length };
+        if (el.tagName === "IMG") Object.assign(node, { w: el.naturalWidth, h: el.naturalHeight, src: el.currentSrc.slice(0, 60) });
+        const kids = [...el.children].filter((c) => !["SCRIPT", "STYLE", "SVG", "svg"].includes(c.tagName));
+        if (kids.length && d > 0) node.kids = kids.slice(0, 12).map((c) => walk(c, d - 1));
+        return node;
+      };
+      return walk(root, depth);
     },
   };
 }

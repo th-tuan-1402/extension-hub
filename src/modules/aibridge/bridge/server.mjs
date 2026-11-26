@@ -13,7 +13,8 @@
 //   GET  /sessions[?text=1]              chat sessions (text=1 includes the last question / answer)
 //   GET  /session/<sid>                  one session with text
 //   POST /ask   { text, session?, kind?, force?, timeoutSec? }   → { sid, answer, ms, state }
-//   POST /cmd   { session?, method, payload? }                   newChat | stop | turns | read | ping
+//   POST /cmd   { session?, method, payload?, timeoutSec? }      newChat | stop | turns | read | ping |
+//                                                                image { index } → { type, bytes, dataUrl } | outline { which }
 //   GET  /events?since=<seq>&wait=<sec>  state changes (long poll)
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -54,7 +55,7 @@ export async function startBridge({ port = DEFAULT_PORT, token = loadToken(), ex
     "GET /sessions": (url) => hub.sessions({ text: url.searchParams.get("text") === "1" }),
     "GET /events": async (url) => hub.eventsSince(Number(url.searchParams.get("since") || 0), Math.min(Number(url.searchParams.get("wait") || 0), 55) * 1000),
     "POST /ask": async (url, body) => hub.ask({ ...body, timeoutMs: Math.min(Number(body.timeoutSec) || 180, 900) * 1000 }),
-    "POST /cmd": async (url, body) => ({ value: await hub.cmd(body.session, body.method, body.payload) }),
+    "POST /cmd": async (url, body) => ({ value: await hub.cmd(body.session, body.method, body.payload, Math.min(Number(body.timeoutSec) || 15, 120) * 1000) }),
   };
 
   const server = createServer(async (req, res) => {
