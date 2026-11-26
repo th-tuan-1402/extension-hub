@@ -30,6 +30,7 @@
 | | Tập trung | Pomodoro trồng cây (bỏ dở thì cây héo), chặn trang gây xao nhãng, âm thanh nền tổng hợp (mưa, gió, sóng…), chế độ đọc, thước đọc. |
 | **Dữ liệu** | Lưu trữ & đồng bộ | Kho dữ liệu chung theo profile; đồng bộ qua Google (Chrome sync), WebDAV, máy chủ HTTP riêng; xuất / nhập JSON. |
 | | Xuất ghi chú | Xuất highlight và sổ từ thành trang Markdown sang SilverBullet (một chiều). |
+| **Chung** | Cầu nối AI | Theo dõi khung chat Gemini đang mở (gemini.google.com, Gemini in Chrome) và nối với một bridge chạy trên máy, để trợ lý bên ngoài (ví dụ Claude Code) gửi câu hỏi và đọc câu trả lời. Tắt sẵn trên mỗi máy. |
 
 <table>
   <tr>
@@ -128,6 +129,20 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> chế độ đọc, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> thước đọc.
 
 ![Trang Tập trung](docs/images/focus.png)
+
+### Cầu nối AI
+
+Cho một trợ lý chạy ngoài trình duyệt (ví dụ Claude Code) hỏi Gemini qua khung chat bạn đang mở.
+
+1. Chạy bridge trên máy: `node src/modules/aibridge/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
+2. Cài đặt › Chung › **Cầu nối AI** › bật **Nối với bridge** (công tắc riêng của máy này, không đồng bộ).
+3. Mở gemini.google.com; trang mở từ trước cần tải lại. Khung chat hiện trong danh sách ở trang cài đặt.
+4. Gửi câu hỏi: `node src/modules/aibridge/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
+
+- Khi bật, trạng thái và nội dung khung chat được gửi tới bridge trên chính máy này; tắt **Gửi nội dung chat** thì chỉ gửi số câu hỏi / câu trả lời.
+- Bridge chỉ nhận extension (WebSocket từ `chrome-extension://`) và chỉ trả lời lệnh có token trong `~/.lens-hub/bridge-token`; trang web không gọi được.
+- Ô nhập đang có bản nháp thì lệnh hỏi bị từ chối, trừ khi thêm `--force`.
+- Chi tiết giao thức và API: [src/modules/aibridge/README.md](src/modules/aibridge/README.md).
 
 ### Cài đặt, phím tắt, dữ liệu
 

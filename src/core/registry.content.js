@@ -13,5 +13,6 @@ import vocab from "../modules/vocab/content.js";
 import notes from "../modules/notes/content.js";
 import review from "../modules/review/content.js";
 import focus from "../modules/focus/content.js";
+import aibridge from "../modules/aibridge/content.js";
 
-export const CONTENT = { store, furigana, annotate, ipa, mazii, translate, capture, imagelink, highlight, vocab, notes, review, focus };
+export const CONTENT = { store, furigana, annotate, ipa, mazii, translate, capture, imagelink, highlight, vocab, notes, review, focus, aibridge };
