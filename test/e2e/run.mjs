@@ -15,6 +15,12 @@ const headed = args.includes("--headed");
 const only = args.filter((a) => !a.startsWith("--"));
 // --skip=a,b,sat*  leave these suites out (a trailing * matches a prefix), e.g. the satellite suites on the full build
 const skip = (args.find((a) => a.startsWith("--skip="))?.slice(7) ?? "").split(",").filter(Boolean);
+const SUITE_MS = Number(process.env.E2E_SUITE_MS ?? 10 * 60000); // one suite's upper bound
+const CLOSE_MS = 30000;
+const withTimeout = (p, ms, msg) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => (t = setTimeout(() => rej(new Error(msg)), ms)))]).finally(() => clearTimeout(t));
+};
 const skipped = (name) => skip.some((s) => (s.endsWith("*") ? name.startsWith(s.slice(0, -1)) : name === s));
 
 const suites = {};
@@ -52,12 +58,13 @@ for (const [name, file] of Object.entries(suites)) {
     continue;
   }
   try {
-    await mod.default(h);
+    await withTimeout(mod.default(h), SUITE_MS, `suite still running after ${SUITE_MS / 60000} min`);
   } catch (e) {
     h.check(`${name}: suite crashed`, false, e.stack?.split("\n").slice(0, 3).join(" | "));
   } finally {
     results.push(...h.results);
-    await h.close();
+    // a page / browser that never closes must not hang the whole run (seen on CI after the notes suite)
+    await withTimeout(h.close(), CLOSE_MS, "close timed out").catch((e) => console.log(`WARN  ${name}: ${e.message}`));
   }
 }
 const failed = results.filter((r) => !r.ok).length;

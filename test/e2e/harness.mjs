@@ -219,9 +219,20 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
         [`m:${id}`, patch],
       ),
     async close() {
-      await ctx.close();
-      servers.forEach((s) => s.close());
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // a profile is ~100+ MB
+      // the browser sometimes never finishes closing (seen on CI): give up after 20 s, but always free the ports
+      let t;
+      const closed = await Promise.race([ctx.close().then(() => true), new Promise((r) => (t = setTimeout(() => r(false), 20000)))]);
+      clearTimeout(t);
+      if (!closed) console.log("WARN  browser did not close within 20 s");
+      servers.forEach((s) => {
+        s.closeAllConnections?.();
+        s.close();
+      });
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // a profile is ~100+ MB
+      } catch (e) {
+        console.log(`WARN  profile not removed: ${e.message}`);
+      }
     },
   };
   return api;
