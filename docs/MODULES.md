@@ -1,7 +1,8 @@
 # Lens Hub — module contract
 
-A module is one folder `src/modules/<id>/`. The core lists every module once in
-`src/core/registry.*.js` (already done for `furigana`, `ipa`, `mazii`, `translate`).
+A module is one folder: `packages/hub/src/modules/<id>/` (built into the hub) or `packages/sat-<id>/src/` (built as a
+satellite extension, or into the hub with `HUB_EMBED`; see [adr/0001](adr/0001-satellite-extensions.md)). The build
+generates the core's `registry.*.js` from `packages/hub/modules.json` (load order) + embedded satellites.
 **A module only edits files inside its own folder.** Anything needed outside
 (manifest permission, core API, new dependency) → ask, do not edit core files.
 
@@ -75,7 +76,7 @@ while hiding its menu items, popup sections, shortcuts and tab messages.
 ### Floating menu items
 
 The menu is a ring of round icon buttons. `icon` = extension-owned SVG markup (24×24, `stroke="currentColor"`;
-shared set in `src/core/icons.js`) or 1–2 characters. `label` ≤ 9 characters is written under the icon;
+shared set in `packages/hub/src/core/icons.js`) or 1–2 characters. `label` ≤ 9 characters is written under the icon;
 longer labels show as a hover tip — or give a `short` text for under the icon and keep `label` for the tip.
 Toggle items show their on state in accent color.
 
@@ -134,7 +135,7 @@ query = {
 }
 ```
 
-- Build the result with `h()` from `src/core/dom.js` (strings → text nodes; never `innerHTML` with remote data).
+- Build the result with `h()` from `packages/hub/src/core/dom.js` (= `packages/shared/src/dom.js`) (strings → text nodes; never `innerHTML` with remote data).
 - `css` is injected once into the popup's shadow root; scope rules under a class of your own
   (e.g. `.mz-…`). Popup CSS variables you can use: `--fg --muted --line --accent --chip --bg`.
 - Do slow work in background via `ctx.call("lookup", query)` and render the result in content.
@@ -265,7 +266,7 @@ api.ui.card(title, ...rows) / ui.row(label, hint, control)
 api.ui.switch(checked, onchange) / ui.select(value, [[v, label]], onchange) / ui.text(value, onchange, attrs)
 ```
 
-Shared classes in `src/core/options.css`: `card row row-text label hint switch segmented btn btn.primary chip legend`.
+Shared classes in `packages/shared/src/options.css`: `card row row-text label hint switch segmented btn btn.primary chip legend`.
 
 ## External APIs (rule for every provider)
 
@@ -278,7 +279,7 @@ On failure the popup section shows a short error and, when possible, a link to t
 
 ```bash
 npm run build                       # → dist/ ; Load unpacked in chrome://extensions
-npm test                            # unit tests: src/**/*.test.mjs
+npm test                            # unit tests: packages/*/src/**/*.test.mjs
 npm run build && node test/e2e/run.mjs core <id>   # E2E (Chromium from Playwright cache)
 ```
 
@@ -290,8 +291,8 @@ Several people/agents may work on different modules in the same checkout at once
 export HUB_OUT=dist-<id> HUB_MODULES=furigana,<id> E2E_PORT=<your port>
 node scripts/build.mjs              # other modules become empty stubs in YOUR build
 node test/e2e/run.mjs core <id>     # same env → loads dist-<id>, serves on E2E_PORT and E2E_PORT+1
-node --test "src/modules/<id>/**/*.test.mjs"
+node --test "packages/hub/src/modules/<id>/**/*.test.mjs"
 ```
 
-Never write to `dist/`, never edit `src/core/`, `scripts/`, `test/e2e/harness.mjs|run.mjs|core.e2e.mjs`,
-`manifest.json`, `package.json`, or another module's folder.
+Never write to `dist/`, never edit `packages/hub/src/core/`, `packages/shared/`, `scripts/`,
+`test/e2e/harness.mjs|run.mjs|core.e2e.mjs`, a `manifest.json`, a `package.json`, or another module's folder.

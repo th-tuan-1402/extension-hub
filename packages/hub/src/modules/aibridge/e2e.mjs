@@ -1,7 +1,7 @@
 // aibridge end to end: a fake Gemini chat page (same tags / labels as the real one) ⇄ content script ⇄
 // service worker ⇄ a real bridge started in this process ⇄ the HTTP API an assistant would call.
 import { startBridge } from "./bridge/server.mjs";
-import { PORT_A } from "../../../test/e2e/harness.mjs";
+import { PORT_A } from "../../../../../test/e2e/harness.mjs";
 
 // The page streams "Echo: <prompt>" in three chunks, with a visible Stop button meanwhile.
 const CHAT = `<!doctype html><meta charset="utf-8"><title>Fake Gemini</title>

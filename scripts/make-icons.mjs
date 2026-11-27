@@ -1,12 +1,12 @@
-// Toolbar / store icons from the mascot (src/core/mascot.js), rendered by Chromium (playwright-core,
+// Toolbar / store icons from the mascot (packages/hub/src/core/mascot.js), rendered by Chromium (playwright-core,
 // same browser as the E2E tests; CHROMIUM=/path/to/chrome to override).
 // 16 / 32 px = the simplified face (pigMiniSvg), 48 / 128 px = the whole pig, still frame.
-// Writes icons/{active,inactive}-{16,32,48,128}.png (inactive = grey) and docs/images/logo.svg.
+// Writes packages/hub/icons/{active,inactive}-{16,32,48,128}.png (inactive = grey) and docs/images/logo.svg.
 import { chromium } from "playwright-core";
 import { existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pigSvg, pigMiniSvg, PIG_CSS } from "../src/core/mascot.js";
+import { pigSvg, pigMiniSvg, PIG_CSS } from "../packages/hub/src/core/mascot.js";
 
 function findChromium() {
   if (process.env.CHROMIUM) return process.env.CHROMIUM;
@@ -23,7 +23,7 @@ function findChromium() {
 const SIZES = [16, 32, 48, 128];
 const STATES = { active: "none", inactive: "grayscale(1) opacity(.6)" };
 
-mkdirSync("icons", { recursive: true });
+mkdirSync("packages/hub/icons", { recursive: true });
 const browser = await chromium.launch({ executablePath: findChromium() });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 for (const [state, filter] of Object.entries(STATES)) {
@@ -33,8 +33,8 @@ for (const [state, filter] of Object.entries(STATES)) {
     await page.setContent(
       `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${px}px;height:${px}px;filter:${filter}}${PIG_CSS}</style>${svg}`,
     );
-    await page.screenshot({ path: `icons/${state}-${px}.png`, omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } });
-    console.log(`icons/${state}-${px}.png`);
+    await page.screenshot({ path: `packages/hub/icons/${state}-${px}.png`, omitBackground: true, clip: { x: 0, y: 0, width: px, height: px } });
+    console.log(`packages/hub/icons/${state}-${px}.png`);
   }
 }
 await browser.close();

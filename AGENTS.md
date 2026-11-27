@@ -1,18 +1,27 @@
 # AGENTS.md — rules for coding agents working on Lens Hub
 
 Project overview and usage: [README.md](README.md). Module contract: [docs/MODULES.md](docs/MODULES.md).
-Storage / sync: [docs/SYNC.md](docs/SYNC.md).
+Storage / sync: [docs/SYNC.md](docs/SYNC.md). Hub + satellite extensions: [docs/adr/0001-satellite-extensions.md](docs/adr/0001-satellite-extensions.md).
+
+## Layout
+
+Monorepo (npm workspaces): `packages/hub` (the core extension), `packages/sat-<id>` (satellite extensions, one
+module each), `packages/shared` (protocol, satellite runtime, UI helpers — not an extension). Build, bump, pack and
+E2E run from the repository root (`scripts/`, `test/e2e/`). Packages import each other by relative path.
 
 ## Version — bump on every commit
 
-Every commit raises the extension version, in the same commit:
+Every commit raises the version of each extension it changes, in the same commit:
 
 ```bash
-npm run bump -- patch     # or minor / major / X.Y.Z
+npm run bump -- patch                    # the hub (default); or minor / major / X.Y.Z
+npm run bump -- minor --pkg sat-aibridge # a satellite
 ```
 
-`scripts/bump.mjs` writes the same version to `manifest.json`, `package.json` and `package-lock.json`;
-never edit one of them by hand.
+`scripts/bump.mjs` writes the package's version to its `manifest.json`, `package.json` and its
+`package-lock.json` entry (the hub's version is also the root `package.json` / lock version); never edit them by
+hand. A change in `packages/shared` ships inside every extension: bump the hub, and each satellite whose behaviour
+changes.
 
 | Level | When |
 |---|---|
@@ -31,7 +40,8 @@ never edit one of them by hand.
 
 1. Tests pass on the commit to release (unit + E2E).
 2. `gh release create vX.Y.Z --target <full sha> --title … --notes-file …` (`--target` needs the full SHA).
-3. `PACK_OUT=<folder with room> npm run pack -- --upload`: minified build (`HUB_MINIFY=1`) + `lens-hub-vX.Y.Z.zip`,
+3. `PACK_OUT=<folder with room> npm run pack -- --upload`: minified build (`HUB_MINIFY=1`) + `lens-hub-vX.Y.Z.zip`
+   and one `lens-hub-<id>-vA.B.C.zip` per satellite,
    attached to the release. Optionally check the minified build first:
    `HUB_OUT=<PACK_OUT>/lens-hub-vX.Y.Z E2E_TMP=… node test/e2e/run.mjs`.
 - Ship a zip, never a `.crx` (Chrome on Windows blocks .crx from outside the Web Store). Never commit the zip.

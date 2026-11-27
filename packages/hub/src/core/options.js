@@ -5,6 +5,7 @@ import { META } from "./registry.meta.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
 import { call } from "./rpc.js";
 import { h } from "./dom.js";
+import { ui } from "../../../shared/src/options-ui.js";
 import { normalizeCombo, comboOf } from "./shortcuts.js";
 import { defaultPlacement, placementOf, GROUP_FROM } from "./menu-layout.js";
 
@@ -46,15 +47,7 @@ function apiFor(id) {
 
 // ---------- reusable form rows (modules may use them through api.ui) ----------
 
-export const ui = {
-  card: (title, ...rows) => h("div", { class: "card" }, title ? h("h2", {}, title) : null, ...rows),
-  row: (label, hint, control) =>
-    h("div", { class: "row" }, h("div", { class: "row-text" }, h("span", { class: "label" }, label), hint ? h("p", { class: "hint" }, hint) : null), control),
-  switch: (checked, onchange) => h("input", { class: "switch", type: "checkbox", checked, onchange: (e) => onchange(e.target.checked) }),
-  select: (value, options, onchange) =>
-    h("select", { onchange: (e) => onchange(e.target.value) }, ...options.map(([v, l]) => h("option", { value: v, selected: v === value }, l))),
-  text: (value, onchange, attrs = {}) => h("input", { type: "text", value: value ?? "", onchange: (e) => onchange(e.target.value), ...attrs }),
-};
+export { ui }; // shared with satellite options pages: packages/shared/src/options-ui.js
 
 // ---------- core pages: "Cách tra" (lookup), "Module", "Nút & menu nổi" ----------
 

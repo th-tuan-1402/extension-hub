@@ -1,8 +1,9 @@
-// E2E runner. Runs test/e2e/core.e2e.mjs + every src/modules/<id>/e2e.mjs.
+// E2E runner. Runs test/e2e/*.e2e.mjs + every module's e2e.mjs (packages/hub/src/modules/<id>/, packages/sat-<id>/src/).
 //   node test/e2e/run.mjs                 all suites
 //   node test/e2e/run.mjs mazii core      only these suites
 //   node test/e2e/run.mjs --headed
 // Each suite: export default async function (h) — see harness.mjs. Build first (npm run build).
+// A suite may export `harness` = options for createHarness (e.g. { hub: false } to load a satellite alone).
 import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,10 +13,16 @@ const args = process.argv.slice(2);
 const headed = args.includes("--headed");
 const only = args.filter((a) => !a.startsWith("--"));
 
-const suites = { core: resolve("test/e2e/core.e2e.mjs") };
-for (const id of readdirSync("src/modules")) {
-  const f = resolve(`src/modules/${id}/e2e.mjs`);
+const suites = {};
+for (const f of readdirSync("test/e2e").filter((f) => f.endsWith(".e2e.mjs")).sort((a, b) => (a === "core.e2e.mjs" ? -1 : b === "core.e2e.mjs" ? 1 : a.localeCompare(b))))
+  suites[f.replace(/\.e2e\.mjs$/, "")] = resolve(`test/e2e/${f}`);
+for (const id of readdirSync("packages/hub/src/modules")) {
+  const f = resolve(`packages/hub/src/modules/${id}/e2e.mjs`);
   if (existsSync(f)) suites[id] = f;
+}
+for (const d of readdirSync("packages").filter((d) => d.startsWith("sat-"))) {
+  const f = resolve(`packages/${d}/src/e2e.mjs`);
+  if (existsSync(f)) suites[d.slice(4)] = f;
 }
 
 // Each suite gets a fresh browser profile (empty storage / IndexedDB), so suites can't leak data
@@ -24,9 +31,17 @@ const results = [];
 for (const [name, file] of Object.entries(suites)) {
   if (only.length && !only.includes(name)) continue;
   console.log(`\n== ${name}`);
-  const h = await createHarness({ headed });
+  let mod;
   try {
-    await (await import(pathToFileURL(file).href)).default(h);
+    mod = await import(pathToFileURL(file).href);
+  } catch (e) {
+    console.log(`FAIL  ${name}: suite did not load  — ${e.message}`);
+    results.push({ name, ok: false });
+    continue;
+  }
+  const h = await createHarness({ headed, ...(mod.harness ?? {}) });
+  try {
+    await mod.default(h);
   } catch (e) {
     h.check(`${name}: suite crashed`, false, e.stack?.split("\n").slice(0, 3).join(" | "));
   } finally {

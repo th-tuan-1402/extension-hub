@@ -1,11 +1,11 @@
 {
   "name": "lens-hub",
-  "version": "0.12.1",
-  "description": "Personal Chrome extension hub: furigana, Japanese/English lookup, translate, IPA — one floating menu, one popup",
+  "version": "0.12.2",
+  "description": "Personal Chrome extension hub: furigana, Japanese/English lookup, translate, IPA — one floating menu, one popup, optional satellite extensions",
   "scripts": {
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
-    "test": "node --test \"src/**/*.test.mjs\"",
+    "test": "node --test \"packages/*/src/**/*.test.mjs\"",
     "test:e2e": "node test/e2e/run.mjs",
     "icons": "node scripts/make-icons.mjs",
     "screenshots": "node scripts/screenshots.mjs",
@@ -13,12 +13,9 @@
     "pack": "node scripts/pack.mjs"
   },
   "type": "module",
-  "dependencies": {
-    "@mozilla/readability": "^0.6.0",
-    "kuromoji": "^0.1.2",
-    "ts-fsrs": "^6.0.0",
-    "wanakana": "^5.3.1"
-  },
+  "workspaces": [
+    "packages/*"
+  ],
   "devDependencies": {
     "esbuild": "^0.24.0",
     "playwright-core": "^1.56.1"

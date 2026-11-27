@@ -155,18 +155,23 @@ Cho một trợ lý chạy ngoài trình duyệt (ví dụ Claude Code) hỏi Ge
 
 | Lệnh | Việc |
 |---|---|
-| `npm run build` / `npm run watch` | Build `dist/` (watch: build lại khi sửa) |
-| `npm test` | Unit test (`src/**/*.test.mjs`) |
+| `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<id>/` (mỗi extension vệ tinh); `HUB_EMBED=all` gộp vệ tinh vào hub (watch: build lại khi sửa) |
+| `npm test` | Unit test (`packages/*/src/**/*.test.mjs`) |
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
-| `npm run bump -- patch|minor|major` | Nâng version (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
-| `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
-| `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`src/core/mascot.js`) |
+| `npm run bump -- patch|minor|major [--pkg sat-<id>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
+| `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` (và một zip cho mỗi vệ tinh) vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
+| `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 
 ```
-src/core/          service worker, offscreen, content router, cài đặt, popup tra từ, nút nổi, trang cài đặt
-src/modules/<id>/  meta / background / content / offscreen / options / build hook / tests
+packages/hub/src/core/          service worker, offscreen, content router, cài đặt, popup tra từ, nút nổi, trang cài đặt
+packages/hub/src/modules/<id>/  module trong hub: meta / background / content / offscreen / options / build hook / tests
+packages/sat-<id>/src/          module chạy thành extension vệ tinh riêng (cùng cấu trúc thư mục module)
+packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), bộ UI trang cài đặt
+scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục gốc)
 ```
+
+- Hub và extension vệ tinh: [docs/adr/0001-satellite-extensions.md](docs/adr/0001-satellite-extensions.md).
 
 - Hợp đồng module (cách thêm module, trang cài đặt, lớp chú thích, kho dữ liệu): [docs/MODULES.md](docs/MODULES.md).
 - Nguyên tắc tích hợp: extension nhỏ thì viết lại thành module; extension lớn thì chỉ giữ phần dùng; mã nguồn đóng thì thay thế, mọi endpoint / header / cookie cấu hình được trong cài đặt.
