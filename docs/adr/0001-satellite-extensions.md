@@ -87,6 +87,9 @@ uses degrades to a no-op (`pig`, `broadcast` to hub) or a rejected promise (`cal
    - the first `hello` from an unknown hub is stored as *pending*; the satellite's options page shows
      "Lens Hub <id> muốn kết nối" with **Chấp nhận** — a click in the satellite's own page, which another
      extension cannot fake. Accepting stores `sat:hub` in `chrome.storage.local` and sends `hello` back.
+     The runtime accepts `accept` / `unpair` only from the satellite's own extension pages (`sender.url` starts with
+     `chrome-extension://<own id>/`), never from its content scripts. The pending hub may send one thing before the
+     OK: `openOptions` (the hub's "Mở cài đặt" button opens the page where the OK is given).
 4. Satellite service worker start → `hello` to its paired hub (so a satellite installed after the hub shows up
    without restarting the hub).
 5. `protocol` major differs → both sides refuse with code `protocol`; the hub options page shows
@@ -148,7 +151,12 @@ on demand instead).
 - `aibridge` is now a satellite (`packages/sat-aibridge`): permissions `storage` + host access for its content
   script and `fetchImage`; no `cookies`, `downloads`, `tts`, `declarativeNetRequest`.
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-aibridge-vY.zip`).
-- E2E can load the hub with any set of satellites (`E2E_SATS`), or a satellite alone (`hub: false`).
+- E2E can load the hub with any set of satellites (`E2E_SATS`), or a satellite alone (`hub: false`); suites:
+  `test/e2e/satellite.e2e.mjs` (pairing through both options pages, calls both ways, protocol mismatch, unpair),
+  `test/e2e/satellite-alone.e2e.mjs` (aibridge without the hub), and the aibridge suite in both build modes.
+- Files: `shared/src/protocol.js` (envelopes, `sendExternal`, `serveExternal`), `shared/src/satellite/runtime.js`
+  (remote `hub`), `shared/src/satellite/ctx.js` (remote `ctx`), `shared/src/satellite/{background,content,options,
+  offscreen}.js` (entries), `shared/src/viewtree.js`, `hub/src/core/satellites.js` (hub side).
 
 ## Open questions
 
@@ -164,3 +172,9 @@ on demand instead).
 4. **`ctx.core` in a satellite** is `{}` in v1 (the hub's core settings are not mirrored).
 5. **Events from hub to satellite** are limited to `meta.subscribe` types; forwarding `store:changed` to many
    satellites may need batching.
+6. **Chrome Web Store.** A satellite's `key` is a public key generated for development / zip installs; its private
+   key was never kept. Publishing on the Web Store gives a store-assigned ID: the hub's allowlist would then be
+   built from the store IDs (e.g. a `storeId` field next to `key`).
+7. **In-process / remote parity** is checked for `ctx` by a unit test (`shared/src/satellite/ctx.test.mjs`) against
+   a fixed key list; the hub's in-process `ctx` / `hub` objects are not unit-tested against it (they live in the
+   core entry files) — E2E covers both modes for aibridge (`HUB_EMBED=aibridge` build + default build).

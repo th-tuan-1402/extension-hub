@@ -1,6 +1,6 @@
 {
   "name": "@lens-hub/shared",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lens Hub: protocol, RPC, satellite runtime and UI helpers shared by the hub and its satellites (not an extension)",
   "type": "module",
   "private": true

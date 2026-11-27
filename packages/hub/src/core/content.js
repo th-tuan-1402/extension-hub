@@ -35,7 +35,8 @@ async function main() {
     for (const s of eventSubs[msg.type] ?? []) if (enabled(s.module)) Promise.resolve().then(() => s.fn(msg.payload)).catch(() => {});
     return false;
   });
-  tabHandlers.core = { openPanel: () => fab?.open() };
+  // pigReact: a satellite's ctx.pig.react, relayed by the hub service worker (core/satellites.js)
+  tabHandlers.core = { openPanel: () => fab?.open(), pigReact: (r) => fab?.react(r ?? null) };
   onSettings("core", (s) => {
     all.core = s;
     lookup.update(s);

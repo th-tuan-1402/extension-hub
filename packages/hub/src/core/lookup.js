@@ -17,6 +17,7 @@ import { call } from "./rpc.js";
 import { META } from "./registry.meta.js";
 import { setSettings } from "./settings.js";
 import { detectLang, langHint, LATIN_WORD } from "./lang.js";
+import { isViewTree, toNode } from "../../../shared/src/viewtree.js";
 
 const SENTENCE_END = /[。．！？!?\n]|\.(\s|$)/;
 const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false'])";
@@ -184,7 +185,8 @@ export function createLookup(initialCore, isEnabled = () => true) {
       Promise.resolve()
         .then(() => p.lookup(query))
         .then(
-          (node) => popup.fill(query.key, key, node ?? null),
+          // a provider may return a DOM node or a view-tree (JSON, packages/shared/src/viewtree.js)
+          (node) => popup.fill(query.key, key, isViewTree(node) ? toNode(node) : (node ?? null)),
           (e) => popup.fail(query.key, key, e),
         );
     }

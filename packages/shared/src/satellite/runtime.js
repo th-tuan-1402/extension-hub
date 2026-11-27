@@ -1,0 +1,207 @@
+// Remote adapter, service-worker side: runs ONE module as its own extension (a satellite) and gives it the
+// same `hub` object an in-process module gets (docs/MODULES.md › Background), backed by
+//   - the satellite's own chrome.storage / tabs / runtime for everything that belongs to it, and
+//   - external messages to the paired Lens Hub for the rest (other modules, pig, broadcasts to hub pages).
+// See docs/adr/0001-satellite-extensions.md. `chrome` is injected (fake in unit tests).
+import { PROTOCOL, PeerError, plain, sendExternal, serveExternal } from "../protocol.js";
+
+export const HUB_KEY = "sat:hub"; //            chrome.storage.local: the paired hub's extension ID
+export const PENDING_KEY = "sat:pendingHub"; // a hub that said hello and waits for the user's OK
+export const INTERNAL = "__sat"; //             module name of the runtime's own handlers (content / options → SW)
+
+/**
+ * @param {object} o
+ * @param {object} o.chrome        extension API (global chrome in the real thing)
+ * @param {object} o.meta          the module's meta.js
+ * @param {object} o.module        the module's background.js export ({ init?, handlers })
+ * @param {object} [o.offscreen]   offscreen caller (method, payload) => Promise (only when the module has offscreen work)
+ * @param {string} [o.hubId]       hub ID fixed at build time (HUB_ID): paired without asking
+ * @param {number} [o.timeoutMs]
+ */
+export function createSatellite({ chrome, meta, module, offscreen, hubId = "", timeoutMs }) {
+  const id = meta.id;
+  const skey = `m:${id}`;
+  const secretKey = `s:${id}`;
+  const version = chrome.runtime.getManifest?.().version ?? "0";
+  const handlers = module?.handlers ?? {};
+  let paired = hubId || null; // filled from storage by ready
+  let pending = null;
+
+  const ready = chrome.storage.local.get([HUB_KEY, PENDING_KEY]).then((r) => {
+    paired = hubId || r[HUB_KEY] || null;
+    pending = r[PENDING_KEY] || null;
+  });
+
+  const toHub = async (msg, opts) => {
+    await ready;
+    if (!paired) throw new PeerError("no-peer", "Lens Hub chưa được ghép nối với extension này");
+    return sendExternal(chrome, paired, msg, { timeoutMs, ...opts });
+  };
+
+  // ---------- settings / secrets of this module, in the satellite's own storage ----------
+
+  async function getSettings() {
+    return { ...meta.defaults, ...(await chrome.storage.sync.get(skey))[skey] };
+  }
+  async function setSettings(patch) {
+    const next = { ...(await getSettings()), ...patch };
+    const diff = {};
+    for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(meta.defaults?.[k])) diff[k] = v;
+    await chrome.storage.sync.set({ [skey]: diff });
+    return next;
+  }
+  const getSecret = async () => (await chrome.storage.local.get(secretKey))[secretKey] ?? {};
+  async function setSecret(patch) {
+    const next = { ...(await getSecret()), ...patch };
+    await chrome.storage.local.set({ [secretKey]: next });
+    return next;
+  }
+
+  /** Event to the satellite's own pages and content scripts (same envelope as the hub's). */
+  async function localBroadcast(type, payload) {
+    const msg = { hub: "event", type, payload };
+    chrome.runtime.sendMessage(msg)?.catch?.(() => {});
+    for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, msg)?.catch?.(() => {});
+  }
+
+  // ---------- the `hub` object handed to the module ----------
+
+  const hub = {
+    id,
+    offscreen: (method, payload) => (offscreen ? offscreen(method, payload) : Promise.reject(new Error(`${id}: no offscreen document`))),
+    callModule: async (mod, method, payload) => {
+      if (mod === id) {
+        const fn = handlers[method];
+        if (!fn) throw new Error(`no handler ${mod}.${method}`);
+        return fn(payload, {});
+      }
+      return toHub({ t: "call", mod, method, payload });
+    },
+    getSettings,
+    setSettings,
+    getSecret,
+    setSecret,
+    sendTab: (tabId, method, payload, frameId) =>
+      chrome.tabs.sendMessage(tabId, { hub: "tab", mod: id, method, payload }, frameId == null ? {} : { frameId }).then((r) => r?.result),
+    broadcast: async (type, payload) => {
+      await localBroadcast(type, payload);
+      toHub({ t: "broadcast", type, payload }).catch(() => {}); // no hub: local only
+    },
+    injectContent: (tabId) =>
+      chrome.scripting?.executeScript({ target: { tabId }, files: ["content.js"] }).catch(() => {}) ?? Promise.resolve(),
+  };
+
+  // ---------- pairing ----------
+
+  const hello = () => ({ role: "satellite", protocol: PROTOCOL, version, meta: plain(meta), capabilities: { subscribe: meta.subscribe ?? [] } });
+
+  async function sayHello() {
+    try {
+      return await toHub({ t: "hello", ...hello() });
+    } catch {
+      return null; // no hub, or not reachable: the module still runs on its own
+    }
+  }
+
+  async function accept(hub) {
+    if (!hub) throw new Error("không có Lens Hub nào đang chờ ghép nối");
+    paired = hub;
+    pending = null;
+    await chrome.storage.local.set({ [HUB_KEY]: hub });
+    await chrome.storage.local.remove(PENDING_KEY);
+    return sayHello();
+  }
+
+  // ---------- handlers for the satellite's own content scripts / options page ----------
+
+  /** Pairing changes only from the satellite's own extension pages (its options page, even when shown in a tab),
+   *  never from a content script running in a web page. */
+  const pageOnly = (sender) => {
+    if (!String(sender?.url ?? "").startsWith(`chrome-extension://${chrome.runtime.id}/`)) throw new Error("only the options page may change the pairing");
+  };
+
+  const internal = {
+    /** ctx.pig.react from a content script → the hub's pig in that tab. */
+    pig: (p, sender) => {
+      const tabId = sender?.tab?.id;
+      if (tabId == null) return false;
+      return toHub({ t: "pig", tabId, r: p?.r ?? null, seq: p?.seq ?? 0 }, { timeoutMs: 3000 }).then(() => true, () => false);
+    },
+    status: async () => {
+      await ready;
+      let link = "none";
+      if (paired) link = (await sayHello()) ? "open" : "unreachable";
+      return { id, version, protocol: PROTOCOL, hub: paired, fixed: !!hubId, pending, link };
+    },
+    accept: async (_, sender) => {
+      pageOnly(sender);
+      await ready;
+      await accept(pending);
+      return internal.status();
+    },
+    unpair: async (_, sender) => {
+      pageOnly(sender);
+      if (hubId) throw new Error("hub ID cố định lúc build (HUB_ID), không gỡ được");
+      paired = null;
+      await chrome.storage.local.remove(HUB_KEY);
+      return internal.status();
+    },
+  };
+
+  /** Lookup used by the satellite's runtime.onMessage router ({ hub: "call", mod, method }). */
+  function route(mod, method) {
+    if (mod === INTERNAL) return internal[method];
+    if (mod === id) return handlers[method];
+    return (payload) => toHub({ t: "call", mod, method, payload }); // ctx.callModule to a hub module
+  }
+
+  // ---------- messages from the hub ----------
+
+  const stopServing = serveExternal(chrome, {
+    accept: async (sender, msg) => {
+      await ready;
+      if (sender && sender === paired) return true;
+      // the hub waiting for the user's OK may open this options page (where the OK is given), nothing else
+      if (msg.t === "openOptions" && sender && sender === pending) return true;
+      if (msg.t === "hello" && msg.role === "hub" && sender && !hubId) {
+        // an unknown hub asks to pair: remember it; the user accepts on the options page
+        if (pending !== sender) {
+          pending = sender;
+          await chrome.storage.local.set({ [PENDING_KEY]: sender });
+        }
+      }
+      return false;
+    },
+    handlers: {
+      hello: () => hello(),
+      call: async (msg) => {
+        if (msg.mod !== id) throw new PeerError("no-handler", `${id}: no module ${msg.mod}`);
+        const fn = handlers[msg.method];
+        if (!fn) throw new PeerError("no-handler", `no handler ${id}.${msg.method}`);
+        return fn(msg.payload, { external: paired });
+      },
+      event: async (msg) => {
+        if (!(meta.subscribe ?? []).includes(msg.type)) return false;
+        await localBroadcast(msg.type, msg.payload);
+        return true;
+      },
+      openOptions: () => chrome.runtime.openOptionsPage?.().then(() => true),
+    },
+  });
+
+  // A hub paired from another context (options page) → greet it from here too.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes[HUB_KEY]) return;
+    paired = hubId || changes[HUB_KEY].newValue || null;
+    if (paired) sayHello();
+  });
+
+  try {
+    module?.init?.(hub);
+  } catch (e) {
+    console.error(`[Lens Hub ${id}] init`, e);
+  }
+  ready.then(() => paired && sayHello());
+
+  return { hub, route, internal, ready, sayHello, stop: stopServing, get paired() { return paired; }, get pending() { return pending; } };
+}

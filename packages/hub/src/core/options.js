@@ -76,6 +76,52 @@ async function renderLookup(el) {
 
 async function renderModules(el) {
   el.append(await moduleCard());
+  const sats = await satellitesCard();
+  if (sats) el.append(sats);
+}
+
+// ---------- satellite extensions (docs/adr/0001-satellite-extensions.md) ----------
+
+const SAT_STATE = {
+  open: "Đã kết nối",
+  pending: "Đã cài, chưa ghép nối — mở cài đặt của nó và bấm “Chấp nhận”",
+  absent: "Chưa cài",
+  old: "Khác phiên bản giao thức — cần cập nhật",
+};
+async function satellitesCard() {
+  const box = h("div", { "data-sats": "" });
+  async function draw() {
+    let list;
+    try {
+      list = await call("core", "satellites");
+    } catch (e) {
+      box.replaceChildren(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
+      return list;
+    }
+    box.replaceChildren(
+      ...list.map((s) => {
+        const state = s.paired ? "open" : s.error === "protocol" ? "old" : s.installed ? "pending" : "absent";
+        return ui.row(
+          s.title || META[s.mod]?.title || s.mod,
+          `${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
+          h(
+            "button",
+            { class: "btn", type: "button", disabled: !s.installed, dataset: { satOptions: s.mod, satState: state }, onclick: () => call("core", "satelliteOptions", { mod: s.mod }).catch((e) => flashSaved(e.message)) },
+            "Mở cài đặt",
+          ),
+        );
+      }),
+    );
+    return list;
+  }
+  const list = await draw();
+  if (!list?.length) return null;
+  return ui.card(
+    "Extension vệ tinh",
+    h("p", { class: "hint" }, "Module tách thành extension riêng: cài khi cần, quyền riêng, cập nhật riêng. Cài xong, ghép nối một lần ở trang cài đặt của extension đó."),
+    box,
+    h("div", { class: "row" }, h("span"), h("button", { class: "btn", type: "button", "data-sats-refresh": "", onclick: draw }, "Kiểm tra lại")),
+  );
 }
 
 async function renderFab(el) {

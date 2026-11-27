@@ -1,6 +1,6 @@
 // Lens Hub AI bridge — a small local process between the extension and an outside assistant.
 //
-//   node src/modules/aibridge/bridge/server.mjs            (port 8765, 127.0.0.1 only)
+//   node packages/sat-aibridge/src/bridge/server.mjs            (port 8765, 127.0.0.1 only)
 //
 //   extension  ── WebSocket ws://127.0.0.1:8765/ext ──▶  bridge  ◀── HTTP + token ──  assistant / cli.mjs
 //

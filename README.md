@@ -133,16 +133,21 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 ### Cầu nối AI
 
 Cho một trợ lý chạy ngoài trình duyệt (ví dụ Claude Code) hỏi Gemini qua khung chat bạn đang mở.
+Đây là **extension vệ tinh** (cài riêng khi cần): `dist-sat-aibridge/` khi build, `lens-hub-aibridge-vX.Y.Z.zip` khi phát hành.
 
-1. Chạy bridge trên máy: `node src/modules/aibridge/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
-2. Cài đặt › Chung › **Cầu nối AI** › bật **Nối với bridge** (công tắc riêng của máy này, không đồng bộ).
-3. Mở gemini.google.com; trang mở từ trước cần tải lại. Khung chat hiện trong danh sách ở trang cài đặt.
-4. Gửi câu hỏi: `node src/modules/aibridge/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
+1. Cài extension "Lens Hub · Cầu nối AI" (Load unpacked). Có Lens Hub thì ghép nối một lần: Lens Hub › Cài đặt ›
+   Chung › Module › **Extension vệ tinh** › **Mở cài đặt** → **Chấp nhận**. Không có Lens Hub vẫn chạy, chỉ thiếu chú heo.
+2. Chạy bridge trên máy: `node packages/sat-aibridge/src/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
+3. Trang cài đặt của extension vệ tinh › bật **Nối với bridge** (công tắc riêng của máy này, không đồng bộ).
+4. Mở gemini.google.com; trang mở từ trước cần tải lại. Khung chat hiện trong danh sách ở trang cài đặt.
+5. Gửi câu hỏi: `node packages/sat-aibridge/src/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
+
+Muốn gộp vào Lens Hub như trước (một extension): `HUB_EMBED=aibridge npm run build` (cài đặt nằm ở Cài đặt › Chung › Cầu nối AI).
 
 - Khi bật, trạng thái và nội dung khung chat được gửi tới bridge trên chính máy này; tắt **Gửi nội dung chat** thì chỉ gửi số câu hỏi / câu trả lời.
 - Bridge chỉ nhận extension (WebSocket từ `chrome-extension://`) và chỉ trả lời lệnh có token trong `~/.lens-hub/bridge-token`; trang web không gọi được.
 - Ô nhập đang có bản nháp thì lệnh hỏi bị từ chối, trừ khi thêm `--force`.
-- Chi tiết giao thức và API: [src/modules/aibridge/README.md](src/modules/aibridge/README.md).
+- Chi tiết giao thức và API: [packages/sat-aibridge/src/README.md](packages/sat-aibridge/src/README.md).
 
 ### Cài đặt, phím tắt, dữ liệu
 

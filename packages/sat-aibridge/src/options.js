@@ -55,7 +55,7 @@ export default {
       ui.card(
         "Kết nối trên máy này",
         ui.row("Nối với bridge", "Chỉ áp dụng cho máy này, không đồng bộ sang máy khác. Khi bật, trạng thái và nội dung khung chat được gửi tới bridge chạy trên chính máy này.", connect),
-        ui.row("Địa chỉ bridge", "Chạy bridge: node src/modules/aibridge/bridge/server.mjs (trong thư mục mã nguồn Lens Hub).", null),
+        ui.row("Địa chỉ bridge", "Chạy bridge: node packages/sat-aibridge/src/bridge/server.mjs (trong thư mục mã nguồn Lens Hub).", null),
         urlInput,
         h("div", { class: "row" }, h("div", { class: "row-text" }, statusLine), h("div", {}, h("button", { class: "btn", type: "button", "data-aib": "check", onclick: refresh }, "Kiểm tra kết nối"))),
       ),

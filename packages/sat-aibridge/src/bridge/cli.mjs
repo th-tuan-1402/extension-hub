@@ -1,6 +1,6 @@
 // Command-line client of the bridge (for people and for coding assistants).
 //
-//   node src/modules/aibridge/bridge/cli.mjs status
+//   node packages/sat-aibridge/src/bridge/cli.mjs status
 //   node …/cli.mjs sessions [--text]
 //   node …/cli.mjs ask [--session <sid>] [--kind glic|app] [--force] [--timeout 180] (--file prompt.txt | <text…>)
 //   node …/cli.mjs cmd <method> [--session <sid>] [<json payload>]      newChat | stop | turns | read | ping
@@ -26,7 +26,7 @@ async function api(method, path, body) {
   try {
     res = await fetch(base + path, { method, headers: { "x-lh-token": loadToken(), "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   } catch {
-    throw new Error(`bridge not reachable at ${base} — start it: node src/modules/aibridge/bridge/server.mjs`);
+    throw new Error(`bridge not reachable at ${base} — start it: node packages/sat-aibridge/src/bridge/server.mjs`);
   }
   const json = await res.json();
   if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);

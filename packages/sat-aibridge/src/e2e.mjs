@@ -1,10 +1,10 @@
 // aibridge end to end: a fake Gemini chat page (same tags / labels as the real one) ⇄ content script ⇄
 // service worker ⇄ a real bridge started in this process ⇄ the HTTP API an assistant would call.
 import { startBridge } from "./bridge/server.mjs";
-import { PORT_A } from "../../../../../test/e2e/harness.mjs";
+import { PORT_A } from "../../../test/e2e/harness.mjs";
 
 // The page streams "Echo: <prompt>" in three chunks, with a visible Stop button meanwhile.
-const CHAT = `<!doctype html><meta charset="utf-8"><title>Fake Gemini</title>
+export const CHAT = `<!doctype html><meta charset="utf-8"><title>Fake Gemini</title>
 <body style="font:16px sans-serif;padding:20px">
 <div id="log"></div>
 <div id="box" role="textbox" contenteditable="true" aria-label="Enter a prompt for Gemini" style="border:1px solid #888;min-height:24px;padding:6px"></div>
@@ -63,7 +63,7 @@ export default async function (h) {
     return null;
   };
   const sessions = async () => (await api("GET", "/sessions")).json;
-  const setConnect = (on) => h.sw.evaluate((v) => chrome.storage.local.set({ "s:aibridge": { connect: v } }), on);
+  const setConnect = (on) => h.swOf("aibridge").evaluate((v) => chrome.storage.local.set({ "s:aibridge": { connect: v } }), on);
 
   try {
     h.route("/fake-gemini", CHAT);
@@ -81,7 +81,7 @@ export default async function (h) {
     const first = await until(async () => (await sessions())[0]);
     h.check("aibridge: switch on → session reported", first?.kind === "app" && first.ready === true && first.title === "Fake Gemini" && first.responses === 0, JSON.stringify(first));
     const st = (await api("GET", "/status")).json;
-    h.check("aibridge: extension said hello", st.extensions[0]?.ext === h.extId && /^\d+\.\d+/.test(st.extensions[0].version), JSON.stringify(st));
+    h.check("aibridge: extension said hello", st.extensions[0]?.ext === h.extIdOf("aibridge") && /^\d+\.\d+/.test(st.extensions[0].version), JSON.stringify(st));
 
     // ---- ask: prompt typed, sent, streamed answer returned once settled ----
     const r1 = await api("POST", "/ask", { text: "xin chào Gemini, tóm tắt giúp tôi", timeoutSec: 20 });
@@ -200,7 +200,7 @@ export default async function (h) {
 
     // ---- options tab ----
     const opt = await h.ctx.newPage();
-    await opt.goto(`chrome-extension://${h.extId}/options.html#aibridge`);
+    await opt.goto(h.optionsUrl("aibridge"));
     await opt.waitForSelector('[data-aib="sessions"] .row', { timeout: 10000 }).catch(() => {});
     const status = await opt.$eval('[data-aib="status"]', (e) => e.textContent);
     const row = await opt.$eval('[data-aib="sessions"]', (e) => e.innerText);

@@ -2,6 +2,10 @@
 
 Lets an assistant outside the browser (Claude Code, a script) talk to an AI chat that is open in Chrome.
 
+Built as a **satellite extension** (`dist-sat-aibridge/`, docs/adr/0001-satellite-extensions.md): own permissions
+(`storage` + host access for its content script and `fetchImage`), own options page (pairing with Lens Hub + the
+page below). `HUB_EMBED=aibridge` builds it into the hub instead. The module code is the same either way.
+
 ```
 chat page ── port ──▶ service worker ── WebSocket ──▶ bridge (Node, 127.0.0.1:8765) ◀── HTTP + token ── assistant
 content.js            background.js                    bridge/server.mjs                 bridge/cli.mjs
@@ -21,15 +25,15 @@ content.js            background.js                    bridge/server.mjs        
 ## Run
 
 ```bash
-node src/modules/aibridge/bridge/server.mjs          # LH_BRIDGE_PORT=8765 by default
-node src/modules/aibridge/bridge/cli.mjs sessions
-node src/modules/aibridge/bridge/cli.mjs ask --file prompt.txt            # most recently active ready chat
-node src/modules/aibridge/bridge/cli.mjs ask --session 3fa2 --timeout 300 "short ASCII prompt"
-node src/modules/aibridge/bridge/cli.mjs cmd newChat --session 3fa2
-node src/modules/aibridge/bridge/cli.mjs events --since 0 --wait 25
+node packages/sat-aibridge/src/bridge/server.mjs          # LH_BRIDGE_PORT=8765 by default
+node packages/sat-aibridge/src/bridge/cli.mjs sessions
+node packages/sat-aibridge/src/bridge/cli.mjs ask --file prompt.txt            # most recently active ready chat
+node packages/sat-aibridge/src/bridge/cli.mjs ask --session 3fa2 --timeout 300 "short ASCII prompt"
+node packages/sat-aibridge/src/bridge/cli.mjs cmd newChat --session 3fa2
+node packages/sat-aibridge/src/bridge/cli.mjs events --since 0 --wait 25
 ```
 
-Then in the extension: options › Chung › Cầu nối AI › **Nối với bridge** (local secret `connect`, never
+Then in the extension: its options page (or, embedded, Lens Hub options › Chung › Cầu nối AI) › **Nối với bridge** (local secret `connect`, never
 synced). Pages opened before the switch pick it up without a reload; pages opened before the extension
 was (re)loaded need a reload.
 

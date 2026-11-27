@@ -50,7 +50,9 @@ changes.
 
 ## Before a commit
 
-1. `npm test` (unit) and `E2E_TMP=<folder with room> node test/e2e/run.mjs` (E2E loads `dist/`, so `npm run build` first).
+1. `npm test` (unit) and `E2E_TMP=<folder with room> node test/e2e/run.mjs` (E2E loads `dist/` and every built
+   `dist-sat-<id>/`, so `npm run build` first). When a satellite changed, also run its suite on the full build:
+   `HUB_OUT=dist-full HUB_EMBED=all node scripts/build.mjs && HUB_OUT=dist-full node test/e2e/run.mjs <id>`.
 2. `npm run bump -- <level>`.
 3. Commit; then `npm run build` again so `dist/` carries the new version.
 

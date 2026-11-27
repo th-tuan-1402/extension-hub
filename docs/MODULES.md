@@ -115,7 +115,8 @@ Used by `imagelink` (image → link in the clipboard).
 sideways to stay inside the viewport and flips below the pig near the top edge; it never opens the menu or changes
 dragging. `prefers-reduced-motion` gives a static icon and a static pose. Test hooks: `data-pose="thinking"` on the
 `.wrap` element of `lens-hub-fab`'s shadow root (absent when normal), `data-bubble="<state>"` on `.bubble` (`hidden` when none).
-Used by `aibridge` (see its README).
+Used by `aibridge` (see its README, `packages/sat-aibridge/src/`). From a satellite, `react` goes through the satellite's
+service worker to the hub (`pig` message, adr/0001); without a paired hub it does nothing.
 
 ### Lookup providers (the shared popup)
 

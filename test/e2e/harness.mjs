@@ -1,7 +1,9 @@
-// Shared E2E harness: launches Chromium with dist/ loaded, serves test pages on two origins.
+// Shared E2E harness: launches Chromium with the hub (dist/) and the built satellites (dist-sat-<id>/) loaded,
+// serves test pages on two origins.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
-import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { extIdFromKey } from "../../packages/shared/src/ext-id.mjs";
 import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
@@ -26,11 +28,21 @@ function findChromium() {
  * h.route(path, html | (url, req) => html | { status?, type?, body })   register a page / mock API on both origins
  * h.body(req)                            request body as a string (POST mocks)
  * h.urlA(path) / h.urlB(path)            absolute URLs
- * h.ctx, h.sw, h.extId                   Playwright context, service worker, extension id
+ * h.ctx, h.sw, h.extId                   Playwright context, the hub's service worker and extension id (null without hub)
+ * h.sats                                 { <module id>: { sw, extId } } satellites loaded (built dist-sat-<id>/)
+ * h.swOf(mod), h.extIdOf(mod)            service worker / extension id that owns a module (its satellite, else the hub)
+ * h.optionsUrl(mod)                      the options page of a module (hub page #mod, or the satellite's own page)
  * h.check(name, ok, detail)              record a result
  * h.popupText(frame)                     innerText of the lookup popup in a frame (or null)
  */
-export async function createHarness({ headed = false } = {}) {
+/**
+ * @param {object} [o]
+ * @param {boolean} [o.headed]
+ * @param {boolean} [o.hub=true]     load the hub (false: satellites alone)
+ * @param {string[]} [o.sats]        satellites to load (default: env E2E_SATS "a,b" | "none", else every built one)
+ * @param {boolean} [o.pair=true]    pair every satellite with the hub before the suite starts
+ */
+export async function createHarness({ headed = false, hub = true, sats, pair = true } = {}) {
   const routes = new Map();
   const handler = async (req, res) => {
     const url = new URL(req.url, "http://x");
@@ -54,6 +66,13 @@ export async function createHarness({ headed = false } = {}) {
   );
 
   const dist = resolve(process.env.HUB_OUT || "dist"); // same env as scripts/build.mjs
+  const envSats = process.env.E2E_SATS === "none" ? [] : process.env.E2E_SATS?.split(",").map((s) => s.trim()).filter(Boolean);
+  const satList = (sats ?? envSats ?? readdirSync("packages").filter((d) => d.startsWith("sat-")).map((d) => d.slice(4))).filter((id) =>
+    existsSync(`${dist}-sat-${id}/manifest.json`),
+  );
+  const satDirs = Object.fromEntries(satList.map((id) => [id, `${dist}-sat-${id}`]));
+  const satExt = Object.fromEntries(satList.map((id) => [id, extIdFromKey(JSON.parse(readFileSync(`${satDirs[id]}/manifest.json`, "utf8")).key)]));
+  const load = [...(hub ? [dist] : []), ...Object.values(satDirs)].join(",");
   // E2E_TMP = folder for the temporary Chrome profile (e.g. another drive when C: is short of space)
   const tmpBase = process.env.E2E_TMP || tmpdir();
   mkdirSync(tmpBase, { recursive: true });
@@ -62,19 +81,38 @@ export async function createHarness({ headed = false } = {}) {
     executablePath: findChromium(),
     headless: false,
     viewport: { width: 1280, height: 800 },
-    args: [...(headed ? [] : ["--headless=new"]), `--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+    args: [...(headed ? [] : ["--headless=new"]), `--disable-extensions-except=${load}`, `--load-extension=${load}`],
   });
-  let [sw] = ctx.serviceWorkers();
-  sw ??= await ctx.waitForEvent("serviceworker");
-  const extId = new URL(sw.url()).host;
+  const want = (hub ? 1 : 0) + satList.length;
+  while (ctx.serviceWorkers().length < want) await ctx.waitForEvent("serviceworker", { timeout: 15000 });
+  const hostOf = (w) => new URL(w.url()).host;
+  const satIds = new Set(Object.values(satExt));
+  const sw = hub ? ctx.serviceWorkers().find((w) => !satIds.has(hostOf(w))) : null;
+  const extId = sw ? hostOf(sw) : null;
+  const satsLoaded = Object.fromEntries(satList.map((id) => [id, { extId: satExt[id], sw: ctx.serviceWorkers().find((w) => hostOf(w) === satExt[id]) }]));
   await new Promise((r) => setTimeout(r, 500));
   for (const p of ctx.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
+  if (hub && pair) {
+    // what a user does once on each satellite's options page ("Chấp nhận"), done from the satellite's worker
+    for (const s of Object.values(satsLoaded)) await s.sw.evaluate((id) => chrome.storage.local.set({ "sat:hub": id }), extId);
+    for (let i = 0; i < 50 && satList.length; i++) {
+      const reg = await sw.evaluate(async () => (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {});
+      if (Object.values(satExt).every((x) => reg[x]?.paired)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  const swOf = (mod) => satsLoaded[mod]?.sw ?? sw;
+  const extIdOf = (mod) => satsLoaded[mod]?.extId ?? extId;
 
   const results = [];
   return {
     ctx,
     sw,
     extId,
+    sats: satsLoaded,
+    swOf,
+    extIdOf,
+    optionsUrl: (mod) => (satsLoaded[mod] ? `chrome-extension://${satsLoaded[mod].extId}/options.html` : `chrome-extension://${extId}/options.html#${mod}`),
     results,
     route: (path, html) => routes.set(path, html),
     body: (req) =>
@@ -119,9 +157,9 @@ export async function createHarness({ headed = false } = {}) {
         itemId,
       );
     },
-    /** Set a module's settings from the SW (same storage layout as src/core/settings.js). */
-    setSettings: (id, patch) =>
-      sw.evaluate(
+    /** Set a module's settings from the SW that owns it (same storage layout as core/settings.js); no owner → no-op. */
+    setSettings: async (id, patch) =>
+      swOf(id)?.evaluate(
         async ([k, p]) => {
           const cur = (await chrome.storage.sync.get(k))[k] ?? {};
           await chrome.storage.sync.set({ [k]: { ...cur, ...p } });

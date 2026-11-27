@@ -1,0 +1,194 @@
+// Satellite runtime ⇄ hub link (packages/hub/src/core/satellites.js) over a fake Chrome bus.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createSatellite, HUB_KEY, PENDING_KEY, INTERNAL } from "./runtime.js";
+import { createSatelliteLink, REGISTRY_KEY } from "../../../hub/src/core/satellites.js";
+import { createBus, tick } from "../test/fake-chrome.mjs";
+
+const HUB = "hubhubhubhubhubhubhubhubhubhubhu";
+const SAT = "satsatsatsatsatsatsatsatsatsatsa";
+const PAGE = { url: `chrome-extension://${SAT}/options.html`, tab: { id: 9 } }; // the options page, shown in a tab
+const meta = {
+  id: "demo",
+  title: "Demo",
+  defaults: { enabled: true, x: 1 },
+  subscribe: ["store:changed"],
+  annotationLayers: [{ id: "ja.demo", options: [{ type: "legend", items: () => [] }] }],
+};
+
+function setup({ hubId = "", pairNow = true, satTabs = [] } = {}) {
+  const bus = createBus();
+  const hubChrome = bus.makeChrome(HUB, { version: "0.13.0" });
+  const satChrome = bus.makeChrome(SAT, { version: "1.2.3", tabs: satTabs });
+  const hubCalls = [];
+  const hubBroadcasts = [];
+  const hubModules = {
+    store: { list: (p, sender) => (hubCalls.push({ p, sender }), [{ id: 1, collection: p.collection }]) },
+  };
+  const link = createSatelliteLink({
+    chrome: hubChrome,
+    satellites: { demo: SAT },
+    handler: (mod, method) => hubModules[mod]?.[method],
+    broadcast: async (type, payload) => hubBroadcasts.push({ type, payload }),
+    version: "0.13.0",
+    timeoutMs: 500,
+  });
+  const satCalls = [];
+  let hubObj = null;
+  const module = {
+    init: (h) => (hubObj = h),
+    handlers: { status: (p, sender) => (satCalls.push({ p, sender }), { ok: true, p }) },
+  };
+  const sat = createSatellite({ chrome: satChrome, meta, module, hubId, timeoutMs: 500 });
+  return { bus, hubChrome, satChrome, link, sat, hubObj: () => hubObj, hubCalls, hubBroadcasts, satCalls, pairNow };
+}
+
+async function paired(s) {
+  await s.link.greetAll(); // unknown hub → pending on the satellite
+  await s.sat.internal.accept(undefined, PAGE); // the click on the satellite's options page
+  await tick(5);
+}
+
+test("first hello from the hub is only pending; the hub sees the satellite as installed but not paired", async () => {
+  const s = setup();
+  const [r] = await s.link.greetAll();
+  assert.equal(r.installed, true);
+  assert.equal(r.paired, false);
+  assert.equal(r.error, "not-paired");
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], HUB);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], undefined);
+  const st = await s.sat.internal.status();
+  assert.deepEqual([st.hub, st.pending, st.link], [null, HUB, "none"]);
+});
+
+test("accepting on the options page pairs both sides; meta reaches the hub without functions", async () => {
+  const s = setup();
+  await paired(s);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB);
+  const reg = s.hubChrome.storage.local.data[REGISTRY_KEY][SAT];
+  assert.equal(reg.paired, true);
+  assert.equal(reg.id, "demo");
+  assert.equal(reg.title, "Demo");
+  assert.equal(reg.version, "1.2.3");
+  assert.deepEqual(reg.subscribe, ["store:changed"]);
+  assert.deepEqual(reg.meta.annotationLayers[0].options[0], { type: "legend" });
+  const [again] = await s.link.greetAll();
+  assert.equal(again.paired, true);
+  assert.equal((await s.sat.internal.status()).link, "open");
+});
+
+test("pairing cannot be changed from a content script", async () => {
+  const s = setup();
+  await s.link.greetAll();
+  await assert.rejects(s.sat.internal.accept(undefined, { tab: { id: 3 }, url: "https://evil.example/" }), /options page/);
+  await assert.rejects(s.sat.internal.unpair(undefined, { tab: { id: 3 }, url: "https://evil.example/" }), /options page/);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], undefined);
+});
+
+test("satellite → hub module (hub.callModule and the content route) and hub → satellite module", async () => {
+  const s = setup();
+  await paired(s);
+  assert.deepEqual(await s.hubObj().callModule("store", "list", { collection: "x" }), [{ id: 1, collection: "x" }]);
+  assert.equal(s.hubCalls[0].sender.external, SAT);
+  assert.equal(s.hubCalls[0].sender.module, "demo");
+  assert.deepEqual(await s.sat.route("store", "list")({ collection: "y" }), [{ id: 1, collection: "y" }]);
+  await assert.rejects(s.hubObj().callModule("nothere", "x"), (e) => e.code === "no-handler");
+  // own module: in-process, no hop
+  assert.deepEqual(await s.hubObj().callModule("demo", "status", 1), { ok: true, p: 1 });
+  // hub → satellite
+  assert.deepEqual(await s.link.call("demo", "status", { a: 1 }), { ok: true, p: { a: 1 } });
+  assert.deepEqual(s.satCalls.at(-1).sender, { external: HUB });
+});
+
+test("broadcast from the satellite reaches its own contexts and the hub", async () => {
+  const s = setup({ satTabs: [7] });
+  await paired(s);
+  await s.hubObj().broadcast("demo:activity", { phase: "sent" });
+  await tick(5);
+  assert.deepEqual(s.satChrome.sent.at(-1), { hub: "event", type: "demo:activity", payload: { phase: "sent" } });
+  assert.equal(s.satChrome.tabMsgs.at(-1).tabId, 7);
+  assert.deepEqual(s.hubBroadcasts, [{ type: "demo:activity", payload: { phase: "sent" } }]);
+});
+
+test("pig: a reaction goes to the hub content of that tab (top frame); an older one is dropped", async () => {
+  const s = setup();
+  await paired(s);
+  assert.equal(await s.sat.internal.pig({ r: { pose: "thinking" }, seq: 2 }, { tab: { id: 5 } }), true);
+  assert.deepEqual(s.hubChrome.tabMsgs.at(-1), { tabId: 5, msg: { hub: "tab", mod: "core", method: "pigReact", payload: { pose: "thinking" } }, opts: { frameId: 0 } });
+  const before = s.hubChrome.tabMsgs.length;
+  await s.sat.internal.pig({ r: { pose: null }, seq: 1 }, { tab: { id: 5 } });
+  assert.equal(s.hubChrome.tabMsgs.length, before, "seq 1 after seq 2 is stale");
+  assert.equal(await s.sat.internal.pig({ r: null }, {}), false, "no tab → nothing");
+});
+
+test("hub events reach a satellite only for subscribed types", async () => {
+  const s = setup({ satTabs: [] });
+  await paired(s);
+  s.link.forward("store:changed", { ids: [1] });
+  s.link.forward("other:thing", {});
+  await tick(10);
+  const events = s.satChrome.sent.filter((m) => m.hub === "event");
+  assert.deepEqual(events, [{ hub: "event", type: "store:changed", payload: { ids: [1] } }]);
+});
+
+test("without a hub the satellite still runs: own calls work, hub features fail softly", async () => {
+  const bus = createBus();
+  const satChrome = bus.makeChrome(SAT);
+  let hub;
+  const sat = createSatellite({ chrome: satChrome, meta, module: { init: (h) => (hub = h), handlers: { status: () => "ok" } }, timeoutMs: 100 });
+  await sat.ready;
+  assert.equal(await hub.callModule("demo", "status"), "ok");
+  await assert.rejects(hub.callModule("store", "list", {}), (e) => e.code === "no-peer");
+  await hub.broadcast("demo:activity", {}); // no throw
+  assert.equal(await sat.internal.pig({ r: {} }, { tab: { id: 1 } }), false);
+  assert.equal((await sat.internal.status()).link, "none");
+  assert.deepEqual(await hub.getSettings(), { enabled: true, x: 1 });
+  await hub.setSettings({ x: 2 });
+  assert.deepEqual(satChrome.storage.sync.data["m:demo"], { x: 2 }, "only the diff is stored");
+  await hub.setSecret({ token: "t" });
+  assert.deepEqual(satChrome.storage.local.data["s:demo"], { token: "t" });
+});
+
+test("a paired hub that went away: calls fail with no-peer, status says unreachable", async () => {
+  const s = setup();
+  await paired(s);
+  s.bus.kill(HUB);
+  await assert.rejects(s.hubObj().callModule("store", "list", {}), (e) => e.code === "no-peer");
+  assert.equal((await s.sat.internal.status()).link, "unreachable");
+});
+
+test("strangers are refused on both sides", async () => {
+  const s = setup();
+  await paired(s);
+  const evil = s.bus.makeChrome("evilevilevilevilevilevilevilevil");
+  assert.equal((await evil.runtime.sendMessage(SAT, { lh: 1, t: "call", mod: "demo", method: "status" })).code, "not-paired");
+  assert.equal((await evil.runtime.sendMessage(HUB, { lh: 1, t: "call", mod: "store", method: "list" })).code, "not-paired");
+  assert.equal((await evil.runtime.sendMessage(HUB, { lh: 1, t: "pig", tabId: 1, r: {} })).code, "not-paired");
+  assert.equal(s.satCalls.length, 0);
+  assert.equal(s.hubCalls.length, 0);
+  // a second hub saying hello does not take over a paired satellite
+  const other = s.bus.makeChrome("otherhubotherhubotherhubotherhub");
+  assert.equal((await other.runtime.sendMessage(SAT, { lh: 1, t: "hello", role: "hub" })).code, "not-paired");
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB);
+});
+
+test("HUB_ID fixed at build time: paired without asking, cannot be unpaired", async () => {
+  const s = setup({ hubId: HUB });
+  await s.sat.ready;
+  const [r] = await s.link.greetAll();
+  assert.equal(r.paired, true);
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], undefined);
+  await assert.rejects(s.sat.internal.unpair(undefined, PAGE), /cố định/);
+});
+
+test("the hub can open the satellite's options page; routes of the runtime itself", async () => {
+  const s = setup();
+  await paired(s);
+  await s.link.openOptions("demo");
+  assert.equal(s.satChrome.openedOptions, 1);
+  assert.equal(typeof s.sat.route(INTERNAL, "status"), "function");
+  assert.equal(s.sat.route("demo", "nope"), undefined);
+  const list = await s.link.list();
+  assert.equal(list[0].mod, "demo");
+  assert.equal(list[0].ext, SAT);
+});

@@ -1,0 +1,40 @@
+// Satellite service worker entry. `lh:module/*` is the module folder of this satellite (scripts/build.mjs).
+/* global __LH_HUB_ID__ */
+import meta from "lh:module/meta";
+import module from "lh:module/background";
+import { serve } from "../rpc.js";
+import { createSatellite } from "./runtime.js";
+
+const OFFSCREEN_URL = "offscreen.html";
+let creating = null;
+
+async function offscreen(method, payload) {
+  const docs = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [chrome.runtime.getURL(OFFSCREEN_URL)] });
+  if (!docs.length) {
+    creating ??= chrome.offscreen
+      .createDocument({ url: OFFSCREEN_URL, reasons: meta.offscreenReasons?.length ? meta.offscreenReasons : ["WORKERS"], justification: `Lens Hub ${meta.id}` })
+      .finally(() => (creating = null));
+    await creating;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await chrome.runtime.sendMessage({ hub: "off", mod: meta.id, method, payload });
+      if (res === undefined) throw new Error(`offscreen ${meta.id}.${method}: no response`);
+      if (res.error) throw new Error(res.error);
+      return res.result;
+    } catch (e) {
+      if (attempt >= 20 || !/Receiving end does not exist/.test(String(e?.message))) throw e;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
+const sat = createSatellite({
+  chrome,
+  meta,
+  module,
+  offscreen: meta.offscreenReasons?.length ? offscreen : null,
+  hubId: typeof __LH_HUB_ID__ === "string" ? __LH_HUB_ID__ : "",
+});
+
+serve("call", (mod, method) => sat.route(mod, method));

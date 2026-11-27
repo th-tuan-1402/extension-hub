@@ -1,0 +1,12 @@
+# gitleaks config for Lens Hub: default rules + documented false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known false positives"
+# Satellite manifests carry `key` = the base64 RSA PUBLIC key (SubjectPublicKeyInfo) that pins the extension ID
+# (docs/adr/0001-satellite-extensions.md). It is public by design; no private key exists in or outside the repo.
+regexTarget = "line"
+regexes = ['''^\s*"key": "MII[A-Za-z0-9+/=]+",?$''']
+paths = ['''packages/sat-[a-z0-9-]+/manifest\.json''']
+condition = "AND"

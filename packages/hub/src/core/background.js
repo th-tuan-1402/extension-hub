@@ -1,8 +1,14 @@
-// Service worker: thin router. Module logic lives in src/modules/<id>/background.js.
+// Service worker: thin router. Module logic lives in packages/hub/src/modules/<id>/background.js; modules that run
+// as satellite extensions are reached through ./satellites.js (docs/adr/0001-satellite-extensions.md).
+/* global __LH_SATELLITES__ */
 import { BACKGROUND } from "./registry.background.js";
 import { META } from "./registry.meta.js";
 import { serve } from "./rpc.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
+import { createSatelliteLink } from "./satellites.js";
+
+/** { <module id>: <extension id> } of the satellites built next to this hub (scripts/build.mjs). */
+const SATELLITES = typeof __LH_SATELLITES__ === "object" && __LH_SATELLITES__ ? __LH_SATELLITES__ : {};
 
 // ---------- offscreen document (one per extension, shared by modules) ----------
 
@@ -47,15 +53,22 @@ async function offscreen(mod, method, payload) {
 
 // ---------- the `hub` object handed to every module background ----------
 
+async function localBroadcast(type, payload) {
+  const msg = { hub: "event", type, payload };
+  chrome.runtime.sendMessage(msg).catch(() => {});
+  for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, msg).catch(() => {});
+}
+
 function hubFor(id) {
   return {
     id,
     offscreen: (method, payload) => offscreen(id, method, payload),
-    /** Call another module's background handler in-process (no messaging; sender is empty). */
+    /** Call another module's background handler: in-process (sender is empty), or in its satellite. */
     callModule: async (mod, method, payload) => {
-      const fn = modules[mod]?.handlers?.[method];
-      if (!fn) throw new Error(`no handler ${mod}.${method}`);
-      return fn(payload, {});
+      const fn = local(mod, method);
+      if (fn) return fn(payload, {});
+      if (satellites.has(mod)) return satellites.call(mod, method, payload);
+      throw new Error(`no handler ${mod}.${method}`);
     },
     getSettings: () => getSettings(id),
     setSettings: (patch) => setSettings(id, patch),
@@ -66,11 +79,11 @@ function hubFor(id) {
       chrome.tabs
         .sendMessage(tabId, { hub: "tab", mod: id, method, payload }, frameId == null ? {} : { frameId })
         .then((r) => r?.result),
-    /** Event to every extension page and every tab's content scripts: ctx.onEvent / api.onEvent. */
+    /** Event to every extension page and every tab's content scripts (ctx.onEvent / api.onEvent), and to the
+     *  satellites that subscribed to this type. */
     broadcast: async (type, payload) => {
-      const msg = { hub: "event", type, payload };
-      chrome.runtime.sendMessage(msg).catch(() => {});
-      for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, msg).catch(() => {});
+      await localBroadcast(type, payload);
+      satellites.forward(type, payload);
     },
     /** Inject the content script into frames that don't have it yet (tabs opened before install). */
     injectContent: (tabId) =>
@@ -87,10 +100,21 @@ const core = {
     openOptions: (payload) =>
       chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${payload?.tab ? "#" + payload.tab : ""}`) }),
     ping: () => "pong",
+    /** Options › Module: the satellites built for this hub, installed / paired or not. */
+    satellites: () => satellites.list(),
+    satelliteOptions: ({ mod }) => satellites.openOptions(mod),
   },
 };
 
 const modules = { core, ...BACKGROUND };
+const local = (mod, method) => modules[mod]?.handlers?.[method];
+const satellites = createSatelliteLink({
+  chrome,
+  satellites: SATELLITES,
+  handler: local,
+  broadcast: localBroadcast, // a satellite's broadcast reaches hub pages and tabs (not sent back to satellites)
+  version: chrome.runtime.getManifest().version,
+});
 for (const [id, m] of Object.entries(modules)) {
   try {
     m.init?.(hubFor(id));
@@ -99,7 +123,8 @@ for (const [id, m] of Object.entries(modules)) {
   }
 }
 
-serve("call", (mod, method) => modules[mod]?.handlers?.[method]);
+serve("call", (mod, method) => local(mod, method) ?? (satellites.has(mod) ? (payload) => satellites.call(mod, method, payload) : undefined));
+satellites.greetAll().catch(() => {}); // every service-worker start: who is installed / paired now
 
 // Toolbar button → open the floating menu panel in the top frame.
 chrome.action.onClicked.addListener((tab) => {
