@@ -1,6 +1,6 @@
 {
   "name": "@lens-hub/sat-aibridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Lens Hub satellite: Cầu nối AI — watches Gemini chats and bridges them to a local assistant",
   "type": "module",
   "private": true

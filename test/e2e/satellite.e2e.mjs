@@ -33,6 +33,12 @@ export default async function (h) {
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
   const btn = await opt.waitForSelector(`[data-sat-options="${mod}"]`, { timeout: 8000 }).catch(() => null);
   h.check("hub options: the satellite shows as connected", (await btn?.getAttribute("data-sat-state")) === "open");
+  const icon = await opt.$eval(`[data-sat-icon="${mod}"]`, (e) => e.complete && e.naturalWidth === 48).catch(() => false);
+  h.check("hub options: the satellite's own icon is shown on its row", icon === true);
+  // the satellite's toolbar icon is its own picture, not the hub's
+  const bytes = (ext) => opt.evaluate(async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer()).join(","), `chrome-extension://${ext}/icons/active-16.png`).catch(() => "x");
+  const ownIcon = await sat.sw.evaluate(async () => new Uint8Array(await (await fetch(chrome.runtime.getURL(chrome.runtime.getManifest().action.default_icon["16"]))).arrayBuffer()).join(","));
+  h.check("satellite: its toolbar action has its own icon (differs from the hub's)", ownIcon.length > 100 && ownIcon !== (await bytes(h.extId)), String(ownIcon.length));
   const opened = h.ctx.waitForEvent("page", { timeout: 8000 }).catch(() => null);
   await btn?.click();
   const satPage = await opened;

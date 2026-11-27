@@ -102,7 +102,7 @@ async function satellitesCard() {
       ...list.map((s) => {
         const state = s.paired ? "open" : s.error === "protocol" ? "old" : s.installed ? "pending" : "absent";
         return ui.row(
-          s.title || META[s.mod]?.title || s.mod,
+          [h("img", { src: `satellites/${s.mod}.png`, width: 20, height: 20, alt: "", "data-sat-icon": s.mod, style: { verticalAlign: "-4px", marginRight: "6px" } }), s.title || META[s.mod]?.title || s.mod],
           `${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
           h(
             "button",

@@ -166,7 +166,7 @@ Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full`
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
 | `npm run bump -- patch|minor|major [--pkg sat-<id>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
 | `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` (và một zip cho mỗi vệ tinh) vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
-| `npm run icons` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`) |
+| `npm run icons [-- hub|sats]` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`), và icon của từng vệ tinh từ `packages/sat-<id>/icon.mjs` (Cầu nối AI: heo tím–xanh lơ đeo kính HUD) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 
 ```

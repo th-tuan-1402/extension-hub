@@ -155,6 +155,14 @@ async function buildHub() {
   for (const f of ["offscreen.html", "options.html"]) copyFileSync(`${HUB}/src/core/${f}`, `${out}/${f}`);
   copyFileSync(`${SHARED}/options.css`, `${out}/options.css`);
   cpSync(`${HUB}/icons`, `${out}/icons`, { recursive: true });
+  // each separate satellite's icon, for its row in Options › Module › Extension vệ tinh
+  for (const id of Object.keys(satIds)) {
+    const icon = `packages/sat-${id}/icons/active-48.png`;
+    if (existsSync(icon)) {
+      mkdirSync(`${out}/satellites`, { recursive: true });
+      copyFileSync(icon, `${out}/satellites/${id}.png`);
+    }
+  }
   copyFileSync("THIRD_PARTY_NOTICES.md", `${out}/THIRD_PARTY_NOTICES.md`);
   for (const [id, h] of Object.entries(hooks)) {
     const outDir = resolve(`${out}/modules/${id}`);
