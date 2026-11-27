@@ -77,19 +77,32 @@ uses degrades to a no-op (`pig`, `broadcast` to hub) or a rejected promise (`cal
 1. Satellites have a fixed ID (`key` in their manifest — public key only, no private key is kept or needed).
    The hub build reads them and gets the allowlist `SATELLITES = { <module id>: <extension id> }`; the hub
    manifest gets `externally_connectable.ids` = those IDs.
-2. Hub service worker start (every wake-up) → `hello` to each known satellite. Absent ones are marked
-   `installed: false`. Known satellites are stored in `chrome.storage.local` `core:satellites`
-   (`{ [extId]: { id, title, version, protocol, capabilities, seen, paired } }`).
-3. A satellite accepts messages **only from its paired hub**. The hub ID is not fixed (an unpacked hub's ID
-   depends on its folder; adding a `key` to the hub would change the ID of every existing install and lose its
-   data — see open questions), so pairing is explicit:
-   - build-time `HUB_ID=<id>` pre-pairs (used by E2E and by people who pin the hub ID), else
-   - the first `hello` from an unknown hub is stored as *pending*; the satellite's options page shows
-     "Lens Hub <id> muốn kết nối" with **Chấp nhận** — a click in the satellite's own page, which another
-     extension cannot fake. Accepting stores `sat:hub` in `chrome.storage.local` and sends `hello` back.
-     The runtime accepts `accept` / `unpair` only from the satellite's own extension pages (`sender.url` starts with
-     `chrome-extension://<own id>/`), never from its content scripts. The pending hub may send one thing before the
-     OK: `openOptions` (the hub's "Mở cài đặt" button opens the page where the OK is given).
+2. Hub service worker start (every wake-up, plus retries 2 s and 8 s later) and `runtime.onInstalled` → `hello` to
+   each known satellite. While one is not paired, an alarm (`core:satellites`) greets again every minute (installed,
+   unpaired) or every 5 minutes (not installed); it is cleared when all are paired. Known satellites are stored in
+   `chrome.storage.local` `core:satellites` (`{ [extId]: { id, title, version, protocol, capabilities, seen, paired } }`).
+   A satellite cannot find the hub on its own (the hub ID is not fixed), so the hub's hello is what pairs it.
+3. A satellite accepts messages **only from its paired hub**. Pairing (decision revised 2026-11-27, round 2):
+   - build-time `HUB_ID=<id>` pins the hub: no other hub is ever accepted, no unpairing;
+   - **trust on first use (TOFU):** with no hub paired, the first `hello` with `role: "hub"` is accepted and stored
+     as `sat:hub` at once — no click. The runtime sets the paired ID before any `await`, so two hubs racing cannot
+     both win;
+   - a **different** hub later never replaces it silently: it is stored as *pending* (`sat:pendingHub`), the toolbar
+     icon shows a red **"!"** badge, and the satellite's options page shows "Một Lens Hub khác <id> muốn kết nối" with
+     **Chấp nhận** (a click in the satellite's own page, which another extension cannot fake);
+   - the options page shows the paired hub ID and **Hủy ghép nối**. After an unpair, `sat:noAuto` is set: the next
+     hub is pending too (otherwise the hub's next hello would re-pair it within a minute and the button would mean
+     nothing) until the user accepts one;
+   - `accept` / `unpair` are taken only from the satellite's own extension pages (`sender.url` starts with
+     `chrome-extension://<own id>/`), never from its content scripts. The pending hub may send one thing: `openOptions`.
+
+   **Why TOFU.** The explicit OK of round 1 was missed in real use (the satellite sat at `sat:pendingHub`, the pig
+   never reacted). The hub ID cannot be pinned without changing the ID of existing installs (open question 1).
+   **Residual risk:** a malicious extension that is already installed and greets a freshly installed satellite before
+   Lens Hub does becomes its hub: it could call the satellite's handlers (e.g. aibridge `status`, `setConnect`) and
+   receive its broadcasts. It needs to know the satellite's ID and to be installed first; the user sees the paired hub
+   ID on the satellite's page, and Lens Hub then shows the satellite as "chưa ghép nối". A real Lens Hub greeting
+   later never takes over silently. `HUB_ID` at build time removes the risk for people who pin their hub.
 4. Satellite service worker start → `hello` to its paired hub (so a satellite installed after the hub shows up
    without restarting the hub).
 5. `protocol` major differs → both sides refuse with code `protocol`; the hub options page shows

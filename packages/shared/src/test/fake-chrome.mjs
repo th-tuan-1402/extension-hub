@@ -41,6 +41,14 @@ export function createBus() {
       sent: [], // runtime.sendMessage inside this extension
       tabMsgs: [], // tabs.sendMessage
       openedOptions: 0,
+      badge: "",
+      alarms: {},
+      action: {
+        setBadgeText: async ({ text }) => {
+          chrome.badge = text;
+        },
+        setBadgeBackgroundColor: async () => {},
+      },
       runtime: {
         id: extId,
         getManifest: () => ({ version }),
@@ -57,6 +65,8 @@ export function createBus() {
           chrome.openedOptions++;
         },
       },
+      scripting: { executeScript: async (o) => (chrome.injected.push(o), [{}]) },
+      injected: [],
       tabs: {
         query: async () => tabs.map((id) => ({ id })),
         sendMessage: async (tabId, msg, opts) => {

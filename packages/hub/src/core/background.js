@@ -5,7 +5,7 @@ import { BACKGROUND } from "./registry.background.js";
 import { META } from "./registry.meta.js";
 import { serve } from "./rpc.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
-import { createSatelliteLink } from "./satellites.js";
+import { createSatelliteLink, ALARM as SATELLITE_ALARM } from "./satellites.js";
 
 /** { <module id>: <extension id> } of the satellites built next to this hub (scripts/build.mjs). */
 const SATELLITES = typeof __LH_SATELLITES__ === "object" && __LH_SATELLITES__ ? __LH_SATELLITES__ : {};
@@ -124,7 +124,13 @@ for (const [id, m] of Object.entries(modules)) {
 }
 
 serve("call", (mod, method) => local(mod, method) ?? (satellites.has(mod) ? (payload) => satellites.call(mod, method, payload) : undefined));
-satellites.greetAll().catch(() => {}); // every service-worker start: who is installed / paired now
+// Every service-worker start, and twice more shortly after (a satellite installed together with the hub may not be
+// reachable yet): who is installed / paired now. A new satellite pairs itself on the hub's first hello.
+const watchSatellites = () => satellites.watch().catch(() => {});
+watchSatellites();
+setTimeout(watchSatellites, 2000);
+setTimeout(watchSatellites, 8000);
+chrome.alarms?.onAlarm.addListener((a) => a.name === SATELLITE_ALARM && watchSatellites());
 
 // Toolbar button → open the floating menu panel in the top frame.
 chrome.action.onClicked.addListener((tab) => {
@@ -135,4 +141,5 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.runtime.openOptionsPage();
+  watchSatellites();
 });

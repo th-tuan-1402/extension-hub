@@ -7,6 +7,7 @@ import { PROTOCOL, PeerError, plain, sendExternal, serveExternal } from "../prot
 
 export const HUB_KEY = "sat:hub"; //            chrome.storage.local: the paired hub's extension ID
 export const PENDING_KEY = "sat:pendingHub"; // a hub that said hello and waits for the user's OK
+export const NO_AUTO_KEY = "sat:noAuto"; //     set by "Hủy ghép nối": the next hub needs the user's OK again
 export const INTERNAL = "__sat"; //             module name of the runtime's own handlers (content / options → SW)
 
 /**
@@ -17,8 +18,9 @@ export const INTERNAL = "__sat"; //             module name of the runtime's own
  * @param {object} [o.offscreen]   offscreen caller (method, payload) => Promise (only when the module has offscreen work)
  * @param {string} [o.hubId]       hub ID fixed at build time (HUB_ID): paired without asking
  * @param {number} [o.timeoutMs]
+ * @param {(hubId) => void} [o.onPaired]   called when a hub becomes the paired one (e.g. inject content scripts)
  */
-export function createSatellite({ chrome, meta, module, offscreen, hubId = "", timeoutMs }) {
+export function createSatellite({ chrome, meta, module, offscreen, hubId = "", timeoutMs, onPaired }) {
   const id = meta.id;
   const skey = `m:${id}`;
   const secretKey = `s:${id}`;
@@ -26,10 +28,24 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
   const handlers = module?.handlers ?? {};
   let paired = hubId || null; // filled from storage by ready
   let pending = null;
+  let noAuto = false;
 
-  const ready = chrome.storage.local.get([HUB_KEY, PENDING_KEY]).then((r) => {
+  /** "!" on the toolbar icon while a different hub waits for the user's OK. */
+  const badge = () => {
+    const on = !!pending && pending !== paired;
+    try {
+      chrome.action?.setBadgeText?.({ text: on ? "!" : "" })?.catch?.(() => {});
+      if (on) chrome.action?.setBadgeBackgroundColor?.({ color: "#d93025" })?.catch?.(() => {});
+    } catch {
+      /* no action API */
+    }
+  };
+
+  const ready = chrome.storage.local.get([HUB_KEY, PENDING_KEY, NO_AUTO_KEY]).then((r) => {
     paired = hubId || r[HUB_KEY] || null;
     pending = r[PENDING_KEY] || null;
+    noAuto = !!r[NO_AUTO_KEY];
+    badge();
   });
 
   const toHub = async (msg, opts) => {
@@ -103,12 +119,24 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
     }
   }
 
+  /** Make `hub` the paired one. `paired` is set before any await, so two hellos racing cannot both win. */
+  async function pairWith(hub) {
+    paired = hub;
+    if (pending === hub) pending = null;
+    noAuto = false;
+    badge();
+    await chrome.storage.local.set({ [HUB_KEY]: hub });
+    await chrome.storage.local.remove([PENDING_KEY, NO_AUTO_KEY]);
+    try {
+      onPaired?.(hub);
+    } catch {
+      /* best effort */
+    }
+  }
+
   async function accept(hub) {
     if (!hub) throw new Error("không có Lens Hub nào đang chờ ghép nối");
-    paired = hub;
-    pending = null;
-    await chrome.storage.local.set({ [HUB_KEY]: hub });
-    await chrome.storage.local.remove(PENDING_KEY);
+    await pairWith(hub);
     return sayHello();
   }
 
@@ -131,7 +159,7 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
       await ready;
       let link = "none";
       if (paired) link = (await sayHello()) ? "open" : "unreachable";
-      return { id, version, protocol: PROTOCOL, hub: paired, fixed: !!hubId, pending, link };
+      return { id, version, protocol: PROTOCOL, hub: paired, fixed: !!hubId, pending: pending !== paired ? pending : null, link, auto: !noAuto };
     },
     accept: async (_, sender) => {
       pageOnly(sender);
@@ -143,6 +171,9 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
       pageOnly(sender);
       if (hubId) throw new Error("hub ID cố định lúc build (HUB_ID), không gỡ được");
       paired = null;
+      noAuto = true; // the user said no: the next hub asks first instead of pairing by itself
+      badge();
+      await chrome.storage.local.set({ [NO_AUTO_KEY]: true });
       await chrome.storage.local.remove(HUB_KEY);
       return internal.status();
     },
@@ -164,9 +195,15 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
       // the hub waiting for the user's OK may open this options page (where the OK is given), nothing else
       if (msg.t === "openOptions" && sender && sender === pending) return true;
       if (msg.t === "hello" && msg.role === "hub" && sender && !hubId) {
-        // an unknown hub asks to pair: remember it; the user accepts on the options page
+        // Trust on first use: with no hub paired (and pairing not refused by the user), the first Lens Hub that
+        // greets is paired at once. Any other hub later only becomes pending: the user decides (badge "!").
+        if (!paired && !noAuto) {
+          await pairWith(sender);
+          return true;
+        }
         if (pending !== sender) {
           pending = sender;
+          badge();
           await chrome.storage.local.set({ [PENDING_KEY]: sender });
         }
       }

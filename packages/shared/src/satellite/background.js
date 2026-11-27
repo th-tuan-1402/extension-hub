@@ -5,6 +5,7 @@ import module from "lh:module/background";
 import { serve } from "../rpc.js";
 import { createSatellite } from "./runtime.js";
 
+
 const OFFSCREEN_URL = "offscreen.html";
 let creating = null;
 
@@ -38,3 +39,6 @@ const sat = createSatellite({
 });
 
 serve("call", (mod, method) => sat.route(mod, method));
+
+// The toolbar icon opens the satellite's own page (pairing state, settings); it shows "!" when a hub waits.
+chrome.action?.onClicked.addListener(() => chrome.runtime.openOptionsPage());

@@ -39,7 +39,14 @@ for (const [name, file] of Object.entries(suites)) {
     results.push({ name, ok: false });
     continue;
   }
-  const h = await createHarness({ headed, ...(mod.harness ?? {}) });
+  let h;
+  try {
+    h = await createHarness({ headed, ...(mod.harness ?? {}) });
+  } catch (e) {
+    console.log(`FAIL  ${name}: harness did not start  — ${e.message.split("\n")[0]}`);
+    results.push({ name, ok: false });
+    continue;
+  }
   try {
     await mod.default(h);
   } catch (e) {

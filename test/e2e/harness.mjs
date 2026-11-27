@@ -2,7 +2,7 @@
 // serves test pages on two origins.
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
-import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, cpSync } from "node:fs";
 import { extIdFromKey } from "../../packages/shared/src/ext-id.mjs";
 import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -40,9 +40,10 @@ function findChromium() {
  * @param {boolean} [o.headed]
  * @param {boolean} [o.hub=true]     load the hub (false: satellites alone)
  * @param {string[]} [o.sats]        satellites to load (default: env E2E_SATS "a,b" | "none", else every built one)
- * @param {boolean} [o.pair=true]    pair every satellite with the hub before the suite starts
+ * @param {boolean} [o.pair=true]    wait until every satellite has paired itself with the hub (first hello, TOFU)
+ * @param {boolean} [o.extraHub]     also load a copy of the hub (another extension ID): h.hubs = [{ sw, extId }, …]
  */
-export async function createHarness({ headed = false, hub = true, sats, pair = true } = {}) {
+export async function createHarness({ headed = false, hub = true, sats, pair = true, extraHub = false } = {}) {
   const routes = new Map();
   const handler = async (req, res) => {
     const url = new URL(req.url, "http://x");
@@ -72,43 +73,64 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
   );
   const satDirs = Object.fromEntries(satList.map((id) => [id, `${dist}-sat-${id}`]));
   const satExt = Object.fromEntries(satList.map((id) => [id, extIdFromKey(JSON.parse(readFileSync(`${satDirs[id]}/manifest.json`, "utf8")).key)]));
-  const load = [...(hub ? [dist] : []), ...Object.values(satDirs)].join(",");
   // E2E_TMP = folder for the temporary Chrome profile (e.g. another drive when C: is short of space)
   const tmpBase = process.env.E2E_TMP || tmpdir();
   mkdirSync(tmpBase, { recursive: true });
   const profile = mkdtempSync(join(tmpBase, "lens-hub-e2e-")); // removed again in close()
+  const hub2 = extraHub && hub ? join(profile, "hub2") : null; // same build, other folder → other extension ID
+  if (hub2) cpSync(dist, hub2, { recursive: true });
+  const load = [...(hub ? [dist] : []), ...(hub2 ? [hub2] : []), ...Object.values(satDirs)].join(",");
   const ctx = await chromium.launchPersistentContext(profile, {
     executablePath: findChromium(),
     headless: false,
     viewport: { width: 1280, height: 800 },
     args: [...(headed ? [] : ["--headless=new"]), `--disable-extensions-except=${load}`, `--load-extension=${load}`],
   });
-  const want = (hub ? 1 : 0) + satList.length;
+  const want = (hub ? 1 : 0) + (hub2 ? 1 : 0) + satList.length;
   while (ctx.serviceWorkers().length < want) await ctx.waitForEvent("serviceworker", { timeout: 15000 });
   const hostOf = (w) => new URL(w.url()).host;
   const satIds = new Set(Object.values(satExt));
-  const sw = hub ? ctx.serviceWorkers().find((w) => !satIds.has(hostOf(w))) : null;
+  const hubs = ctx.serviceWorkers().filter((w) => !satIds.has(hostOf(w))).map((w) => ({ sw: w, extId: hostOf(w) }));
+  let sw = hubs[0]?.sw ?? null;
   const extId = sw ? hostOf(sw) : null;
   const satsLoaded = Object.fromEntries(satList.map((id) => [id, { extId: satExt[id], sw: ctx.serviceWorkers().find((w) => hostOf(w) === satExt[id]) }]));
   await new Promise((r) => setTimeout(r, 500));
   for (const p of ctx.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
-  if (hub && pair) {
-    // what a user does once on each satellite's options page ("Chấp nhận"), done from the satellite's worker
-    for (const s of Object.values(satsLoaded)) await s.sw.evaluate((id) => chrome.storage.local.set({ "sat:hub": id }), extId);
-    for (let i = 0; i < 50 && satList.length; i++) {
-      const reg = await sw.evaluate(async () => (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {});
-      if (Object.values(satExt).every((x) => reg[x]?.paired)) break;
+  if (hub && pair && !hub2) {
+    // nothing to click: the hub greets on start and a satellite pairs itself with the first hub (TOFU)
+    for (let i = 0; i < 150 && satList.length; i++) {
+      // the hub's worker may be restarting at this moment: take a fresh handle, retry on a failed evaluate
+      const w = ctx.serviceWorkers().find((x) => hostOf(x) === extId) ?? sw;
+      const reg = await w.evaluate(async () => (await chrome.storage?.local.get("core:satellites"))?.["core:satellites"] ?? {}).catch(() => ({}));
+      if (Object.values(satExt).every((x) => reg[x]?.paired)) {
+        sw = w;
+        break;
+      }
       await new Promise((r) => setTimeout(r, 100));
     }
   }
-  const swOf = (mod) => satsLoaded[mod]?.sw ?? sw;
+  const swOf = (mod) => satsLoaded[mod]?.sw ?? api.sw;
   const extIdOf = (mod) => satsLoaded[mod]?.extId ?? extId;
 
+  /** chrome.runtime.reload() of one extension (update path: onInstalled "update"); returns its new worker. */
+  async function reloadExtension(id) {
+    const old = ctx.serviceWorkers().find((w) => hostOf(w) === id);
+    const next = ctx.waitForEvent("serviceworker", { predicate: (w) => hostOf(w) === id && w !== old, timeout: 20000 });
+    await old.evaluate(() => setTimeout(() => chrome.runtime.reload(), 50)).catch(() => {});
+    const w = await next;
+    if (id === extId) api.sw = w;
+    for (const s of Object.values(satsLoaded)) if (s.extId === id) s.sw = w;
+    await new Promise((r) => setTimeout(r, 300));
+    return w;
+  }
+
   const results = [];
-  return {
+  const api = {
     ctx,
     sw,
     extId,
+    hubs,
+    reloadExtension,
     sats: satsLoaded,
     swOf,
     extIdOf,
@@ -172,4 +194,5 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); // a profile is ~100+ MB
     },
   };
+  return api;
 }

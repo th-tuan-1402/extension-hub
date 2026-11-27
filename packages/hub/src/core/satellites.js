@@ -5,6 +5,7 @@
 import { PROTOCOL, PeerError, sendExternal, serveExternal } from "../../../shared/src/protocol.js";
 
 export const REGISTRY_KEY = "core:satellites";
+export const ALARM = "core:satellites"; // re-greet while a satellite is not paired
 
 /**
  * @param {object} o
@@ -49,6 +50,22 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
   }
   const greetAll = () => load.then(() => Promise.all(Object.keys(satellites).map(greet)));
 
+  /** Greet now and keep greeting while a satellite is not paired yet: every minute when it is installed (it pairs
+   *  itself on the first hello, or waits for the user's OK), every 5 minutes when it is not installed. A satellite
+   *  cannot find the hub by itself (the hub ID is not fixed), so the hub's hello is what pairs a new install. */
+  async function watch() {
+    const list = await greetAll();
+    const open = list.filter((x) => !x?.paired);
+    if (!chrome.alarms) return list;
+    if (!open.length) await chrome.alarms.clear(ALARM).catch(() => {});
+    else {
+      const periodInMinutes = open.some((x) => x.installed) ? 1 : 5;
+      const cur = await chrome.alarms.get(ALARM).catch(() => null);
+      if (cur?.periodInMinutes !== periodInMinutes) chrome.alarms.create(ALARM, { periodInMinutes });
+    }
+    return list;
+  }
+
   const stop = serveExternal(chrome, {
     accept: (sender) => !!byExt[sender],
     handlers: {
@@ -80,6 +97,7 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
 
   return {
     greetAll,
+    watch,
     has: (mod) => mod in satellites,
     /** hub.callModule / ctx.callModule for a module that lives in a satellite. */
     call: (mod, method, payload) => sendExternal(chrome, satellites[mod], { t: "call", mod, method, payload }, { timeoutMs }),

@@ -12,6 +12,13 @@
 //   HUB_ID=<extension id>         pre-pair the satellites with this hub (no pairing click needed)
 //   HUB_MINIFY=1                  minify, no source maps (release build, used by scripts/pack.mjs)
 //
+// CLI flags (win over the env; work in npm scripts on Windows, where an env prefix does not):
+//   --embed=<list|all>   = HUB_EMBED; with --embed and no --out / HUB_OUT the hub goes to dist-full/, never dist/
+//   --sats=<list|none>   = HUB_SATS
+//   --out=<folder>       = HUB_OUT
+//   --watch              rebuild on change
+//   npm run build:full / watch:full  →  node scripts/build.mjs --embed=all [--watch]  →  dist-full/ (all-in-one)
+//
 // Per-module hook: <module folder>/build.mjs may export
 //   esbuildPlugins: Plugin[]                       — added to the esbuild run of its extension
 //   assets({ outDir, root }): Promise<void>        — copy files into <out>/modules/<id>/ (hub) or <out>/ (satellite)
@@ -24,7 +31,14 @@ import { extIdFromKey } from "../packages/shared/src/ext-id.mjs";
 const root = resolve(".");
 const HUB = resolve("packages/hub");
 const SHARED = resolve("packages/shared/src");
-const out = process.env.HUB_OUT || "dist";
+const flag = (name) => {
+  const a = process.argv.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+  return a === undefined ? undefined : a.includes("=") ? a.slice(a.indexOf("=") + 1) : "";
+};
+const embedArg = flag("embed") ?? process.env.HUB_EMBED;
+const satsArg = flag("sats") ?? process.env.HUB_SATS;
+// an all-in-one build never lands in dist/ by accident (dist/ = the hub + separate satellites)
+const out = flag("out") || process.env.HUB_OUT || (flag("embed") ? "dist-full" : "dist");
 const watch = process.argv.includes("--watch");
 const minify = process.env.HUB_MINIFY === "1";
 const list = (v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -36,9 +50,9 @@ const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
 const satellites = readdirSync("packages", { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name.startsWith("sat-"))
   .map((d) => d.name.slice(4));
-const embedded = process.env.HUB_EMBED === "all" ? satellites : list(process.env.HUB_EMBED);
+const embedded = embedArg === "all" ? satellites : list(embedArg);
 for (const id of embedded) if (!satellites.includes(id)) throw new Error(`HUB_EMBED: no satellite packages/sat-${id}`);
-const standalone = process.env.HUB_SATS === "none" ? [] : process.env.HUB_SATS ? list(process.env.HUB_SATS) : satellites.filter((id) => !embedded.includes(id));
+const standalone = satsArg === "none" ? [] : satsArg ? list(satsArg) : satellites.filter((id) => !embedded.includes(id));
 
 const hubOrder = [...readJson(`${HUB}/modules.json`).order.filter((id) => !satellites.includes(id)), ...embedded];
 const dirOf = (id) => (satellites.includes(id) ? resolve(`packages/sat-${id}/src`) : resolve(`${HUB}/src/modules/${id}`));

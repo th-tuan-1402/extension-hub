@@ -39,32 +39,35 @@ function setup({ hubId = "", pairNow = true, satTabs = [] } = {}) {
     init: (h) => (hubObj = h),
     handlers: { status: (p, sender) => (satCalls.push({ p, sender }), { ok: true, p }) },
   };
-  const sat = createSatellite({ chrome: satChrome, meta, module, hubId, timeoutMs: 500 });
-  return { bus, hubChrome, satChrome, link, sat, hubObj: () => hubObj, hubCalls, hubBroadcasts, satCalls, pairNow };
+  const onPaired = [];
+  const sat = createSatellite({ chrome: satChrome, meta, module, hubId, timeoutMs: 500, onPaired: (h) => onPaired.push(h) });
+  return { bus, hubChrome, satChrome, link, sat, hubObj: () => hubObj, hubCalls, hubBroadcasts, satCalls, pairNow, onPaired };
 }
 
 async function paired(s) {
-  await s.link.greetAll(); // unknown hub → pending on the satellite
-  await s.sat.internal.accept(undefined, PAGE); // the click on the satellite's options page
+  await s.link.greetAll(); // the first hub to say hello is paired at once (trust on first use)
   await tick(5);
 }
 
-test("first hello from the hub is only pending; the hub sees the satellite as installed but not paired", async () => {
+const OTHER = "othrothrothrothrothrothrothrothr";
+const evilPage = { tab: { id: 3 }, url: "https://evil.example/" };
+
+test("first hello from a hub pairs automatically (TOFU); onPaired runs; no badge", async () => {
   const s = setup();
   const [r] = await s.link.greetAll();
   assert.equal(r.installed, true);
-  assert.equal(r.paired, false);
-  assert.equal(r.error, "not-paired");
-  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], HUB);
-  assert.equal(s.satChrome.storage.local.data[HUB_KEY], undefined);
+  assert.equal(r.paired, true);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB);
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], undefined);
+  assert.deepEqual(s.onPaired, [HUB]);
+  assert.equal(s.satChrome.badge, "");
   const st = await s.sat.internal.status();
-  assert.deepEqual([st.hub, st.pending, st.link], [null, HUB, "none"]);
+  assert.deepEqual([st.hub, st.pending, st.link, st.auto], [HUB, null, "open", true]);
 });
 
-test("accepting on the options page pairs both sides; meta reaches the hub without functions", async () => {
+test("paired: meta reaches the hub without functions", async () => {
   const s = setup();
   await paired(s);
-  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB);
   const reg = s.hubChrome.storage.local.data[REGISTRY_KEY][SAT];
   assert.equal(reg.paired, true);
   assert.equal(reg.id, "demo");
@@ -72,17 +75,52 @@ test("accepting on the options page pairs both sides; meta reaches the hub witho
   assert.equal(reg.version, "1.2.3");
   assert.deepEqual(reg.subscribe, ["store:changed"]);
   assert.deepEqual(reg.meta.annotationLayers[0].options[0], { type: "legend" });
-  const [again] = await s.link.greetAll();
-  assert.equal(again.paired, true);
-  assert.equal((await s.sat.internal.status()).link, "open");
 });
 
-test("pairing cannot be changed from a content script", async () => {
+test("a second hub never replaces the paired one silently: pending + badge, the user accepts on the page", async () => {
   const s = setup();
-  await s.link.greetAll();
-  await assert.rejects(s.sat.internal.accept(undefined, { tab: { id: 3 }, url: "https://evil.example/" }), /options page/);
-  await assert.rejects(s.sat.internal.unpair(undefined, { tab: { id: 3 }, url: "https://evil.example/" }), /options page/);
+  await paired(s);
+  const other = s.bus.makeChrome(OTHER);
+  const res = await other.runtime.sendMessage(SAT, { lh: 1, t: "hello", role: "hub" });
+  assert.equal(res.code, "not-paired");
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB, "still the first hub");
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], OTHER);
+  assert.equal(s.satChrome.badge, "!");
+  assert.equal((await s.sat.internal.status()).pending, OTHER);
+  // only the options page may switch
+  await assert.rejects(s.sat.internal.accept(undefined, evilPage), /options page/);
+  await s.sat.internal.accept(undefined, PAGE);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], OTHER);
+  assert.equal(s.satChrome.badge, "");
+  assert.equal((await s.sat.internal.status()).pending, null);
+});
+
+test("Hủy ghép nối: the next hub is pending (no automatic pairing until the user accepts)", async () => {
+  const s = setup();
+  await paired(s);
+  await assert.rejects(s.sat.internal.unpair(undefined, evilPage), /options page/);
+  await s.sat.internal.unpair(undefined, PAGE);
   assert.equal(s.satChrome.storage.local.data[HUB_KEY], undefined);
+  assert.equal((await s.sat.internal.status()).auto, false);
+  const [r] = await s.link.greetAll();
+  assert.equal(r.paired, false);
+  assert.equal(r.installed, true);
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], HUB);
+  assert.equal(s.satChrome.badge, "!");
+  await s.sat.internal.accept(undefined, PAGE);
+  assert.equal((await s.sat.internal.status()).auto, true);
+  assert.equal((await s.link.greetAll())[0].paired, true);
+});
+
+test("two hubs racing on a fresh install: exactly one is paired, the other pending", async () => {
+  const s = setup();
+  const other = s.bus.makeChrome(OTHER);
+  const [a, b] = await Promise.all([s.link.greetAll(), other.runtime.sendMessage(SAT, { lh: 1, t: "hello", role: "hub" })]);
+  const pairedHub = s.satChrome.storage.local.data[HUB_KEY];
+  assert.ok(pairedHub === HUB || pairedHub === OTHER);
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], pairedHub === HUB ? OTHER : HUB);
+  assert.equal(a[0].paired === true, pairedHub === HUB);
+  assert.equal(b.code === "not-paired", pairedHub === HUB);
 });
 
 test("satellite → hub module (hub.callModule and the content route) and hub → satellite module", async () => {
@@ -172,7 +210,7 @@ test("strangers are refused on both sides", async () => {
   assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB);
 });
 
-test("HUB_ID fixed at build time: paired without asking, cannot be unpaired", async () => {
+test("HUB_ID fixed at build time: paired without asking, other hubs refused, cannot be unpaired", async () => {
   const s = setup({ hubId: HUB });
   await s.sat.ready;
   const [r] = await s.link.greetAll();

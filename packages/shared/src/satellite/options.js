@@ -59,28 +59,29 @@ const api = {
   ui,
 };
 
-const LINK = { none: "Chưa ghép nối", open: "Đã kết nối", unreachable: "Đã ghép nối, Lens Hub không trả lời (chưa cài, đang tắt hoặc khác phiên bản)" };
+const LINK = { none: "Chưa ghép nối (Lens Hub đầu tiên chào sẽ được ghép tự động)", open: "Đã kết nối", unreachable: "Đã ghép nối, Lens Hub không trả lời (chưa cài, đang tắt hoặc khác phiên bản)" };
 
 async function pairingCard() {
   const line = h("p", { class: "hint", "data-sat": "link" });
   const actions = h("div", { class: "row", "data-sat": "actions" });
   async function draw(st) {
     st ??= await call(INTERNAL, "status");
-    line.textContent = `${LINK[st.link] ?? st.link}${st.hub ? ` · Lens Hub ${st.hub}` : ""}${st.fixed ? " (cố định lúc build)" : ""}`;
+    const state = st.link === "none" && st.auto === false ? "Chưa ghép nối (đã hủy: Lens Hub tiếp theo cần bạn chấp nhận)" : (LINK[st.link] ?? st.link);
+    line.textContent = `${state}${st.hub ? ` · Lens Hub ${st.hub}` : ""}${st.fixed ? " (cố định lúc build)" : ""}`;
     const buttons = [];
     if (st.pending && st.pending !== st.hub)
       buttons.push(
-        h("span", { class: "label", "data-sat": "pending" }, `Lens Hub ${st.pending} muốn kết nối`),
+        h("span", { class: "label", "data-sat": "pending" }, `${st.hub ? "Một Lens Hub khác" : "Lens Hub"} ${st.pending} muốn kết nối${st.hub ? " (thay cho Lens Hub đang ghép nối)" : ""}`),
         h("button", { class: "btn primary", type: "button", "data-sat": "accept", onclick: async () => draw(await call(INTERNAL, "accept").catch((e) => (flashSaved(e.message), null))) }, "Chấp nhận"),
       );
-    if (st.hub && !st.fixed) buttons.push(h("button", { class: "btn", type: "button", "data-sat": "unpair", onclick: async () => draw(await call(INTERNAL, "unpair").catch((e) => (flashSaved(e.message), null))) }, "Gỡ ghép nối"));
+    if (st.hub && !st.fixed) buttons.push(h("button", { class: "btn", type: "button", "data-sat": "unpair", onclick: async () => draw(await call(INTERNAL, "unpair").catch((e) => (flashSaved(e.message), null))) }, "Hủy ghép nối"));
     buttons.push(h("button", { class: "btn", type: "button", "data-sat": "refresh", onclick: () => draw() }, "Kiểm tra"));
     actions.replaceChildren(...buttons);
   }
   await draw();
   return ui.card(
     "Lens Hub",
-    h("p", { class: "hint" }, "Extension này là một phần mở rộng của Lens Hub. Không có Lens Hub nó vẫn chạy, chỉ thiếu những gì Lens Hub cung cấp (chú heo, menu nổi, kho dữ liệu). Chỉ chấp nhận Lens Hub của chính bạn."),
+    h("p", { class: "hint" }, "Extension này là một phần mở rộng của Lens Hub. Không có Lens Hub nó vẫn chạy, chỉ thiếu những gì Lens Hub cung cấp (chú heo, menu nổi, kho dữ liệu). Lens Hub đầu tiên chào extension này được ghép nối tự động; Lens Hub khác sau đó phải được bạn chấp nhận (biểu tượng có dấu “!”). Hủy ghép nối thì lần sau cũng phải chấp nhận bằng tay."),
     line,
     actions,
   );

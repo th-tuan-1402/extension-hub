@@ -135,14 +135,14 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 Cho một trợ lý chạy ngoài trình duyệt (ví dụ Claude Code) hỏi Gemini qua khung chat bạn đang mở.
 Đây là **extension vệ tinh** (cài riêng khi cần): `dist-sat-aibridge/` khi build, `lens-hub-aibridge-vX.Y.Z.zip` khi phát hành.
 
-1. Cài extension "Lens Hub · Cầu nối AI" (Load unpacked). Có Lens Hub thì ghép nối một lần: Lens Hub › Cài đặt ›
-   Chung › Module › **Extension vệ tinh** › **Mở cài đặt** → **Chấp nhận**. Không có Lens Hub vẫn chạy, chỉ thiếu chú heo.
+1. Cài extension "Lens Hub · Cầu nối AI" (Load unpacked). Nó tự ghép nối với Lens Hub đầu tiên chào nó (vài giây; tối
+   đa 1 phút). Lens Hub khác sau đó phải được chấp nhận ở trang cài đặt của vệ tinh (biểu tượng có “!”). Không có Lens Hub vẫn chạy, chỉ thiếu chú heo.
 2. Chạy bridge trên máy: `node packages/sat-aibridge/src/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
 3. Trang cài đặt của extension vệ tinh › bật **Nối với bridge** (công tắc riêng của máy này, không đồng bộ).
 4. Mở gemini.google.com; trang mở từ trước cần tải lại. Khung chat hiện trong danh sách ở trang cài đặt.
 5. Gửi câu hỏi: `node packages/sat-aibridge/src/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
 
-Muốn gộp vào Lens Hub như trước (một extension): `HUB_EMBED=aibridge npm run build` (cài đặt nằm ở Cài đặt › Chung › Cầu nối AI).
+Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full` (→ `dist-full/`) (cài đặt nằm ở Cài đặt › Chung › Cầu nối AI).
 
 - Khi bật, trạng thái và nội dung khung chat được gửi tới bridge trên chính máy này; tắt **Gửi nội dung chat** thì chỉ gửi số câu hỏi / câu trả lời.
 - Bridge chỉ nhận extension (WebSocket từ `chrome-extension://`) và chỉ trả lời lệnh có token trong `~/.lens-hub/bridge-token`; trang web không gọi được.
@@ -160,7 +160,8 @@ Muốn gộp vào Lens Hub như trước (một extension): `HUB_EMBED=aibridge 
 
 | Lệnh | Việc |
 |---|---|
-| `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<id>/` (mỗi extension vệ tinh); `HUB_EMBED=all` gộp vệ tinh vào hub (watch: build lại khi sửa) |
+| `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<id>/` (mỗi extension vệ tinh); (watch: build lại khi sửa) |
+| `npm run build:full` / `npm run watch:full` | Bản gộp tất cả (mọi vệ tinh build vào hub) vào `dist-full/`, không đụng `dist/`; cờ `--embed=<ds|all>`, `--sats=<ds|none>`, `--out=<thư mục>` của `scripts/build.mjs` thay cho biến môi trường (chạy được trên Windows) |
 | `npm test` | Unit test (`packages/*/src/**/*.test.mjs`) |
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
 | `npm run bump -- patch|minor|major [--pkg sat-<id>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
