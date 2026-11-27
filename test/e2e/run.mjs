@@ -2,6 +2,7 @@
 //   node test/e2e/run.mjs                 all suites
 //   node test/e2e/run.mjs mazii core      only these suites
 //   node test/e2e/run.mjs --headed
+//   node test/e2e/run.mjs --skip=satellite*   all suites but these (trailing * = prefix)
 // Each suite: export default async function (h) — see harness.mjs. Build first (npm run build).
 // A suite may export `harness` = options for createHarness (e.g. { hub: false } to load a satellite alone).
 import { existsSync, readdirSync } from "node:fs";
@@ -12,6 +13,9 @@ import { createHarness } from "./harness.mjs";
 const args = process.argv.slice(2);
 const headed = args.includes("--headed");
 const only = args.filter((a) => !a.startsWith("--"));
+// --skip=a,b,sat*  leave these suites out (a trailing * matches a prefix), e.g. the satellite suites on the full build
+const skip = (args.find((a) => a.startsWith("--skip="))?.slice(7) ?? "").split(",").filter(Boolean);
+const skipped = (name) => skip.some((s) => (s.endsWith("*") ? name.startsWith(s.slice(0, -1)) : name === s));
 
 const suites = {};
 for (const f of readdirSync("test/e2e").filter((f) => f.endsWith(".e2e.mjs")).sort((a, b) => (a === "core.e2e.mjs" ? -1 : b === "core.e2e.mjs" ? 1 : a.localeCompare(b))))
@@ -29,7 +33,7 @@ for (const d of readdirSync("packages").filter((d) => d.startsWith("sat-"))) {
 // into each other (e.g. highlight records showing up in the store suite's counts).
 const results = [];
 for (const [name, file] of Object.entries(suites)) {
-  if (only.length && !only.includes(name)) continue;
+  if ((only.length && !only.includes(name)) || skipped(name)) continue;
   console.log(`\n== ${name}`);
   let mod;
   try {

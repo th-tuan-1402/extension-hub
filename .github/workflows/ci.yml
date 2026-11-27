@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Windows like the dev machine: the E2E harness finds Playwright's Chromium in %LOCALAPPDATA%\ms-playwright.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [split, full] # split = hub + satellites as separate extensions; full = everything built into the hub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests
+        if: matrix.mode == 'split'
+        run: npm test
+
+      - name: Install Chromium for E2E
+        run: npx playwright-core install chromium
+
+      - name: Build (hub + satellites)
+        if: matrix.mode == 'split'
+        run: npm run build
+
+      - name: Build (all-in-one)
+        if: matrix.mode == 'full'
+        run: npm run build:full
+
+      - name: E2E
+        shell: bash
+        env:
+          E2E_TMP: ${{ runner.temp }}
+          HUB_OUT: ${{ matrix.mode == 'full' && 'dist-full' || '' }}
+        # full build: the satellite-only suites (pairing, satellite alone / missing / two hubs) do not apply
+        run: |
+          if [ -z "$HUB_OUT" ]; then unset HUB_OUT; node test/e2e/run.mjs
+          else node test/e2e/run.mjs --skip='satellite*'; fi
