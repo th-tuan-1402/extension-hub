@@ -4,7 +4,14 @@ import meta from "lh:module/meta";
 import module from "lh:module/background";
 import { serve } from "../rpc.js";
 import { createSatellite } from "./runtime.js";
+import { injectIntoOpenTabs } from "../inject.js";
 
+// Pages already open when the satellite is installed / updated / paired get its content script now (no F5).
+// The manifest's content script runs in the top frame only; the guard in content.js prevents a second copy.
+const injectOpenTabs = () => injectIntoOpenTabs(chrome, { files: ["content.js"], allFrames: false });
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === "install" || reason === "update") injectOpenTabs();
+});
 
 const OFFSCREEN_URL = "offscreen.html";
 let creating = null;
@@ -36,6 +43,7 @@ const sat = createSatellite({
   module,
   offscreen: meta.offscreenReasons?.length ? offscreen : null,
   hubId: typeof __LH_HUB_ID__ === "string" ? __LH_HUB_ID__ : "",
+  onPaired: () => injectOpenTabs(), // the pig of every open page can react from now on
 });
 
 serve("call", (mod, method) => sat.route(mod, method));

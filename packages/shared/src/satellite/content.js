@@ -4,12 +4,15 @@ import meta from "lh:module/meta";
 import module from "lh:module/content";
 import { call, serve } from "../rpc.js";
 import { createRemoteCtx } from "./ctx.js";
+import { claimInstance, watchOrphan } from "../inject.js";
 
 const KEY = `m:${meta.id}`;
 const getSettings = async () => ({ ...meta.defaults, ...(await chrome.storage.sync.get(KEY))[KEY] });
 
-if (!globalThis.__lensHubSat) {
-  globalThis.__lensHubSat = true;
+// One live copy per frame; a copy left by a previous version (orphan) is torn down when a new one starts.
+const instance = claimInstance(`__lensHubSat:${meta.id}`);
+if (instance) {
+  watchOrphan(instance);
   main().catch((e) => console.debug(`[Lens Hub ${meta.id}]`, e));
 }
 
@@ -20,7 +23,15 @@ async function main() {
   const watchers = [];
   let running = false;
 
-  serve("tab", (mod, method) => (mod === meta.id && running ? tabHandlers[method] : undefined));
+  instance.onTeardown(() => {
+    running = false;
+    try {
+      module.destroy?.();
+    } catch {
+      /* best effort */
+    }
+  });
+  serve("tab", (mod, method) => (mod === meta.id && running && instance.alive() ? tabHandlers[method] : undefined));
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.hub !== "event" || !running) return false;
     for (const fn of eventSubs[msg.type] ?? []) Promise.resolve().then(() => fn(msg.payload)).catch(() => {});

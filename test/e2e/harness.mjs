@@ -42,8 +42,9 @@ function findChromium() {
  * @param {string[]} [o.sats]        satellites to load (default: env E2E_SATS "a,b" | "none", else every built one)
  * @param {boolean} [o.pair=true]    wait until every satellite has paired itself with the hub (first hello, TOFU)
  * @param {boolean} [o.extraHub]     also load a copy of the hub (another extension ID): h.hubs = [{ sw, extId }, …]
+ * @param {boolean} [o.deferHub]     start without the hub; h.installHub() installs it later (into open tabs)
  */
-export async function createHarness({ headed = false, hub = true, sats, pair = true, extraHub = false } = {}) {
+export async function createHarness({ headed = false, hub = true, sats, pair = true, extraHub = false, deferHub = false } = {}) {
   const routes = new Map();
   const handler = async (req, res) => {
     const url = new URL(req.url, "http://x");
@@ -79,24 +80,28 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
   const profile = mkdtempSync(join(tmpBase, "lens-hub-e2e-")); // removed again in close()
   const hub2 = extraHub && hub ? join(profile, "hub2") : null; // same build, other folder → other extension ID
   if (hub2) cpSync(dist, hub2, { recursive: true });
-  const load = [...(hub ? [dist] : []), ...(hub2 ? [hub2] : []), ...Object.values(satDirs)].join(",");
+  const atStart = hub && !deferHub;
+  const load = [...(atStart ? [dist] : []), ...(hub2 ? [hub2] : []), ...Object.values(satDirs)].join(",");
   const ctx = await chromium.launchPersistentContext(profile, {
     executablePath: findChromium(),
     headless: false,
     viewport: { width: 1280, height: 800 },
-    args: [...(headed ? [] : ["--headless=new"]), `--disable-extensions-except=${load}`, `--load-extension=${load}`],
+    // extensions stay enabled (Playwright passes --disable-extensions by default) so CDP Extensions.loadUnpacked can
+    // install / update one while tabs are open (h.installHub, h.reloadExtension)
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: [...(headed ? [] : ["--headless=new"]), "--enable-unsafe-extension-debugging", ...(load ? [`--load-extension=${load}`] : [])],
   });
-  const want = (hub ? 1 : 0) + (hub2 ? 1 : 0) + satList.length;
+  const want = (atStart ? 1 : 0) + (hub2 ? 1 : 0) + satList.length;
   while (ctx.serviceWorkers().length < want) await ctx.waitForEvent("serviceworker", { timeout: 15000 });
   const hostOf = (w) => new URL(w.url()).host;
   const satIds = new Set(Object.values(satExt));
   const hubs = ctx.serviceWorkers().filter((w) => !satIds.has(hostOf(w))).map((w) => ({ sw: w, extId: hostOf(w) }));
   let sw = hubs[0]?.sw ?? null;
-  const extId = sw ? hostOf(sw) : null;
+  let extId = sw ? hostOf(sw) : null;
   const satsLoaded = Object.fromEntries(satList.map((id) => [id, { extId: satExt[id], sw: ctx.serviceWorkers().find((w) => hostOf(w) === satExt[id]) }]));
   await new Promise((r) => setTimeout(r, 500));
   for (const p of ctx.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
-  if (hub && pair && !hub2) {
+  if (atStart && pair && !hub2) {
     // nothing to click: the hub greets on start and a satellite pairs itself with the first hub (TOFU)
     for (let i = 0; i < 150 && satList.length; i++) {
       // the hub's worker may be restarting at this moment: take a fresh handle, retry on a failed evaluate
@@ -110,15 +115,39 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     }
   }
   const swOf = (mod) => satsLoaded[mod]?.sw ?? api.sw;
-  const extIdOf = (mod) => satsLoaded[mod]?.extId ?? extId;
+  const extIdOf = (mod) => satsLoaded[mod]?.extId ?? api.extId;
 
-  /** chrome.runtime.reload() of one extension (update path: onInstalled "update"); returns its new worker. */
+  // CDP Extensions.loadUnpacked: installs a folder, or updates (reloads) the extension already loaded from it —
+  // onInstalled fires with "install" / "update" like for a real install or update.
+  let cdp = null;
+  const loadUnpacked = async (path) => {
+    cdp ??= await ctx.browser().newBrowserCDPSession();
+    return (await cdp.send("Extensions.loadUnpacked", { path })).id;
+  };
+  const freshWorker = async (id, old) => {
+    for (let i = 0; i < 200; i++) {
+      const w = ctx.serviceWorkers().find((x) => hostOf(x) === id && x !== old);
+      if (w && (await w.evaluate(() => !!chrome.runtime?.id).catch(() => false))) return w;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`no service worker for ${id}`);
+  };
+
+  /** Install the hub now (deferHub): open tabs get its content script without F5. */
+  async function installHub() {
+    const id = await loadUnpacked(dist);
+    api.sw = sw = await freshWorker(id, null);
+    api.extId = extId = id;
+    return api.sw;
+  }
+
+  /** Update (reload) one extension from its folder; returns its new worker. */
   async function reloadExtension(id) {
     const old = ctx.serviceWorkers().find((w) => hostOf(w) === id);
-    const next = ctx.waitForEvent("serviceworker", { predicate: (w) => hostOf(w) === id && w !== old, timeout: 20000 });
-    await old.evaluate(() => setTimeout(() => chrome.runtime.reload(), 50)).catch(() => {});
-    const w = await next;
-    if (id === extId) api.sw = w;
+    const path = id === api.extId ? dist : satDirs[Object.keys(satExt).find((k) => satExt[k] === id)];
+    await loadUnpacked(path);
+    const w = await freshWorker(id, old);
+    if (id === api.extId) api.sw = sw = w;
     for (const s of Object.values(satsLoaded)) if (s.extId === id) s.sw = w;
     await new Promise((r) => setTimeout(r, 300));
     return w;
@@ -131,6 +160,7 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     extId,
     hubs,
     reloadExtension,
+    installHub,
     sats: satsLoaded,
     swOf,
     extIdOf,

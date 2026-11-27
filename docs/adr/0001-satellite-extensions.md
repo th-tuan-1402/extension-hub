@@ -132,6 +132,24 @@ In-process modules may already return a view-tree from `lookup` (the hub accepts
 moved one at a time. In v1 the remote `ctx.menu` / `ctx.lookup` / `ctx.drop` / `ctx.shortcuts` log a warning
 and do nothing.
 
+### 5. Content scripts in tabs that were already open
+
+Chrome injects manifest content scripts only into pages loaded after an install / update, so every extension (hub and
+satellites) runs `chrome.scripting.executeScript` with its `content.js` on `runtime.onInstalled` (install, update) in
+every open http(s) tab that allows it (`shared/src/inject.js`: not chrome://, not the Web Store, not discarded tabs,
+pages that throw are skipped); a satellite also does it when it becomes paired (the pig can react at once). The hub
+injects into all frames, a satellite into the top frame (its manifest scope).
+
+The copy a previous version left in the page is an **orphan** (its `chrome.runtime.id` is gone):
+- the double-init guard is an instance object (`claimInstance`): a second injection while the copy is alive does not
+  start another one; a new copy starts when the old one is an orphan (in the same JS world it is torn down first);
+- the new hub copy removes the page-long UI hosts of earlier copies (`lens-hub-fab`, `-popup`, `-focus-pill`,
+  `-focus-ruler`, `-vocab-panel`) before building its own — never two pigs, also against versions before this one;
+- an orphan of this version tears itself down (module `destroy()`, its pig / popup removed, lookup off) on the next
+  user event or tab-visibility change (`watchOrphan`, no timer).
+
+Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (open question 8).
+
 ## Classification (target)
 
 | Stay in the hub | Satellite |
@@ -161,7 +179,7 @@ on demand instead).
 
 ## Consequences
 
-- `aibridge` is now a satellite (`packages/sat-aibridge`): permissions `storage` + host access for its content
+- `aibridge` is now a satellite (`packages/sat-aibridge`): permissions `storage`, `scripting` (open tabs, §5) + host access for its content
   script and `fetchImage`; no `cookies`, `downloads`, `tts`, `declarativeNetRequest`.
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-aibridge-vY.zip`).
 - E2E can load the hub with any set of satellites (`E2E_SATS`), or a satellite alone (`hub: false`); suites:
@@ -191,3 +209,5 @@ on demand instead).
 7. **In-process / remote parity** is checked for `ctx` by a unit test (`shared/src/satellite/ctx.test.mjs`) against
    a fixed key list; the hub's in-process `ctx` / `hub` objects are not unit-tested against it (they live in the
    core entry files) — E2E covers both modes for aibridge (`HUB_EMBED=aibridge` build + default build).
+8. **Annotations drawn by an orphan** (`<furi-w>` wrappers of the old annotate copy) are not removed on update; the
+   new copy annotates new text only. A full clean-up needs the old copy's text map, which is gone with it.

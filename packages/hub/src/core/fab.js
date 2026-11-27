@@ -476,6 +476,8 @@ export function createFab(core, isEnabled = () => true) {
   watchDrags();
 
   return {
+    /** Orphan clean-up (core/content.js): take this copy's button out of the page. */
+    destroy: () => host?.remove(),
     add(item) {
       items.push(item);
     },

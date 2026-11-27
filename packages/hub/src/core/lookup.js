@@ -250,6 +250,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
   addEventListener("scroll", () => popup.isOpen() && popup.source === "hover" && popup.close(), { passive: true });
 
   return {
+    destroy: () => popup.destroy(),
     provide(p) {
       if (!p?.id || typeof p.lookup !== "function") throw new Error("provider needs id + lookup()");
       providers.push({ langs: ["*"], label: p.id, ...p });

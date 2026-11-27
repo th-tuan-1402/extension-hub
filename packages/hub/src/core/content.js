@@ -10,9 +10,18 @@ import { createLookup } from "./lookup.js";
 import { createFab } from "./fab.js";
 import { createShortcuts } from "./shortcuts.js";
 import { ICONS } from "./icons.js";
+import { claimInstance, removeStaleHosts, watchOrphan } from "../../../shared/src/inject.js";
 
-if (!globalThis.__lensHub) {
-  globalThis.__lensHub = true;
+// UI hosts of the hub that live as long as the page: a copy left by a previous version (extension reloaded or
+// updated, script injected again into the open tab) must not stay next to ours — never two pigs.
+const HOSTS = ["lens-hub-fab", "lens-hub-popup", "lens-hub-focus-pill", "lens-hub-focus-ruler", "lens-hub-vocab-panel"];
+
+// One live copy per frame. The guard holds against double injection (manifest + executeScript) and lets a new
+// version start when the old copy is an orphan (chrome.runtime.id gone).
+const instance = claimInstance("__lensHub");
+if (instance) {
+  removeStaleHosts(HOSTS);
+  watchOrphan(instance);
   main().catch((e) => console.debug("[Lens Hub] init", e));
 }
 
@@ -20,10 +29,16 @@ async function main() {
   const all = await getAllSettings();
   const isTop = window === window.top;
   const tabHandlers = {}; // mod → method → fn
-  const enabled = (id) => id === "core" || all[id]?.enabled !== false;
+  const enabled = (id) => instance.alive() && (id === "core" || all[id]?.enabled !== false);
 
   const lookup = createLookup(all.core, enabled);
   const fab = isTop ? createFab(all.core, enabled) : null;
+  // orphaned (extension reloaded / updated / removed): stop the modules, take our DOM out, ignore input
+  instance.onTeardown(() => {
+    lookup.update({ ...all.core, lookupEnabled: false, selectLookup: false });
+    lookup.destroy();
+    fab?.destroy();
+  });
   const shortcuts = createShortcuts(META, all.core, enabled);
   shortcuts.on("core:lookupSelection", () => lookup.selection());
   shortcuts.on("core:lookupToggle", async () => setSettings("core", { lookupEnabled: !(await getSettings("core")).lookupEnabled }));
@@ -86,6 +101,7 @@ async function main() {
     } catch (e) {
       console.warn(`[Lens Hub] ${id}`, e);
     }
+    instance.onTeardown(() => CONTENT[id].destroy?.());
   }
 
   for (const id of Object.keys(CONTENT)) {

@@ -6,6 +6,7 @@ import { META } from "./registry.meta.js";
 import { serve } from "./rpc.js";
 import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
 import { createSatelliteLink, ALARM as SATELLITE_ALARM } from "./satellites.js";
+import { injectIntoOpenTabs } from "../../../shared/src/inject.js";
 
 /** { <module id>: <extension id> } of the satellites built next to this hub (scripts/build.mjs). */
 const SATELLITES = typeof __LH_SATELLITES__ === "object" && __LH_SATELLITES__ ? __LH_SATELLITES__ : {};
@@ -141,5 +142,8 @@ chrome.action.onClicked.addListener((tab) => {
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install") chrome.runtime.openOptionsPage();
+  // install / update / reload: pages already open get the content script now (no F5); the copy a previous version
+  // left there is an orphan and takes its DOM out (core/content.js)
+  if (reason === "install" || reason === "update") injectIntoOpenTabs(chrome, { files: ["content.js"], allFrames: true });
   watchSatellites();
 });

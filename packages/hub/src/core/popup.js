@@ -119,6 +119,7 @@ export function createPopup(opts = {}) {
   }
 
   return {
+    destroy: () => host?.remove(),
     /** sections: [{ key, label, css? }] */
     open(query, anchor, sections, source) {
       ensure();
