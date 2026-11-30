@@ -99,3 +99,17 @@ test("v1.1: menu and drop live in the hub's top frame only; lookup and shortcuts
   ctx.shortcuts.on("s", () => {});
   assert.deepEqual(calls.flatMap((c) => c.payload.decls.map((d) => d.kind)), ["lookup", "shortcut"]);
 });
+
+test("v1.1: a drop's files arrive as data URLs and are rebuilt as File objects", async () => {
+  const { bytesOf } = await import("./ctx.js");
+  assert.deepEqual([...bytesOf("data:image/png;base64,AAEC/w==")], [0, 1, 2, 255]);
+  assert.equal(new TextDecoder().decode(bytesOf("data:text/plain,a%20b")), "a b");
+  const { ctx, tabHandlers } = make();
+  let got = null;
+  ctx.drop.provide({ id: "img", accepts: () => true, drop: async (p) => (got = p) });
+  await tabHandlers.__invoke({ kind: "drop", id: "img", arg: { uris: ["u"], files: [{ name: "a.png", type: "image/png", lastModified: 1, dataUrl: "data:image/png;base64,AAEC" }] } });
+  assert.equal(got.files[0].name, "a.png");
+  assert.equal(got.files[0].type, "image/png");
+  assert.deepEqual([...new Uint8Array(await got.files[0].arrayBuffer())], [0, 1, 2]);
+  assert.deepEqual(got.uris, ["u"]);
+});

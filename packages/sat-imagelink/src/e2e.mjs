@@ -85,7 +85,7 @@ export default async function (h) {
   // ---- options: add sources one by one ----
   const op = await h.ctx.newPage();
   op.on("dialog", (d) => d.accept());
-  await op.goto(`chrome-extension://${h.extId}/options.html#imagelink`);
+  await op.goto(h.optionsUrl("imagelink"));
   const P = "#panel-imagelink";
   await op.waitForSelector(`${P} [data-il="sources"] .il-p`);
   const cards = () => op.$$eval(`${P} [data-il="sources"] .il-p`, (ns) => ns.map((n) => `${n.querySelector(".il-name").textContent}:${n.querySelector("[data-il=state]").textContent}`));
@@ -121,7 +121,7 @@ export default async function (h) {
   await add("imgbb", { url: h.urlA("/il-imgbb"), key: "KEY-B", name: "ImgBB phụ" });
   await op.click(`${P} [data-il="form-save"]`);
   const k2 = await until(async () => ((await cards()).length === 4 ? cards() : null), 4000);
-  const store = await h.sw.evaluate(async () => ({ sync: (await chrome.storage.sync.get("m:imagelink"))["m:imagelink"], local: (await chrome.storage.local.get("s:imagelink"))["s:imagelink"] }));
+  const store = await h.swOf("imagelink").evaluate(async () => ({ sync: (await chrome.storage.sync.get("m:imagelink"))["m:imagelink"], local: (await chrome.storage.local.get("s:imagelink"))["s:imagelink"] }));
   const ids = store.sync.sources.filter((x) => x.type === "imgbb").map((x) => x.id);
   h.check("imagelink options: a key is required before an ImgBB source is saved", /Thiếu: API key/.test(lack ?? ""), lack);
   h.check(
@@ -183,7 +183,7 @@ export default async function (h) {
   await until(async () => ((await cards())[0] === "ImgBB chính:Tắt" ? true : null), 4000);
   await op.click(`${P} .il-p[data-source="${ids[1]}"] [data-il="remove"]`);
   const k5 = await until(async () => ((await cards()).length === 3 ? cards() : null), 4000);
-  const local = await h.sw.evaluate(async () => (await chrome.storage.local.get("s:imagelink"))["s:imagelink"]);
+  const local = await h.swOf("imagelink").evaluate(async () => (await chrome.storage.local.get("s:imagelink"))["s:imagelink"]);
   h.check("imagelink options: switch off; remove a source (its key goes too); ImgBB still addable", k5?.join("|") === "ImgBB chính:Tắt|Base64 (data URL):Dùng trước tiên|Catbox:Sẵn sàng" && !local[`src.${ids[1]}`] && (await types()).join() === "imgbb,custom", `${k5?.join("|")} | ${JSON.stringify(local)}`);
   // ---- custom HTTP source: fields → checks → Kiểm tra → Lưu ----
   await add("custom", { name: "Máy chủ riêng", url: h.urlA("/il-custom"), fileField: "image", fields: "album=e2e", headers: "Authorization: Bearer abc123", resultUrl: "{json:files[0].url}", deleteUrl: "{json:del}" });
@@ -221,7 +221,7 @@ export default async function (h) {
   h.check("imagelink custom: a pasted .sxcu fills the form, the raw token moves to the Token field", filled.name === "Zipline nhà" && filled.url.endsWith("/il-zip") && filled.headers === "Authorization: {token}\nX-Zipline-Format: random" && filled.token === "zip.token.123" && /ô Token/.test(filled.note), JSON.stringify(filled));
   await op.click(`${P} [data-il="form-save"]`);
   await until(async () => ((await cards()).some((c) => c.startsWith("Zipline nhà")) ? true : null), 4000);
-  const sync2 = await h.sw.evaluate(async () => JSON.stringify((await chrome.storage.sync.get("m:imagelink"))["m:imagelink"]));
+  const sync2 = await h.swOf("imagelink").evaluate(async () => JSON.stringify((await chrome.storage.sync.get("m:imagelink"))["m:imagelink"]));
   h.check("imagelink custom: tokens stay out of the synced settings", !sync2.includes("SECRET-T") && !sync2.includes("zip.token.123") && sync2.includes("{token}"), sync2.slice(0, 200));
   // move "Zipline nhà" to the top with ↑, then drop an image through it
   for (let i = 0; i < 6; i++) {

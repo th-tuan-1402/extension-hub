@@ -1,7 +1,7 @@
 // Content of "Ảnh → link" (top frame): drop images on the pig (ctx.drop) or pick them from the menu →
 // background uploads → the link goes to the clipboard, a toast shows it.
-import { ICONS } from "../../core/icons.js";
-import { h } from "../../core/dom.js";
+import { ICONS } from "../../shared/src/icons.js";
+import { h } from "../../shared/src/dom.js";
 
 const MAX_FILES = 10;
 const CSS = `

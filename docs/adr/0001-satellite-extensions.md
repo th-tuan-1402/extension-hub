@@ -201,7 +201,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 | Stay in the hub | Satellite |
 |---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review** (done), imagelink, notes |
+| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review**, **imagelink** (done), notes |
 
 ### Cross dependencies and degradation
 
@@ -265,6 +265,11 @@ encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision:
   of `chrome.action` — the satellite's own badge is kept for its pairing “!”. Cards and logs stay in the hub `store`;
   vocab, the notebook and focus call `review.*` through the hub as before; the review page is the satellite's own
   `modules/review/review.html`.
+- `imagelink` is a satellite (`packages/sat-imagelink`): `storage`, `clipboardWrite`, `offscreen` (clipboard), `scripting`
+  + `<all_urls>` (uploads to any configured host, image links of the page). Drop on the pig and the menu item go through
+  v1.1 (files cross as data URLs and are rebuilt without `fetch`); the upload history stays in the hub `store`, its
+  options page follows `store:changed` (`meta.subscribe`); API keys move over by handoff. `ICONS` moved to
+  `shared/src/icons.js` (satellites use the same menu icons).
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
 - A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
   [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).

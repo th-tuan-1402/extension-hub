@@ -11,6 +11,18 @@ import { fromNode, isViewTree } from "../viewtree.js";
 export const DROP_TYPES = ["Files", "text/uri-list", "text/html", "text/plain"];
 const MAX_ACTIONS = 300;
 
+/** data:…;base64,… → bytes (no fetch: the page's CSP may refuse data: URLs). */
+export function bytesOf(dataUrl) {
+  const s = String(dataUrl ?? "");
+  const i = s.indexOf(",");
+  const body = s.slice(i + 1);
+  if (!/;base64$/i.test(s.slice(0, i))) return new TextEncoder().encode(decodeURIComponent(body));
+  const bin = atob(body);
+  const out = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) out[k] = bin.charCodeAt(k);
+  return out;
+}
+
 /**
  * @param {object} o
  * @param {string} o.id
@@ -69,7 +81,7 @@ export function createRemoteCtx({ id, meta, isTop, settings, core = {}, call, wa
       return isViewTree(r) ? r : fromNode(r, onAction);
     }
     if (kind === "drop") {
-      const files = await Promise.all((arg?.files ?? []).map(async (f) => new File([await (await fetch(f.dataUrl)).blob()], f.name, { type: f.type, lastModified: f.lastModified })));
+      const files = (arg?.files ?? []).map((f) => new File([bytesOf(f.dataUrl)], f.name, { type: f.type, lastModified: f.lastModified }));
       return it.drop({ ...arg, files });
     }
     throw new Error(`unknown ${kind}`);

@@ -153,7 +153,7 @@ Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full`
 
 Lens Hub gồm extension chính (**hub**: popup tra từ, Dịch, Chú thích, Highlight, Chụp màn hình, Sổ từ, Tập trung,
 Lưu trữ & đồng bộ) và các **extension vệ tinh** cài riêng khi cần, mỗi cái một quyền riêng, một bản cập nhật riêng:
-Cầu nối AI, Furigana, Phiên âm IPA, Mazii, Ôn tập.
+Cầu nối AI, Furigana, Phiên âm IPA, Mazii, Ôn tập, Ảnh → link.
 - Build: `dist/` (hub) và `dist-sat-<id>/` (mỗi vệ tinh) → chrome://extensions → Load unpacked từng thư mục; bản gộp tất cả: `npm run build:full` → `dist-full/`.
 - Vệ tinh tự ghép nối với Lens Hub đầu tiên chào nó (không cần bấm); Lens Hub khác muốn kết nối sau đó thì phải chấp nhận ở trang cài đặt của vệ tinh.
 - Cài đặt và dữ liệu cũ của module đã tách (kể cả token / API key) được chuyển sang vệ tinh khi nó ghép nối, rồi xoá khỏi hub.
@@ -183,7 +183,7 @@ Cầu nối AI, Furigana, Phiên âm IPA, Mazii, Ôn tập.
 packages/hub/src/core/          service worker, offscreen, content router, cài đặt, popup tra từ, nút nổi, trang cài đặt
 packages/hub/src/modules/<id>/  module trong hub: meta / background / content / offscreen / options / build hook / tests
 packages/sat-<id>/src/          module chạy thành extension vệ tinh riêng (cùng cấu trúc thư mục module)
-packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), bộ UI trang cài đặt
+packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), icon menu, bộ UI trang cài đặt
 scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục gốc)
 ```
 

@@ -103,7 +103,8 @@ async function main() {
     ),
   );
   if (page?.enableHint) panels.append(h("p", { class: "hint page-hint" }, page.enableHint));
-  const body = h("div", { class: "page-body" });
+  // same id as the module's panel in the hub's options page, so selectors (and tests) work in both builds
+  const body = h("div", { class: "page-body", id: `panel-${meta.id}` });
   panels.append(body);
   try {
     await page?.render(body, api);
