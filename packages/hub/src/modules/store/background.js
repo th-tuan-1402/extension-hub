@@ -146,8 +146,10 @@ const read = (fn) => async (p) => {
 async function moduleSettings() {
   const all = await chrome.storage.sync.get(null);
   const out = {};
-  for (const [k, v] of Object.entries(all)) if (k.startsWith("m:") && !isSatellite(k.slice(2))) out[k.slice(2)] = v;
-  // modules running in satellites: the settings they last reported (core/settings.js mirror)
+  // a satellite module's m:<id> still in the hub = waiting for handoff (satellite not installed / paired yet): kept
+  // as a fallback, so a backup made before the satellite pairs does not lose it
+  for (const [k, v] of Object.entries(all)) if (k.startsWith("m:")) out[k.slice(2)] = v;
+  // modules running in satellites: the settings they last reported (core/settings.js mirror) win
   const reg = (await chrome.storage.local.get(SAT_REGISTRY))[SAT_REGISTRY] ?? {};
   for (const e of Object.values(reg))
     for (const [id, m] of Object.entries(e?.modules ?? {})) if (isSatellite(id) && m?.settings && typeof m.settings === "object") out[id] = m.settings;

@@ -1,3 +1,4 @@
+import { jaSegments } from "../../core/lang.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -149,4 +150,12 @@ test("notebook filter by tag and by rule", () => {
   assert.deepEqual(applyFilter(items, { tags: new Set(["nhk"]) }).map((i) => i.id), ["en:a"]);
   assert.deepEqual(applyFilter(items, { rules: new Set(["r1"]) }).map((i) => i.id), ["en:a"]);
   assert.deepEqual(applyFilter(items, { rules: new Set(["zz"]) }), []);
+});
+
+test("jaCandidates: tokens without POS (Intl.Segmenter fallback, Learning-JP missing) still give candidates", () => {
+  const toks = jaSegments("私は毎日経済の本を読みます。コンピュータ");
+  assert.ok(toks.length && toks.every((t) => t.pos === ""), "fallback tokens carry no POS");
+  const got = jaCandidates(toks, { levels: null }).map((c) => c.text);
+  assert.ok(got.includes("経済") && got.includes("コンピュータ"), got.join(","));
+  assert.ok(!got.includes("は") && !got.includes("の"), "particles still dropped");
 });
