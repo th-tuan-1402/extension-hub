@@ -1,8 +1,8 @@
 // Review page (modules/review/review.html, bundled by build.mjs). Home (due / new / levels / streak) →
 // session (flip, multiple choice, typing, listening; FSRS rating buttons with the next interval;
 // learning cards come back within the session; undo) → summary. Scheduling happens in background.js.
-import { call } from "../../core/rpc.js";
-import { h } from "../../core/dom.js";
+import { call } from "../../shared/src/rpc.js";
+import { h } from "../../shared/src/dom.js";
 import { GRADES, LEVELS, Rating, checkAnswer, cloze, fmtInterval, pickMode, suggestGrade } from "./srs.js";
 
 const $ = (id) => document.getElementById(id);

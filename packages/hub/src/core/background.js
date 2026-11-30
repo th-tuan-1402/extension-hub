@@ -117,6 +117,12 @@ const core = {
       if (sender?.tab?.id == null) throw new Error("remoteInvoke: tabs only");
       return satellites.invoke(mod, { tabId: sender.tab.id, frameId: sender.frameId ?? 0, kind, id, op, arg });
     },
+    /** The hub button's badge (review: words due), for in-process modules and satellites alike. */
+    badge: async ({ text = "", color } = {}) => {
+      if (color) await chrome.action.setBadgeBackgroundColor({ color: String(color) }).catch(() => {});
+      await chrome.action.setBadgeText({ text: String(text ?? "").slice(0, 4) });
+      return true;
+    },
     remotePull: (_, sender) => (sender?.tab?.id == null ? [] : satellites.pull(sender.tab.id, sender.frameId ?? 0)),
   },
 };

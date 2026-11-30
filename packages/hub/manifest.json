@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Gom công cụ đọc & học: furigana, tra từ Nhật (Mazii), dịch, IPA, chụp màn hình, highlight, đồng bộ — một nút nổi, một popup.",
   "minimum_chrome_version": "116",
   "permissions": [

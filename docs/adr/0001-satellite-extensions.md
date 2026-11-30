@@ -201,7 +201,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 | Stay in the hub | Satellite |
 |---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii** (done), review, imagelink, notes |
+| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review** (done), imagelink, notes |
 
 ### Cross dependencies and degradation
 
@@ -259,6 +259,12 @@ encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision:
   `scripting` + `<all_urls>`; its header / token secret and Hán Việt cache move over by handoff. The hub lost `cookies`.
   A satellite reaches another satellite through the hub (mazii → `furigana.tokens`). The all-in-one build adds the
   permissions of every embedded satellite to the hub manifest (`scripts/build.mjs`).
+- `review` is a satellite (`packages/sat-review`): `storage`, `alarms`, `tts`, `scripting` + `<all_urls>` (menu item and
+  shortcut through v1.1, top frame). It needed one addition beyond v1.1: the due count stays on the **hub** button, so
+  review sets it with `callModule("core", "badge", { text, color })` (a hub core handler, the same call in-process) instead
+  of `chrome.action` — the satellite's own badge is kept for its pairing “!”. Cards and logs stay in the hub `store`;
+  vocab, the notebook and focus call `review.*` through the hub as before; the review page is the satellite's own
+  `modules/review/review.html`.
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
 - A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
   [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).

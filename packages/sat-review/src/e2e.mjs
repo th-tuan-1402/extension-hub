@@ -49,7 +49,7 @@ export default async function (h) {
   const page = await h.ctx.newPage();
   page.on("pageerror", (e) => console.log("PAGEERR", e.message));
   page.on("console", (m) => m.type() === "error" && console.log("CONSOLE", m.text()));
-  await page.goto(`chrome-extension://${h.extId}/modules/review/review.html`);
+  await page.goto(`chrome-extension://${h.extIdOf("review")}/modules/review/review.html`);
   await page.waitForSelector("[data-act=start]");
   const home = await page.evaluate(() => ({
     start: document.querySelector("[data-act=start]").textContent,
@@ -124,7 +124,7 @@ export default async function (h) {
   h.check("review: badge cleared once nothing is due", badge2 === "empty");
 
   // ---- explicit words (#ids) ----
-  await page.goto(`chrome-extension://${h.extId}/modules/review/review.html#ids=${encodeURIComponent("en:obvious\nen:river")}`);
+  await page.goto(`chrome-extension://${h.extIdOf("review")}/modules/review/review.html#ids=${encodeURIComponent("en:obvious\nen:river")}`);
   await page.waitForFunction(() => document.querySelector("[data-act=start]")?.textContent.includes("2 từ"));
   await page.click("[data-act=start]");
   await page.waitForSelector("[data-word]");
@@ -132,7 +132,7 @@ export default async function (h) {
   h.check("review: “ôn các từ đã chọn” reviews exactly those words (known included)", ["obvious", "river"].includes(picked), picked);
 
   // ---- options tab ----
-  await ext.goto(`chrome-extension://${h.extId}/options.html#review`);
+  await ext.goto(h.optionsUrl("review"));
   const st = await until(async () => {
     const t = await ext.evaluate(() => document.querySelector("[data-review=status]")?.textContent ?? "");
     return t.includes("đến hạn") ? t : null;
@@ -141,7 +141,7 @@ export default async function (h) {
   await ext.fill("[data-field=newPerDay]", "1");
   await ext.press("[data-field=newPerDay]", "Tab");
   const saved = await until(async () => {
-    const s = await h.sw.evaluate(async () => (await chrome.storage.sync.get("m:review"))["m:review"]);
+    const s = await h.swOf("review").evaluate(async () => (await chrome.storage.sync.get("m:review"))["m:review"]);
     return s?.newPerDay === 1 ? s : null;
   }, 3000);
   h.check("review: options save new words per day", !!saved, JSON.stringify(saved));

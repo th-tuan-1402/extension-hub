@@ -48,8 +48,8 @@ let badgeTimer = 0;
 async function refreshBadge() {
   const s = await settings();
   const n = s.enabled !== false && s.badge ? (await counts(s)).due : 0;
-  await chrome.action.setBadgeBackgroundColor({ color: "#2f6fd0" }).catch(() => {});
-  await chrome.action.setBadgeText({ text: n ? (n > 999 ? "999+" : String(n)) : "" }).catch(() => {});
+  // on the Lens Hub button, also when this module runs as a satellite (core.badge); no hub → no badge
+  await hub.callModule("core", "badge", { text: n ? (n > 999 ? "999+" : String(n)) : "", color: "#2f6fd0" }).catch(() => {});
   return n;
 }
 const badgeSoon = () => {
