@@ -259,6 +259,8 @@ async function suite(h, sb) {
   sb.files.delete("LensHub/Sổ từ/thẻ/N5.md");
   await clickExport("export-full");
   h.check("notes: “Xuất lại toàn bộ” recreates a page removed on SilverBullet", (sb.text("LensHub/Sổ từ/thẻ/N5") ?? "").includes("食べる"), "");
-  await web.close();
-  await opt.close();
+  // on CI a page close has hung here (twice, both builds): don't wait past 10 s, the harness closes the browser anyway
+  const closeSoon = (pg) => Promise.race([pg.close().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]);
+  await closeSoon(web);
+  await closeSoon(opt);
 }
