@@ -178,6 +178,10 @@ the backup includes the satellites' settings from the mirror. Going back to an a
   hub stores them in `core:satellites`. `core/settings.js` returns that mirror for a satellite module, with
   `enabled` = installed ∧ paired ∧ switched on, so `moduleOn()` in annotate and the module switches in the hub just
   work; `setSettings` for a satellite module is sent to it (`t: "settings"`).
+- **Only what is installed shows.** The hub options page drops, at start, the satellite modules whose extension is not
+  installed (the registry after a fresh hello): no page, no row in “Module”, no annotation layer / legend in “Chú thích”,
+  no lookup part in “Cách tra”, no shortcut, no menu item. The “Extension vệ tinh” card still lists every satellite of
+  the build with its state (to show what can be installed).
 - **Degradation when furigana is missing:** core lookup and vocab fall back to `Intl.Segmenter("ja")` words (same shape
   as `wordAt` / `tokens`, no reading, no dictionary form); annotate's furigana layers are off.
 

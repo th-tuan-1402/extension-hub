@@ -39,6 +39,20 @@ export default async function (h) {
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
   const state = await opt.waitForSelector('[data-sat-mods~="furigana"]', { timeout: 8000 }).then((e) => e.getAttribute("data-sat-state")).catch(() => null);
   h.check("hub options: furigana listed as a satellite that is not installed", state === "absent", String(state));
+  // a module of a satellite that is not installed has no page, no Module row, no annotation layer, no lookup part
+  const absent = await opt.evaluate(() => ({
+    tabs: ["mazii", "review", "ipa", "aibridge", "furigana"].filter((id) => document.getElementById(`tab-${id}`)),
+    rows: [...document.querySelectorAll("[data-module]")].map((e) => e.dataset.module).filter((id) => ["mazii", "review", "ipa", "aibridge", "furigana"].includes(id)),
+  }));
+  h.check("hub options: no page / Module row for modules of satellites that are not installed", !absent.tabs.length && !absent.rows.length, JSON.stringify(absent));
+  await opt.goto(`chrome-extension://${h.extId}/options.html#annotate`);
+  await opt.waitForSelector("#panel-annotate [data-layer]", { timeout: 8000 }).catch(() => null);
+  const layers = await opt.evaluate(() => [...new Set([...document.querySelectorAll("#panel-annotate [data-layer]")].map((e) => e.dataset.layer))]);
+  h.check("hub options: annotation layers of missing satellites are not listed (Chú thích)", layers.length > 0 && !layers.some((l) => ["ja.reading", "ja.romaji", "ja.hanviet", "en.ipa"].includes(l)), layers.join(","));
+  await opt.goto(`chrome-extension://${h.extId}/options.html#lookup`);
+  await opt.waitForSelector("[data-part]", { timeout: 8000 }).catch(() => null);
+  const parts = await opt.evaluate(() => [...document.querySelectorAll("[data-part]")].map((e) => e.dataset.part.split(":")[0]));
+  h.check("hub options: lookup parts of missing satellites are not listed (Cách tra)", !parts.some((m) => ["mazii", "ipa"].includes(m)), [...new Set(parts)].join(","));
   const reg = await h.sw.evaluate(async () => (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {});
   h.check("hub: the satellite registry knows furigana is not installed", Object.values(reg).some((x) => x.id === "furigana" && x.installed === false));
   await opt.close();

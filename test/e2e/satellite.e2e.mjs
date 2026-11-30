@@ -33,6 +33,9 @@ export default async function (h) {
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
   const btn = await opt.waitForSelector(`[data-sat-mods~="${mod}"]`, { timeout: 8000 }).catch(() => null);
   h.check("hub options: the satellite shows as connected", (await btn?.getAttribute("data-sat-state")) === "open");
+  // installed → its modules have their page in the hub's options
+  const tabs = await opt.evaluate((list) => list.filter((id) => document.getElementById(`tab-${id}`)), ids);
+  h.check("hub options: every module of an installed satellite has its page", tabs.length === ids.filter((id) => id !== "furigana").length, tabs.join(","));
   const icon = await opt.$eval(`[data-sat-icon="${mod}"]`, (e) => e.complete && e.naturalWidth === 48).catch(() => false);
   h.check("hub options: the satellite's own icon is shown on its row", icon === true);
   // the satellite's toolbar icon is its own picture, not the hub's

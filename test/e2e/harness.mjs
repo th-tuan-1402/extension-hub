@@ -96,11 +96,23 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     ignoreDefaultArgs: ["--disable-extensions"],
     args: [...(headed ? [] : ["--headless=new"]), "--enable-unsafe-extension-debugging", ...(load ? [`--load-extension=${load}`] : [])],
   });
-  const want = (atStart ? 1 : 0) + (hub2 ? 1 : 0) + satList.length;
-  while (ctx.serviceWorkers().length < want) await ctx.waitForEvent("serviceworker", { timeout: 15000 });
   const hostOf = (w) => new URL(w.url()).host;
   const satIds = new Set(Object.values(satExt));
-  const hubs = ctx.serviceWorkers().filter((w) => !satIds.has(hostOf(w))).map((w) => ({ sw: w, extId: hostOf(w) }));
+  // Chromium may run service workers of its own component extensions too (no chrome.storage there): a hub is a
+  // worker of an extension named "Lens Hub" that is none of the satellites. Wait for every expected one.
+  const isHub = async (w) =>
+    !satIds.has(hostOf(w)) && (await w.evaluate(() => !!chrome.storage && chrome.runtime.getManifest().name === "Lens Hub").catch(() => false));
+  const wantHubs = (atStart ? 1 : 0) + (hub2 ? 1 : 0);
+  let hubWorkers = [];
+  for (let i = 0; ; i++) {
+    hubWorkers = [];
+    for (const w of ctx.serviceWorkers()) if (await isHub(w)) hubWorkers.push(w);
+    const satsUp = [...satIds].every((id) => ctx.serviceWorkers().some((w) => hostOf(w) === id));
+    if (hubWorkers.length >= wantHubs && satsUp) break;
+    if (i > 150) throw new Error(`extensions did not start: ${hubWorkers.length}/${wantHubs} hubs, satellites ${satsUp ? "up" : "missing"}`);
+    await ctx.waitForEvent("serviceworker", { timeout: 200 }).catch(() => {});
+  }
+  const hubs = hubWorkers.map((w) => ({ sw: w, extId: hostOf(w) }));
   let sw = hubs[0]?.sw ?? null;
   let extId = sw ? hostOf(sw) : null;
   // one object per bundle, reachable by each of its module ids (h.sats.mazii === h.sats.review)

@@ -215,7 +215,8 @@ async function partsCard() {
 async function menuCard() {
   const api = apiFor("core");
   const box = h("div");
-  const catalog = (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"] ?? [];
+  // items of modules that are not here (a satellite not installed, a module that moved) are left out
+  const catalog = ((await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"] ?? []).filter((it) => it.module === "core" || META[it.module]);
   async function draw() {
     const menu = (await api.getSettings()).menu ?? {};
     const count = {};
@@ -518,8 +519,23 @@ async function search(raw) {
 
 // ---------- start ----------
 
+/** A module of a satellite shows up here only while its extension is installed: its page, its row in "Module", its
+ *  annotation layers, lookup parts, shortcuts and menu items (everything below reads META). */
+async function pruneAbsentSatellites() {
+  let list = await call("core", "satellites").catch(() => null);
+  if (!Array.isArray(list)) {
+    const reg = (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {};
+    list = Object.values(reg).flatMap((e) => (e?.mods ?? []).map((mod) => ({ mod, installed: e.installed, paired: e.paired })));
+  }
+  const present = new Set(list.filter((s) => s.installed || s.paired).map((s) => s.mod));
+  for (const id of Object.keys(META)) if (META[id].satellite && !present.has(id)) delete META[id];
+  for (let i = pages.length - 1; i >= 0; i--) if (pages[i].module && !META[pages[i].module]) pages.splice(i, 1);
+  for (let i = sections.length - 1; i >= 0; i--) if (!META[sections[i].owner]) sections.splice(i, 1);
+}
+
 async function start() {
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
+  await pruneAbsentSatellites();
   await Promise.all(Object.keys(META).filter((id) => id !== "core").map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
   for (const [g, label] of GROUPS) {
     const list = pages.filter((p) => p.group === g);
