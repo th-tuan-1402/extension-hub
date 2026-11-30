@@ -162,6 +162,12 @@ async function buildHub() {
   else await build(options);
 
   const manifest = readJson(`${HUB}/manifest.json`);
+  // an embedded satellite runs inside the hub: the hub needs its permissions too (e.g. mazii → cookies)
+  for (const id of embedded) {
+    const m = readJson(`packages/sat-${id}/manifest.json`);
+    manifest.permissions = [...new Set([...(manifest.permissions ?? []), ...(m.permissions ?? [])])];
+    manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...(m.host_permissions ?? [])])];
+  }
   // only the hub's own satellites may send it external messages (and no web page)
   if (Object.keys(satIds).length) manifest.externally_connectable = { ids: Object.values(satIds) };
   writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);

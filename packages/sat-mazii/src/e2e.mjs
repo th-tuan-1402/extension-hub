@@ -48,7 +48,7 @@ async function hoverLookup(pg, sel, n) {
 }
 
 const setSecret = (h, patch) =>
-  h.sw.evaluate(async (p) => {
+  h.swOf("mazii").evaluate(async (p) => {
     const cur = (await chrome.storage.local.get("s:mazii"))["s:mazii"] ?? {};
     await chrome.storage.local.set({ "s:mazii": { ...cur, ...p } });
   }, patch);
@@ -118,7 +118,7 @@ export default async function (h) {
 
   // ---- options tab ----
   const opt = await h.ctx.newPage();
-  await opt.goto(`chrome-extension://${h.extId}/options.html#mazii`);
+  await opt.goto(h.optionsUrl("mazii"));
   await opt.waitForSelector(".mz-opt [data-out=health]", { state: "attached", timeout: 5000 });
   await opt.waitForFunction(() => document.querySelector(".mz-opt [data-out=auth]")?.textContent.length > 0, null, { timeout: 5000 });
   const auth = await opt.$eval(".mz-opt [data-out=auth]", (e) => e.textContent);
@@ -140,7 +140,7 @@ export default async function (h) {
   h.check("mazii options: endpoint editor shows current base", (await opt.$eval(baseIn, (e) => e.value)) === h.urlA(""));
   await opt.click("text=Khôi phục mặc định");
   await opt.waitForTimeout(400);
-  const stored = await h.sw.evaluate(async () => (await chrome.storage.sync.get("m:mazii"))["m:mazii"] ?? {});
+  const stored = await h.swOf("mazii").evaluate(async () => (await chrome.storage.sync.get("m:mazii"))["m:mazii"] ?? {});
   h.check(
     "mazii options: 'Khôi phục mặc định' resets endpoint",
     (await opt.$eval(baseIn, (e) => e.value)) === "https://mazii.net" && !("baseUrl" in stored) && !("wordPath" in stored),
@@ -149,7 +149,7 @@ export default async function (h) {
   await opt.close();
 
   // ---- clean up ----
-  await h.sw.evaluate(() => Promise.all([chrome.storage.sync.remove("m:mazii"), chrome.storage.local.remove("s:mazii")]));
+  await h.swOf("mazii").evaluate(() => Promise.all([chrome.storage.sync.remove("m:mazii"), chrome.storage.local.remove("s:mazii")]));
   await h.setSettings("annotate", { autoStart: true });
   await pg.close();
 }

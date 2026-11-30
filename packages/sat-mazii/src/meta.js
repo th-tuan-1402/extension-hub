@@ -25,6 +25,8 @@ export default {
       hint: "Âm Hán Việt từng chữ Hán (API chữ Hán của Mazii, lưu lại trên máy), ghép theo từ: 勉強 → MIỄN CƯỜNG.",
     },
   ],
+  // chrome.storage.local keys a hub before the split kept for this module (docs/adr/0001 §4c)
+  handoff: { local: ["mazii:hanviet"] },
   defaults: {
     enabled: true,
     dict: "javi", // "ja" + target language: javi | jaen

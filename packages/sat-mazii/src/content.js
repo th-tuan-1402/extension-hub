@@ -1,6 +1,6 @@
 // Content side of the mazii module: a "Mazii" section in the shared lookup popup.
 // The network call runs in background.js; this file only renders.
-import { h } from "../../core/dom.js";
+import { h } from "../../shared/src/dom.js";
 import { webUrl } from "./api.js";
 
 const CSS = `

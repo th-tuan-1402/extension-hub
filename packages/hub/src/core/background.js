@@ -126,7 +126,8 @@ const local = (mod, method) => modules[mod]?.handlers?.[method];
 const satellites = createSatelliteLink({
   chrome,
   satellites: SATELLITES,
-  handler: local,
+  // a satellite may call hub modules and, through the hub, other satellites (e.g. mazii → furigana.tokens)
+  handler: (mod, method) => local(mod, method) ?? (mod in SATELLITES ? (payload) => satellites.call(mod, method, payload) : undefined),
   broadcast: localBroadcast, // a satellite's broadcast reaches hub pages and tabs (not sent back to satellites)
   version: chrome.runtime.getManifest().version,
   onPaired: (mod) => handoff(mod),

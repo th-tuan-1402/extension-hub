@@ -1,0 +1,7 @@
+{
+  "name": "@lens-hub/sat-mazii",
+  "version": "0.2.0",
+  "description": "Lens Hub satellite: Mazii",
+  "type": "module",
+  "private": true
+}
