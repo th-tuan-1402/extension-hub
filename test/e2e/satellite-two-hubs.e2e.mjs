@@ -21,11 +21,12 @@ export default async function (h) {
   };
   const satLocal = (k) => sat.sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? null, k);
   const ids = h.hubs.map((x) => x.extId);
-  // both hubs greet on start (and again 2 s / 8 s later): one wins, the other must end up pending
+  // both hubs greet on start (and again 2 s / 8 s later, then every minute while not paired): one wins, the other must
+  // end up pending — on a busy machine the loser may only get through with the 1-minute re-greeting
   const state = await until(async () => {
     const [hub, pending] = [await satLocal("sat:hub"), await satLocal("sat:pendingHub")];
     return hub && pending ? { hub, pending } : null;
-  });
+  }, 75000);
   h.check("two hubs: exactly one is paired, the other is pending", !!state && ids.includes(state.hub) && ids.includes(state.pending) && state.hub !== state.pending, JSON.stringify(state));
   h.check("two hubs: the satellite icon shows “!”", (await sat.sw.evaluate(() => chrome.action.getBadgeText({}))) === "!");
   const loser = h.hubs.find((x) => x.extId === state?.pending);
