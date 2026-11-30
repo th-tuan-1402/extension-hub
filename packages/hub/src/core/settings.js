@@ -13,6 +13,10 @@ export const SAT_REGISTRY = "core:satellites";
 
 export const defaultsOf = (id) => META[id]?.defaults ?? {};
 export const isSatellite = (id) => !!META[id]?.satellite;
+/** A module built into the hub is always on: no switch, and an `enabled: false` saved by an older version is ignored.
+ *  (Not for core, satellite modules, or modules left out of this build — stubs, which stay off.) */
+export const isBuiltIn = (id) => id !== "core" && !!META[id] && !META[id].satellite && !META[id].stub;
+const own = (id, stored) => ({ ...defaultsOf(id), ...stored, ...(isBuiltIn(id) ? { enabled: true } : {}) });
 
 async function satEntries() {
   return Object.values((await chrome.storage.local.get(SAT_REGISTRY))[SAT_REGISTRY] ?? {});
@@ -31,13 +35,13 @@ export async function getSettings(id) {
   if (isSatellite(id)) return mirrorOf(id, await satEntries());
   const k = skey(id);
   const r = await chrome.storage.sync.get(k);
-  return { ...defaultsOf(id), ...r[k] };
+  return own(id, r[k]);
 }
 
 export async function getAllSettings() {
   const [r, entries] = await Promise.all([chrome.storage.sync.get(null), satEntries()]);
   const out = {};
-  for (const id of Object.keys(META)) out[id] = isSatellite(id) ? mirrorOf(id, entries) : { ...defaultsOf(id), ...r[skey(id)] };
+  for (const id of Object.keys(META)) out[id] = isSatellite(id) ? mirrorOf(id, entries) : own(id, r[skey(id)]);
   return out;
 }
 

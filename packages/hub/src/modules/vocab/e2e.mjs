@@ -388,12 +388,12 @@ export default async function (h) {
   await h.setSettings("vocab", { markLangs: ["ja", "en", "zh", "ko", "vi", "other"] });
   await op.close();
 
-  // ---------- 10. module switch ----------
+  // ---------- 10. built into the hub: always on (a saved enabled:false of an older version is ignored) ----------
   await h.setSettings("vocab", { enabled: false });
-  const off = await until(async () => ((await marks(top)).length === 0 ? true : null));
+  await top.waitForTimeout(800);
+  const kept = (await texts(top)).includes("fox");
   await h.setSettings("vocab", { enabled: true });
-  const back = await until(async () => ((await texts(top)).includes("fox") ? true : null));
-  h.check("vocab: module off removes marks, on brings them back", off && back);
+  h.check("vocab: always on — a saved enabled:false leaves the marks", kept);
 
   // ---------- 11. auto-collection by URL rules ----------
   await collectSuite(h, { store, item, sightings, ext });

@@ -292,10 +292,11 @@ function enableSwitch(id, attr) {
   });
 }
 
+/** Modules of the installed satellites (built-in modules are always on and not listed). */
 async function moduleCard() {
   const rows = [];
   for (const m of Object.values(META)) {
-    if (m.id === "core") continue;
+    if (!m.satellite) continue;
     const page = pages.some((p) => p.id === m.id);
     rows.push(
       ui.row(
@@ -305,7 +306,17 @@ async function moduleCard() {
       ),
     );
   }
-  return ui.card("Module", h("p", { class: "hint" }, "Bật / tắt từng module như trình quản lý extension — áp dụng ngay trên các tab đang mở. Công tắc ở đầu trang của mỗi module cũng là công tắc này."), ...rows);
+  return ui.card(
+    "Module",
+    h(
+      "p",
+      { class: "hint" },
+      rows.length
+        ? "Module của các extension vệ tinh đã cài: bật / tắt từng module — áp dụng ngay trên các tab đang mở. Công tắc ở đầu trang của mỗi module cũng là công tắc này. Module có sẵn trong Lens Hub luôn bật."
+        : "Chưa cài extension vệ tinh nào. Module có sẵn trong Lens Hub luôn bật; module của extension vệ tinh hiện ở đây khi extension đó được cài.",
+    ),
+    ...rows,
+  );
 }
 
 // ---------- shortcuts tab ----------
@@ -444,7 +455,7 @@ function ensure(p) {
 async function renderPage(p) {
   const panel = $(`panel-${p.id}`);
   const body = h("div", { class: "page-body" });
-  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), p.module && META[p.module] ? enableSwitch(p.module, "enable") : null));
+  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), META[p.module]?.satellite ? enableSwitch(p.module, "enable") : null));
   if (p.enableHint) panel.append(h("p", { class: "hint page-hint" }, p.enableHint));
   panel.append(body);
   try {
@@ -536,7 +547,8 @@ async function pruneAbsentSatellites() {
 async function start() {
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
   await pruneAbsentSatellites();
-  await Promise.all(Object.keys(META).filter((id) => id !== "core").map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
+  // only satellite modules have a switch (built-in modules are always on)
+  await Promise.all(Object.keys(META).filter((id) => META[id].satellite).map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
   for (const [g, label] of GROUPS) {
     const list = pages.filter((p) => p.group === g);
     if (!list.length) continue;

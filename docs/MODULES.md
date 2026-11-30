@@ -82,9 +82,11 @@ hub waits for the user's OK.
 
 ### Enable / disable
 
-`meta.defaults.enabled` (default `true`) is the module switch shown in options › Chung › Module and in the header of the module's own page
-(so a page needs no "Bật" row of its own; `enableHint` is the line shown under that header).
-The core does not start a disabled module, starts it live when it is turned on, and on turn-off
+A module **built into the hub** is always on: it has no switch, and `enabled: false` saved by an older version is
+ignored (`core/settings.js` › `isBuiltIn`; modules left out of a build with `HUB_MODULES` stay off).
+A module of a **satellite** has a switch: `meta.defaults.enabled` (default `true`), shown in options › Chung › Module
+(installed satellites only) and in the header of the module's page (so a page needs no "Bật" row of its own;
+`enableHint` is the line shown under that header). The core does not start a disabled module, starts it live when it is turned on, and on turn-off
 calls the optional `export default { destroy() }` of `content.js` (remove your DOM / listeners there)
 while hiding its menu items, popup sections, shortcuts and tab messages.
 

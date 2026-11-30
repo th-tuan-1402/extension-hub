@@ -93,7 +93,7 @@ const common = {
 
 const stub = (id, kind) =>
   kind === "meta"
-    ? `export default { id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, description: "(not built)", defaults: { enabled: false } };`
+    ? `export default { id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, description: "(not built)", stub: true, defaults: { enabled: false } };`
     : kind === "options"
       ? "export default null;"
       : "export default {};";
