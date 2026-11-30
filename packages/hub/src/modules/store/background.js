@@ -149,7 +149,8 @@ async function moduleSettings() {
   for (const [k, v] of Object.entries(all)) if (k.startsWith("m:") && !isSatellite(k.slice(2))) out[k.slice(2)] = v;
   // modules running in satellites: the settings they last reported (core/settings.js mirror)
   const reg = (await chrome.storage.local.get(SAT_REGISTRY))[SAT_REGISTRY] ?? {};
-  for (const e of Object.values(reg)) if (e?.id && isSatellite(e.id) && e.settings && typeof e.settings === "object") out[e.id] = e.settings;
+  for (const e of Object.values(reg))
+    for (const [id, m] of Object.entries(e?.modules ?? {})) if (isSatellite(id) && m?.settings && typeof m.settings === "object") out[id] = m.settings;
   return out;
 }
 

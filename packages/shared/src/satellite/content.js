@@ -1,60 +1,75 @@
-// Satellite content entry: starts the module's content.js with a remote ctx; follows its on/off switch
-// (meta.defaults.enabled) live, like the hub does for in-process modules.
-import meta from "lh:module/meta";
-import module from "lh:module/content";
+// Satellite content entry: starts each module's content.js of this bundle with its own remote ctx; follows each
+// module's on/off switch (meta.defaults.enabled) live, like the hub does for in-process modules.
+// `lh:bundle/*` = the bundle's modules (scripts/build.mjs): metas in load order, and { <id>: content export }.
+import metas from "lh:bundle/meta";
+import contents from "lh:bundle/content";
 import { call, serve } from "../rpc.js";
 import { createRemoteCtx } from "./ctx.js";
 import { INTERNAL } from "./runtime.js";
 import { claimInstance, watchOrphan } from "../inject.js";
 
-const KEY = `m:${meta.id}`;
-const getSettings = async () => ({ ...meta.defaults, ...(await chrome.storage.sync.get(KEY))[KEY] });
+const withContent = metas.filter((m) => contents[m.id] && Object.keys(contents[m.id]).length);
+const NAME = metas.map((m) => m.id).join("+");
 
 // One live copy per frame; a copy left by a previous version (orphan) is torn down when a new one starts.
-const instance = claimInstance(`__lensHubSat:${meta.id}`);
+const instance = withContent.length ? claimInstance(`__lensHubSat:${NAME}`) : null;
+const runs = {}; // module id → { running, tabHandlers, ctx }
+
 if (instance) {
   watchOrphan(instance);
-  main().catch((e) => console.debug(`[Lens Hub ${meta.id}]`, e));
+  // __invoke / __declarations (protocol v1.1) answer even while a module is off: the hub then gets null, not an error
+  serve("tab", (mod, method) => {
+    if (!instance.alive()) return undefined;
+    if (mod === INTERNAL && method === "__declarations") return () => declarations();
+    const r = runs[mod];
+    return r && (r.running || method.startsWith("__")) ? r.tabHandlers[method] : undefined;
+  });
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.hub !== "event") return false;
+    for (const r of Object.values(runs)) {
+      if (!r.running) continue;
+      for (const fn of r.eventSubs[msg.type] ?? []) Promise.resolve().then(() => fn(msg.payload)).catch(() => {});
+    }
+    return false;
+  });
+  // ctx.core: the hub's core settings (through the satellite's worker), read once; {} without a hub
+  const core = call(INTERNAL, "core").catch(() => ({}));
+  for (const meta of withContent) runModule(meta, contents[meta.id], core).catch((e) => console.debug(`[Lens Hub ${meta.id}]`, e));
 }
 
-async function main() {
+/** Every module's declarations in this frame (the hub content script pulls them): [{ mod, kind, item }]. */
+function declarations() {
+  return Object.entries(runs).flatMap(([mod, r]) => (r.running ? (r.tabHandlers.__declarations?.() ?? []).map((d) => ({ ...d, mod })) : []));
+}
+
+async function runModule(meta, module, corePromise) {
+  const KEY = `m:${meta.id}`;
+  const getSettings = async () => ({ ...meta.defaults, ...(await chrome.storage.sync.get(KEY))[KEY] });
   let settings = await getSettings();
-  const tabHandlers = {};
-  const eventSubs = {};
-  const watchers = [];
-  let running = false;
+  const r = (runs[meta.id] = { running: false, tabHandlers: {}, eventSubs: {}, watchers: [] });
 
   instance.onTeardown(() => {
-    running = false;
+    r.running = false;
     try {
       module.destroy?.();
     } catch {
       /* best effort */
     }
   });
-  // __invoke / __declarations (protocol v1.1) answer even while the module is off: the hub then gets null, not an error
-  serve("tab", (mod, method) => (mod === meta.id && instance.alive() && (running || method.startsWith("__")) ? tabHandlers[method] : undefined));
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.hub !== "event" || !running) return false;
-    for (const fn of eventSubs[msg.type] ?? []) Promise.resolve().then(() => fn(msg.payload)).catch(() => {});
-    return false;
-  });
 
   const start = async () => {
-    if (running || settings.enabled === false) return;
-    running = true;
-    // ctx.core: the hub's core settings (through the satellite's worker); {} without a hub
-    const core = await call(INTERNAL, "core").catch(() => ({}));
+    if (r.running || settings.enabled === false) return;
+    r.running = true;
     const ctx = createRemoteCtx({
       id: meta.id,
       meta,
       isTop: window === window.top,
       settings,
-      core: core ?? {},
+      core: (await corePromise) ?? {},
       call,
-      watchSettings: (cb) => watchers.push(cb),
-      tabHandlers,
-      eventSubs,
+      watchSettings: (cb) => r.watchers.push(cb),
+      tabHandlers: r.tabHandlers,
+      eventSubs: r.eventSubs,
     });
     try {
       await module.init?.(ctx);
@@ -65,17 +80,17 @@ async function main() {
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== "sync" || !changes[KEY]) return;
-    const was = running && settings.enabled !== false;
+    const was = r.running && settings.enabled !== false;
     settings = await getSettings();
     if (!was && settings.enabled !== false) return start();
     if (was && settings.enabled === false) {
-      running = false;
-      for (const k of Object.keys(tabHandlers)) delete tabHandlers[k];
+      r.running = false;
+      for (const k of Object.keys(r.tabHandlers)) delete r.tabHandlers[k];
+      for (const k of Object.keys(r.eventSubs)) delete r.eventSubs[k];
+      r.watchers.length = 0;
       // the hub still shows this module's declared items until its mirror says "off": they answer nothing meanwhile
-      tabHandlers.__invoke = async () => null;
-      tabHandlers.__declarations = () => [];
-      for (const k of Object.keys(eventSubs)) delete eventSubs[k];
-      watchers.length = 0;
+      r.tabHandlers.__invoke = async () => null;
+      r.tabHandlers.__declarations = () => [];
       try {
         module.destroy?.();
       } catch (e) {
@@ -83,7 +98,7 @@ async function main() {
       }
       return;
     }
-    if (running) for (const cb of watchers) cb(settings);
+    if (r.running) for (const cb of r.watchers) cb(settings);
   });
 
   await start();

@@ -1,7 +1,0 @@
-{
-  "name": "@lens-hub/sat-review",
-  "version": "0.1.0",
-  "description": "Lens Hub satellite: Ôn tập",
-  "type": "module",
-  "private": true
-}

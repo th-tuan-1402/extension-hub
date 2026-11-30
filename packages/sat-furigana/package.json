@@ -1,7 +1,0 @@
-{
-  "name": "@lens-hub/sat-furigana",
-  "version": "0.1.0",
-  "description": "Lens Hub satellite: Furigana",
-  "type": "module",
-  "private": true
-}

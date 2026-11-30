@@ -2,7 +2,7 @@
 //   npm run build && npm run build:full
 //   E2E_TMP=<folder with room> node scripts/bench-furigana.mjs [paragraphs=600] [warmRuns=3]
 // Loads a long synthetic Japanese page with
-//   remote:     dist/ (hub) + dist-sat-furigana/ (furigana is a satellite)
+//   remote:     dist/ (hub) + dist-sat-learning-jp/ (furigana is in the Learning-JP satellite)
 //   in-process: dist-full/ (furigana built into the hub)
 // and reports, per mode: time until every paragraph carries furigana (cold = first page, tokenizer dictionary
 // loading included; warm = later pages, median), long tasks (> 50 ms) on the page while annotating, and for the remote
@@ -53,7 +53,7 @@ async function bench(mode, out) {
   const h = await createHarness({ sats: mode === "remote" ? ["furigana"] : [] });
   try {
     h.route("/bench", PAGE);
-    if (mode === "remote" && !h.sats.furigana) throw new Error("dist-sat-furigana not loaded");
+    if (mode === "remote" && !h.sats.furigana) throw new Error("dist-sat-learning-jp not loaded");
     // the counters live in the hub service worker; read them through a hub page
     const opt = await h.ctx.newPage();
     await opt.goto(`chrome-extension://${h.extId}/options.html`);

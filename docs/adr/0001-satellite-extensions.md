@@ -1,7 +1,7 @@
 # ADR 0001 — Satellite extensions
 
-- Status: accepted (2026-11-27); protocol v1 for `aibridge`, v1.1 (2026-11-30) for the modules that followed; every
-  module of the target classification is split
+- Status: accepted (2026-11-27); protocol v1 for `aibridge`, v1.1 (2026-11-30) for the modules that followed, v1.2
+  (2026-11-30) for satellite **bundles** (several modules per extension, §6): AI, Learning-JP, Learning-EN
 - Scope: how Lens Hub is split into one core extension (the **hub**) and optional extensions (**satellites**)
   that the user installs only when needed, while all code stays in one repository.
 
@@ -181,6 +181,38 @@ the backup includes the satellites' settings from the mirror. Going back to an a
 - **Degradation when furigana is missing:** core lookup and vocab fall back to `Intl.Segmenter("ja")` words (same shape
   as `wordAt` / `tokens`, no reading, no dictionary form); annotate's furigana layers are off.
 
+### 6. Bundles: several modules in one satellite (protocol v1.2)
+
+A satellite extension (`packages/sat-<bundle>/`) hosts one or more modules in `src/<module id>/` (order:
+`modules.json`, else by name; `scripts/bundles.mjs`). Same module contract, same adapter — per module:
+
+- **Allowlist.** The hub build maps every module of a separate bundle to the bundle's extension ID
+  (`SATELLITES = { furigana: <jp>, mazii: <jp>, review: <jp>, ipa: <en>, aibridge: <ai> }`); `externally_connectable`
+  lists each ID once. `--embed=<bundle|module|all>` builds whole bundles into the hub.
+- **One pairing, many modules.** Pairing, badge, hello and the alarm are per extension. `hello` (v1.2) carries
+  `name`, `bundle` and `modules: [{ id, meta, settings, subscribe }]`; a one-module satellite also keeps v1.1's top-level
+  `meta` / `settings`, and the hub still reads a v1.1 hello. The registry `core:satellites` is per extension with
+  `mods` and `modules: { <id>: { meta, settings, subscribe } }`; the settings mirror, `onPaired` → handoff, `call`,
+  `settings`, `handoff`, `invoke` and `declare` name the module (`mod`), and the hub refuses a module the sender does
+  not host. `declarations` returns `{ mod, kind, item }` for every module of the bundle in that frame.
+- **Inside the bundle.** `hub.callModule` to a module of the same bundle runs in-process (mazii → `furigana.tokens`);
+  anything else goes to the hub, which may route it to another satellite. One content script starts each module with
+  its own `ctx` (and its own on/off switch); one offscreen document (union of `offscreenReasons`) routes by module; the
+  options page has the pairing card and one section per module (`#<module id>`, body `#panel-<id>` as in the hub); the
+  toolbar icon opens the first module's `meta.actionPage` (Learning-JP: the review page).
+- **Permissions and frames** are the union of what the modules need (`scripts/new-satellite.mjs <bundle> --perm …
+  --content top|all|none`); a bundle with a lookup provider runs its content script in every frame.
+- **Keys and data.** Each bundle reuses the key of a satellite the user already had, so the extension ID — and the data
+  in its storage — stay: AI = aibridge's, Learning-JP = mazii's (Mazii header / token, Hán Việt cache), Learning-EN = ipa's.
+  Data the hub still kept goes to the new owner by the handoff (§4c) or simply stays in the hub (notes, imagelink).
+- **Retired satellites** (furigana, review, imagelink, notes of v0.17–v0.22) may hold data the hub handed them. Their
+  build has no "give it back" message, but it answers the hub's `hello` with the module's settings (for the mirror).
+  Once per retired module (`core:retired`), the hub asks for them and stores them with the new owner unless it
+  already has its own: `m:notes` / `m:imagelink` in the hub, `m:furigana` / `m:review` through the handoff to
+  Learning-JP. **Secrets cannot come back** (SilverBullet token, image-host keys / userhash), nor `notes:state` /
+  `notes:last`: they must be entered again; the notes export then re-reads every page once (an edit on SilverBullet is recognised
+  from the page itself, so nothing edited is overwritten or deleted).
+
 ### 5. Content scripts in tabs that were already open
 
 Chrome injects manifest content scripts only into pages loaded after an install / update, so every extension (hub and
@@ -199,11 +231,17 @@ The copy a previous version left in the page is an **orphan** (its `chrome.runti
 
 Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (open question 8).
 
-## Classification (target)
+## Classification
 
-| Stay in the hub | Satellite |
-|---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review**, **imagelink**, **notes** — all done (2026-11-30) |
+| Built into the hub (always on) | Satellite bundle (extension) | Modules |
+|---|---|---|
+| core, store, annotate, translate, capture, highlight, vocab (Sổ từ), focus, **notes**, **imagelink** | **AI** (`packages/sat-ai`, aibridge's key) | aibridge |
+| | **Learning-JP** (`packages/sat-learning-jp`, mazii's key) | furigana, mazii, review |
+| | **Learning-EN** (`packages/sat-learning-en`, ipa's key) | ipa |
+
+History: v0.17–v0.22 had one satellite per module (7 extensions). The user found that too many; on 2026-11-30 they were
+grouped by audience (§6). notes and imagelink went back into the hub; the furigana, review, imagelink and notes
+extensions of that time are **retired** (`hub/src/core/retired.js`, §6).
 
 ### Cross dependencies and degradation
 
@@ -251,35 +289,24 @@ encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision:
 
 ## Consequences
 
-- `aibridge` is now a satellite (`packages/sat-aibridge`): permissions `storage`, `scripting` (open tabs, §5) + host access for its content
-  script and `fetchImage`; no `cookies`, `downloads`, `tts`, `declarativeNetRequest`.
-- `furigana` is a satellite (`packages/sat-furigana`): `storage`, `offscreen` (kuromoji, 18 MB dictionary); no content
-  script, no host access. The hub no longer ships the dictionary.
-- `ipa` is a satellite (`packages/sat-ipa`): `storage`, `tts`, `scripting` + `<all_urls>` (lookup provider in every
-  frame through v1.1, online dictionary at a configurable URL). The hub no longer ships CMUdict (2 MB).
-- `mazii` is a satellite (`packages/sat-mazii`): `storage`, `cookies` (login token on the configurable base URL),
-  `scripting` + `<all_urls>`; its header / token secret and Hán Việt cache move over by handoff. The hub lost `cookies`.
-  A satellite reaches another satellite through the hub (mazii → `furigana.tokens`). The all-in-one build adds the
-  permissions of every embedded satellite to the hub manifest (`scripts/build.mjs`).
-- `review` is a satellite (`packages/sat-review`): `storage`, `alarms`, `tts`, `scripting` + `<all_urls>` (menu item and
-  shortcut through v1.1, top frame). It needed one addition beyond v1.1: the due count stays on the **hub** button, so
-  review sets it with `callModule("core", "badge", { text, color })` (a hub core handler, the same call in-process) instead
-  of `chrome.action` — the satellite's own badge is kept for its pairing “!”. Cards and logs stay in the hub `store`;
-  vocab, the notebook and focus call `review.*` through the hub as before; the review page is the satellite's own
-  `modules/review/review.html`.
-- `imagelink` is a satellite (`packages/sat-imagelink`): `storage`, `clipboardWrite`, `offscreen` (clipboard), `scripting`
-  + `<all_urls>` (uploads to any configured host, image links of the page). Drop on the pig and the menu item go through
-  v1.1 (files cross as data URLs and are rebuilt without `fetch`); the upload history stays in the hub `store`, its
-  options page follows `store:changed` (`meta.subscribe`); API keys move over by handoff. `ICONS` moved to
-  `shared/src/icons.js` (satellites use the same menu icons).
-- `notes` is a satellite (`packages/sat-notes`): `storage`, `alarms`, `scripting` + `<all_urls>` (any SilverBullet URL);
-  menu item and shortcut through v1.1; auto export follows `store:changed` (`meta.subscribe`); the SilverBullet token
-  and `notes:state` / `notes:last` (which pages it wrote, so pages edited on SilverBullet stay protected) move over by
-  handoff. It read vocab's rule names from the hub's sync storage: now `callModule("core", "settingsOf", { id })`
-  (read-only settings of a hub module, never secrets; same call in-process).
-- Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
-- A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
-  [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).
+- **AI** (`packages/sat-ai`, aibridge): `storage`, `scripting` + host access for its content script (top frame) and
+  `fetchImage`. The bridge runs from `packages/sat-ai/src/aibridge/bridge/`.
+- **Learning-JP** (`packages/sat-learning-jp`: furigana, mazii, review): `storage`, `offscreen` (kuromoji, 18 MB
+  dictionary), `cookies` (Mazii login token on the configurable base URL), `alarms`, `tts`, `scripting` +
+  `<all_urls>`, content script in every frame (Mazii lookup section; review's menu item and shortcut in the top frame).
+  Review keeps its due count on the **hub** button with `callModule("core", "badge", { text, color })` (a hub core
+  handler, the same call in-process); the satellite's own badge is its pairing “!”. Cards and logs stay in the hub
+  `store`; vocab, the notebook and focus call `review.*` through the hub.
+- **Learning-EN** (`packages/sat-learning-en`: ipa): `storage`, `tts`, `scripting` + `<all_urls>` (lookup section in
+  every frame, online dictionary at a configurable URL). The hub no longer ships CMUdict (2 MB) nor the kuromoji
+  dictionary, and asks no `cookies` permission.
+- **notes, imagelink** are built into the hub again (they read their settings / secrets from the hub as before the
+  split). notes reads vocab's rule names with `callModule("core", "settingsOf", { id })` (read-only, no secrets).
+- The all-in-one build adds the permissions of every embedded bundle to the hub manifest (`scripts/build.mjs`).
+- Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<bundle>-vY.zip`).
+- A new satellite / a module into a bundle: move the module folder to `packages/sat-<bundle>/src/<id>`, then
+  `node scripts/new-satellite.mjs <bundle> [--name …] [--perm …] [--content top|all|none] [--hosts …]` writes its
+  manifest (a new bundle gets a fresh public key; the private key is never written; an existing key is kept).
 - E2E can load the hub with any set of satellites (`E2E_SATS`), or a satellite alone (`hub: false`); suites:
   `test/e2e/satellite.e2e.mjs` (pairing through both options pages, calls both ways, protocol mismatch, unpair),
   `test/e2e/satellite-alone.e2e.mjs` (aibridge without the hub), `test/e2e/satellite-missing.e2e.mjs` (the hub with no

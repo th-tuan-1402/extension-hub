@@ -1,6 +1,6 @@
 {
   "name": "lens-hub",
-  "version": "0.22.2",
+  "version": "0.23.0",
   "description": "Personal Chrome extension hub: furigana, Japanese/English lookup, translate, IPA — one floating menu, one popup, optional satellite extensions",
   "scripts": {
     "build": "node scripts/build.mjs",

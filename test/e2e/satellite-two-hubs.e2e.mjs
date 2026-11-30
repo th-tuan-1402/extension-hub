@@ -9,7 +9,7 @@ export default async function (h) {
     return;
   }
   if (h.hubs.length !== 2) {
-    h.check("two hubs: needs two hub installs and dist-sat-aibridge", false, `${h.hubs.length} hubs`);
+    h.check("two hubs: needs two hub installs and dist-sat-ai", false, `${h.hubs.length} hubs`);
     return;
   }
   const until = async (fn, ms = 15000) => {

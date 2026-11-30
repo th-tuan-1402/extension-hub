@@ -1,8 +1,8 @@
 // Tabs opened before an extension is installed or updated get its content script without F5 (onInstalled →
 // executeScript), the orphaned copy of the old version takes its DOM out (never two pigs), and injecting again does
 // not start a second copy. Install / update are real ones (CDP Extensions.loadUnpacked, see harness.mjs).
-import { startBridge } from "../../packages/sat-aibridge/src/bridge/server.mjs";
-import { CHAT } from "../../packages/sat-aibridge/src/e2e.mjs";
+import { startBridge } from "../../packages/sat-ai/src/aibridge/bridge/server.mjs";
+import { CHAT } from "../../packages/sat-ai/src/aibridge/e2e.mjs";
 import { PORT_A } from "./harness.mjs";
 
 export const harness = { deferHub: true };

@@ -226,3 +226,6 @@ code { font: 13px ui-monospace, Consolas, monospace; }
 
 /* satellite options page: one column, no side menu */
 main.sat-main { max-width: 860px; margin: 0 auto; padding: 0 20px 40px; }
+.sat-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
+.sat-nav a { text-decoration: none; }
+.sat-module { margin-top: 28px; scroll-margin-top: 12px; }

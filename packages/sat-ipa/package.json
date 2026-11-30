@@ -1,7 +1,0 @@
-{
-  "name": "@lens-hub/sat-ipa",
-  "version": "0.1.0",
-  "description": "Lens Hub satellite: Phiên âm IPA",
-  "type": "module",
-  "private": true
-}

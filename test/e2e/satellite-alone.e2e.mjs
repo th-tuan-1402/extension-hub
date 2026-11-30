@@ -1,7 +1,7 @@
 // A satellite installed without Lens Hub still does its own job (docs/adr/0001-satellite-extensions.md):
 // here aibridge reports the chat and answers an ask; hub features (pig) are skipped silently.
-import { startBridge } from "../../packages/sat-aibridge/src/bridge/server.mjs";
-import { CHAT } from "../../packages/sat-aibridge/src/e2e.mjs";
+import { startBridge } from "../../packages/sat-ai/src/aibridge/bridge/server.mjs";
+import { CHAT } from "../../packages/sat-ai/src/aibridge/e2e.mjs";
 import { PORT_A } from "./harness.mjs";
 
 export const harness = { hub: false, sats: ["aibridge"] };

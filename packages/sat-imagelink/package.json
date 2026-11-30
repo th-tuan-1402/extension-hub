@@ -1,7 +1,0 @@
-{
-  "name": "@lens-hub/sat-imagelink",
-  "version": "0.1.0",
-  "description": "Lens Hub satellite: Ảnh → link",
-  "type": "module",
-  "private": true
-}

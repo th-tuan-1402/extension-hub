@@ -1,14 +1,12 @@
-// Satellite options page: pairing with Lens Hub, the module switch, then the module's own options page
-// (same `api` as in the hub's options page, docs/MODULES.md › Options).
-import meta from "lh:module/meta";
-import page from "lh:module/options";
+// Satellite options page: pairing with Lens Hub, then one section per module of the bundle: its switch and its own
+// options page (same `api` as in the hub's options page, docs/MODULES.md › Options). #<module id> scrolls to it.
+import metas from "lh:bundle/meta";
+import pages from "lh:bundle/options";
 import { h } from "../dom.js";
 import { ui } from "../options-ui.js";
 import { call } from "../rpc.js";
 import { INTERNAL } from "./runtime.js";
 
-const KEY = `m:${meta.id}`;
-const SECRET = `s:${meta.id}`;
 const $ = (id) => document.getElementById(id);
 
 let savedTimer = 0;
@@ -18,46 +16,49 @@ function flashSaved(text = "Đã lưu") {
   savedTimer = setTimeout(() => ($("saved").textContent = ""), 1500);
 }
 
-const getSettings = async () => ({ ...meta.defaults, ...(await chrome.storage.sync.get(KEY))[KEY] });
-async function setSettings(patch) {
-  const next = { ...(await getSettings()), ...patch };
-  const diff = {};
-  for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(meta.defaults?.[k])) diff[k] = v;
-  await chrome.storage.sync.set({ [KEY]: diff });
-  return next;
+function apiFor(meta) {
+  const KEY = `m:${meta.id}`;
+  const SECRET = `s:${meta.id}`;
+  const getSettings = async () => ({ ...meta.defaults, ...(await chrome.storage.sync.get(KEY))[KEY] });
+  async function setSettings(patch) {
+    const next = { ...(await getSettings()), ...patch };
+    const diff = {};
+    for (const [k, v] of Object.entries(next)) if (JSON.stringify(v) !== JSON.stringify(meta.defaults?.[k])) diff[k] = v;
+    await chrome.storage.sync.set({ [KEY]: diff });
+    return next;
+  }
+  const getSecret = async () => (await chrome.storage.local.get(SECRET))[SECRET] ?? {};
+  async function setSecret(patch) {
+    const next = { ...(await getSecret()), ...patch };
+    await chrome.storage.local.set({ [SECRET]: next });
+    return next;
+  }
+  return {
+    id: meta.id,
+    getSettings,
+    save: async (patch) => {
+      const r = await setSettings(patch);
+      flashSaved();
+      return r;
+    },
+    getSecret,
+    setSecret: async (patch) => {
+      const r = await setSecret(patch);
+      flashSaved();
+      return r;
+    },
+    call: (method, payload) => call(meta.id, method, payload),
+    callModule: call,
+    meta: Object.fromEntries(metas.map((m) => [m.id, m])), // the modules of this bundle
+    onEvent: (type, fn) =>
+      chrome.runtime.onMessage.addListener((msg) => {
+        if (msg?.hub === "event" && msg.type === type) fn(msg.payload);
+        return false;
+      }),
+    h,
+    ui,
+  };
 }
-const getSecret = async () => (await chrome.storage.local.get(SECRET))[SECRET] ?? {};
-async function setSecret(patch) {
-  const next = { ...(await getSecret()), ...patch };
-  await chrome.storage.local.set({ [SECRET]: next });
-  return next;
-}
-
-const api = {
-  id: meta.id,
-  getSettings,
-  save: async (patch) => {
-    const s = await setSettings(patch);
-    flashSaved();
-    return s;
-  },
-  getSecret,
-  setSecret: async (patch) => {
-    const s = await setSecret(patch);
-    flashSaved();
-    return s;
-  },
-  call: (method, payload) => call(meta.id, method, payload),
-  callModule: call,
-  meta: { [meta.id]: meta },
-  onEvent: (type, fn) =>
-    chrome.runtime.onMessage.addListener((msg) => {
-      if (msg?.hub === "event" && msg.type === type) fn(msg.payload);
-      return false;
-    }),
-  h,
-  ui,
-};
 
 const LINK = { none: "Chưa ghép nối (Lens Hub đầu tiên chào sẽ được ghép tự động)", open: "Đã kết nối", unreachable: "Đã ghép nối, Lens Hub không trả lời (chưa cài, đang tắt hoặc khác phiên bản)" };
 
@@ -87,30 +88,43 @@ async function pairingCard() {
   );
 }
 
-async function main() {
-  $("title").textContent = meta.title;
-  $("version").textContent = `v${chrome.runtime.getManifest().version}`;
-  document.title = `Lens Hub – ${meta.title}`;
-  const panels = $("panels");
-  const s = await getSettings();
-  panels.append(
-    await pairingCard(),
+async function moduleSection(meta) {
+  const page = pages[meta.id];
+  const api = apiFor(meta);
+  const st = await api.getSettings();
+  const section = h(
+    "section",
+    { class: "sat-module", id: meta.id, dataset: { satModule: meta.id } },
     h(
       "div",
       { class: "page-head" },
       h("h2", { class: "page-title" }, page?.title ?? meta.title),
-      h("input", { class: "switch", type: "checkbox", checked: s.enabled !== false, "aria-label": `Bật module ${meta.title}`, dataset: { enable: meta.id }, onchange: (e) => api.save({ enabled: e.target.checked }) }),
+      h("input", { class: "switch", type: "checkbox", checked: st.enabled !== false, "aria-label": `Bật module ${meta.title}`, dataset: { enable: meta.id }, onchange: (e) => api.save({ enabled: e.target.checked }) }),
     ),
   );
-  if (page?.enableHint) panels.append(h("p", { class: "hint page-hint" }, page.enableHint));
+  if (page?.enableHint) section.append(h("p", { class: "hint page-hint" }, page.enableHint));
   // same id as the module's panel in the hub's options page, so selectors (and tests) work in both builds
   const body = h("div", { class: "page-body", id: `panel-${meta.id}` });
-  panels.append(body);
+  section.append(body);
   try {
     await page?.render(body, api);
   } catch (e) {
     body.append(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
   }
+  return section;
+}
+
+async function main() {
+  const name = chrome.runtime.getManifest().name ?? metas[0].title;
+  $("title").textContent = name.replace(/^Lens Hub · /, "");
+  $("version").textContent = `v${chrome.runtime.getManifest().version}`;
+  document.title = name;
+  const panels = $("panels");
+  panels.append(await pairingCard());
+  if (metas.length > 1) panels.append(h("nav", { class: "sat-nav" }, ...metas.map((m) => h("a", { href: `#${m.id}`, class: "chip" }, m.title))));
+  for (const meta of metas) panels.append(await moduleSection(meta));
+  const want = location.hash.slice(1);
+  if (want) document.getElementById(want)?.scrollIntoView();
 }
 
 main();

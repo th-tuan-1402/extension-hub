@@ -2,8 +2,8 @@
 // same browser as the E2E tests; CHROMIUM=/path/to/chrome to override).
 // 16 / 32 px = the simplified face (pigMiniSvg), 48 / 128 px = the whole pig, still frame.
 // Writes packages/hub/icons/{active,inactive}-{16,32,48,128}.png (inactive = grey) and docs/images/logo.svg.
-// Satellites with an icon source (packages/sat-<id>/icon.mjs, export iconSvg(uid, px)) get
-// packages/sat-<id>/icons/active-{16,32,48,128}.png and icon.svg.
+// Satellites with an icon source (packages/sat-<bundle>/icon.mjs, export iconSvg(uid, px)) get
+// packages/sat-<bundle>/icons/active-{16,32,48,128}.png and icon.svg.
 //   node scripts/make-icons.mjs            hub + satellites
 //   node scripts/make-icons.mjs hub | sats only one of them
 import { chromium } from "playwright-core";

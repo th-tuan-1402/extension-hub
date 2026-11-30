@@ -228,7 +228,7 @@ export default {
         // a module in a satellite: installed / paired / switched on or off, or its settings changed
         const was = Object.values(changes[SAT_REGISTRY].oldValue ?? {});
         const now = Object.values(changes[SAT_REGISTRY].newValue ?? {});
-        for (const id of new Set(now.map((x) => x?.id).filter(Boolean)))
+        for (const id of new Set(now.flatMap((x) => x?.mods ?? Object.keys(x?.modules ?? {})).filter(Boolean)))
           if (JSON.stringify(mirrorOf(id, was)) !== JSON.stringify(mirrorOf(id, now))) changed.add(id);
       } else if (area === "sync") {
         for (const k of Object.keys(changes)) {

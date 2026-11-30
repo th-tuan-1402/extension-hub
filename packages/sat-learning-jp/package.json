@@ -1,0 +1,7 @@
+{
+  "name": "@lens-hub/sat-learning-jp",
+  "version": "0.1.0",
+  "description": "Lens Hub satellite: Learning-JP (furigana, mazii, review)",
+  "type": "module",
+  "private": true
+}

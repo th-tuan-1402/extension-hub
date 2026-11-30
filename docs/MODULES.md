@@ -1,7 +1,8 @@
 # Lens Hub — module contract
 
-A module is one folder: `packages/hub/src/modules/<id>/` (built into the hub) or `packages/sat-<id>/src/` (built as a
-satellite extension, or into the hub with `HUB_EMBED`; see [adr/0001](adr/0001-satellite-extensions.md)). The build
+A module is one folder: `packages/hub/src/modules/<id>/` (built into the hub) or `packages/sat-<bundle>/src/<id>/` (built
+into a satellite extension that may host several modules, or into the hub with `HUB_EMBED`; see
+[adr/0001](adr/0001-satellite-extensions.md) §6). The build
 generates the core's `registry.*.js` from `packages/hub/modules.json` (load order) + embedded satellites.
 **A module only edits files inside its own folder.** Anything needed outside
 (manifest permission, core API, new dependency) → ask, do not edit core files.
@@ -68,13 +69,14 @@ ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 ### In a satellite
 
 The same `ctx` runs inside a satellite extension (`packages/shared/src/satellite/ctx.js`, adr/0001 §4), with these
-differences: `ctx.meta` holds only the module's own meta; `ctx.core` is read from the hub once at start (`{}` without
-a hub); `ctx.callModule` to a hub module goes through the hub (fails without one). `menu`, `lookup`, `drop` and
+differences: `ctx.meta` holds only the metas of its own bundle; `ctx.core` is read from the hub once at start (`{}` without
+a hub); `ctx.callModule` to a module of the same bundle stays in the satellite, to any other module it goes through the hub
+(fails without one). `menu`, `lookup`, `drop` and
 `shortcuts` are declared to the hub's content script of the same frame and run here when used: a lookup result
 built with `h()` crosses as a view-tree (tags / attributes of `shared/src/viewtree.js`; only `h()`'s `onclick` handlers
 survive, as actions), `drop.accepts()` is asked once for `Files`, `text/uri-list`, `text/html`, `text/plain`. Settings
 and secrets live in the satellite's own storage; `meta.handoff = { local: [keys] }` lists the `chrome.storage.local`
-keys the hub hands over from before the split (§4c), next to `m:<id>` and `s:<id>`. The satellite's toolbar icon opens its options page, or `meta.actionPage`
+keys the hub hands over from before the split (§4c), next to `m:<id>` and `s:<id>`. The satellite's toolbar icon opens its options page (one section per module, `#<id>`), or the first module's `meta.actionPage`
 (a page of the satellite, e.g. review's `modules/review/review.html`) when set — the options page again while another
 hub waits for the user's OK.
 
@@ -128,7 +130,7 @@ Used by `imagelink` (image → link in the clipboard).
 sideways to stay inside the viewport and flips below the pig near the top edge; it never opens the menu or changes
 dragging. `prefers-reduced-motion` gives a static icon and a static pose. Test hooks: `data-pose="thinking"` on the
 `.wrap` element of `lens-hub-fab`'s shadow root (absent when normal), `data-bubble="<state>"` on `.bubble` (`hidden` when none).
-Used by `aibridge` (see its README, `packages/sat-aibridge/src/`). From a satellite, `react` goes through the satellite's
+Used by `aibridge` (see its README, `packages/sat-ai/src/aibridge/`). From a satellite, `react` goes through the satellite's
 service worker to the hub (`pig` message, adr/0001); without a paired hub it does nothing.
 
 ### Lookup providers (the shared popup)

@@ -37,7 +37,7 @@ export default async function (h) {
 
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
-  const state = await opt.waitForSelector('[data-sat-options="furigana"]', { timeout: 8000 }).then((e) => e.getAttribute("data-sat-state")).catch(() => null);
+  const state = await opt.waitForSelector('[data-sat-mods~="furigana"]', { timeout: 8000 }).then((e) => e.getAttribute("data-sat-state")).catch(() => null);
   h.check("hub options: furigana listed as a satellite that is not installed", state === "absent", String(state));
   const reg = await h.sw.evaluate(async () => (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {});
   h.check("hub: the satellite registry knows furigana is not installed", Object.values(reg).some((x) => x.id === "furigana" && x.installed === false));

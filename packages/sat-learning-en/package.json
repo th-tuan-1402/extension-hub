@@ -1,0 +1,7 @@
+{
+  "name": "@lens-hub/sat-learning-en",
+  "version": "0.1.0",
+  "description": "Lens Hub satellite: Learning-EN (ipa)",
+  "type": "module",
+  "private": true
+}

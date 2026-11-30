@@ -26,12 +26,12 @@ export default async function (h) {
   const auto = await until(async () => ((await satLocal("sat:hub")) === h.extId && (await registry())[sat.extId]?.paired ? true : null));
   h.check("satellite: paired automatically with the first hub on a fresh install", !!auto && (await satLocal("sat:pendingHub")) === null && (await badge()) === "");
   const reg = (await registry())[sat.extId];
-  h.check("hub: registry has the satellite as paired, with its meta and version", reg?.id === mod && !!reg.meta?.title && /^\d+\.\d+\.\d+$/.test(reg.version), JSON.stringify(reg)?.slice(0, 200));
+  h.check("hub: registry has the satellite as paired, with its meta and version", reg?.id === mod && !!reg.modules?.[mod]?.meta?.title && /^\d+\.\d+\.\d+$/.test(reg.version), JSON.stringify(reg)?.slice(0, 200));
 
   // ---- hub options › Module: connected, opens the satellite's page ----
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
-  const btn = await opt.waitForSelector(`[data-sat-options="${mod}"]`, { timeout: 8000 }).catch(() => null);
+  const btn = await opt.waitForSelector(`[data-sat-mods~="${mod}"]`, { timeout: 8000 }).catch(() => null);
   h.check("hub options: the satellite shows as connected", (await btn?.getAttribute("data-sat-state")) === "open");
   const icon = await opt.$eval(`[data-sat-icon="${mod}"]`, (e) => e.complete && e.naturalWidth === 48).catch(() => false);
   h.check("hub options: the satellite's own icon is shown on its row", icon === true);

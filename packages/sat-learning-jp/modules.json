@@ -1,0 +1,4 @@
+{
+  "comment": "Module load order in this satellite bundle (folders in src/).",
+  "order": ["furigana", "mazii", "review"]
+}

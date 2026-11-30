@@ -1,2 +1,2 @@
 # Generated data shards are parsed line by line; keep them LF on every checkout.
-packages/sat-ipa/src/data/** text eol=lf
+packages/sat-learning-en/src/ipa/data/** text eol=lf

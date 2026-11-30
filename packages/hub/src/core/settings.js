@@ -19,9 +19,11 @@ async function satEntries() {
 }
 /** Settings of a module that lives in a satellite, as last reported by it (enabled = reachable and on). */
 export function mirrorOf(id, entries) {
-  const e = entries.find((x) => x?.id === id);
-  const s = { ...defaultsOf(id), ...(e?.settings ?? {}) };
-  s.enabled = !!(e?.installed && e?.paired) && e?.settings?.enabled !== false;
+  // an extension entry hosts one or more modules (core/satellites.js); older entries held one module at the top level
+  const e = entries.find((x) => x?.modules?.[id] || x?.mods?.includes(id)) ?? entries.find((x) => x?.id === id && !x.modules);
+  const raw = (e?.modules ? e.modules[id]?.settings : e?.settings) ?? {};
+  const s = { ...defaultsOf(id), ...raw };
+  s.enabled = !!(e?.installed && e?.paired) && raw.enabled !== false;
   return s;
 }
 

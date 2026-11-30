@@ -59,7 +59,7 @@ export function createRemoteCtx({ id, meta, isTop, settings, core = {}, call, wa
   function declare(kind, item) {
     if (!item?.id) throw new Error(`${kind} needs an id`);
     decl[kind].set(item.id, item);
-    call(INTERNAL, "declare", { decls: [{ kind, item: plain[kind](item) }] }).catch(() => {}); // the hub pulls it later otherwise
+    call(INTERNAL, "declare", { mod: id, decls: [{ kind, item: plain[kind](item) }] }).catch(() => {}); // the hub pulls it later otherwise
   }
   const onAction = (fn) => {
     const k = `a${++actionSeq}`;

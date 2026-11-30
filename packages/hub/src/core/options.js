@@ -92,12 +92,12 @@ async function renderSatellitePage(el, mod) {
     /* shown below as not installed */
   }
   const s = list.find((x) => x.mod === mod);
-  const state = s?.paired ? "open" : s?.error === "protocol" ? "old" : s?.installed ? "pending" : "absent";
+  const state = stateOf(s);
   line.textContent = `${SAT_STATE[state]}${s?.version ? ` · v${s.version}` : ""}`;
   el.append(
     ui.card(
       "Extension vệ tinh",
-      h("p", { class: "hint" }, `Module này chạy trong extension riêng “${s?.title || META[mod]?.title || mod}”. Cài đặt chi tiết nằm ở trang của extension đó; công tắc bật / tắt ở trên vẫn dùng được ở đây.`),
+      h("p", { class: "hint" }, `Module này chạy trong extension riêng “${s?.name || s?.title || META[mod]?.title || mod}”. Cài đặt chi tiết nằm ở trang của extension đó; công tắc bật / tắt ở trên vẫn dùng được ở đây.`),
       line,
       h("div", { class: "row" }, h("span"), h("button", { class: "btn primary", type: "button", disabled: !s?.installed, dataset: { satOpen: mod }, onclick: () => call("core", "satelliteOptions", { mod }).catch((e) => flashSaved(e.message)) }, "Mở cài đặt")),
     ),
@@ -110,6 +110,8 @@ const SAT_STATE = {
   absent: "Chưa cài",
   old: "Khác phiên bản giao thức — cần cập nhật",
 };
+const stateOf = (s) => (s?.paired ? "open" : s?.error === "protocol" ? "old" : s?.installed ? "pending" : "absent");
+/** One row per satellite extension (a bundle may host several modules). */
 async function satellitesCard() {
   const box = h("div", { "data-sats": "" });
   async function draw() {
@@ -120,15 +122,20 @@ async function satellitesCard() {
       box.replaceChildren(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
       return list;
     }
+    const byExt = new Map();
+    for (const s of list) (byExt.get(s.ext) ?? byExt.set(s.ext, []).get(s.ext)).push(s);
     box.replaceChildren(
-      ...list.map((s) => {
-        const state = s.paired ? "open" : s.error === "protocol" ? "old" : s.installed ? "pending" : "absent";
+      ...[...byExt.values()].map((rows) => {
+        const s = rows[0];
+        const mods = rows.map((r) => r.mod);
+        const state = stateOf(s);
+        const titles = mods.map((m) => META[m]?.title ?? m).join(", ");
         return ui.row(
-          [h("img", { src: `satellites/${s.mod}.png`, width: 20, height: 20, alt: "", "data-sat-icon": s.mod, style: { verticalAlign: "-4px", marginRight: "6px" } }), s.title || META[s.mod]?.title || s.mod],
-          `${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
+          [h("img", { src: `satellites/${s.mod}.png`, width: 20, height: 20, alt: "", "data-sat-icon": s.mod, style: { verticalAlign: "-4px", marginRight: "6px" } }), (s.name || "").replace(/^Lens Hub · /, "") || titles],
+          `${titles} — ${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
           h(
             "button",
-            { class: "btn", type: "button", disabled: !s.installed, dataset: { satOptions: s.mod, satState: state }, onclick: () => call("core", "satelliteOptions", { mod: s.mod }).catch((e) => flashSaved(e.message)) },
+            { class: "btn", type: "button", disabled: !s.installed, dataset: { satOptions: s.mod, satMods: mods.join(" "), satState: state }, onclick: () => call("core", "satelliteOptions", { mod: s.mod }).catch((e) => flashSaved(e.message)) },
             "Mở cài đặt",
           ),
         );
