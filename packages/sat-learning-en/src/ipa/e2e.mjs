@@ -99,12 +99,11 @@ export default async function (h) {
   const t7 = await hover("#ja", 3); // 学校
   h.check("ipa: Japanese word → no IPA section", t7 !== null && !t7.includes("IPA"), JSON.stringify(t7?.slice(0, 40)));
 
-  // ---- disabled (only a satellite module has a switch; built into the hub it is always on) ----
+  // ---- disabled (a satellite module keeps its switch, also built into the hub) ----
   await h.setSettings("ipa", { enabled: false });
   await pg.waitForTimeout(300);
   const t8 = await select("#w", 4, 17);
-  if (h.sats.ipa) h.check("ipa: disabled → no IPA section", t8 !== null && !t8.includes("IPA"), JSON.stringify(t8));
-  else h.check("ipa: built into the hub → always on (a saved enabled:false is ignored)", t8?.includes("IPA"), JSON.stringify(t8));
+  h.check("ipa: disabled → no IPA section", t8 !== null && !t8.includes("IPA"), JSON.stringify(t8));
   await h.setSettings("ipa", { enabled: true, onlineUrl: h.urlA("/ipa-api?w={word}") });
   await pg.keyboard.press("Escape");
 

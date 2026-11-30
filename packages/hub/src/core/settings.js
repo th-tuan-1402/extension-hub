@@ -15,7 +15,9 @@ export const defaultsOf = (id) => META[id]?.defaults ?? {};
 export const isSatellite = (id) => !!META[id]?.satellite;
 /** A module built into the hub is always on: no switch, and an `enabled: false` saved by an older version is ignored.
  *  (Not for core, satellite modules, or modules left out of this build — stubs, which stay off.) */
-export const isBuiltIn = (id) => id !== "core" && !!META[id] && !META[id].satellite && !META[id].stub;
+export const isBuiltIn = (id) => id !== "core" && !!META[id] && !META[id].satellite && !META[id].optional && !META[id].stub;
+/** A module with an on/off switch: one of a satellite, also when built into the hub (all-in-one build). */
+export const isOptional = (id) => !!(META[id]?.satellite || META[id]?.optional);
 const own = (id, stored) => ({ ...defaultsOf(id), ...stored, ...(isBuiltIn(id) ? { enabled: true } : {}) });
 
 async function satEntries() {

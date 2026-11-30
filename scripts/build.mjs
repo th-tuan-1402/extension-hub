@@ -129,7 +129,9 @@ const hubRegistry = {
           `import core from ${JSON.stringify(slash(`${HUB}/src/core/meta.js`))};`,
           ...imports,
           ...sepImports("meta"),
-          `export const META = Object.fromEntries([core, ${[...hubOrder.map((_, i) => v(i)), ...seps.map((_, i) => `{ ...${sv(i)}, satellite: true }`)].join(", ")}].map((m) => [m.id, m]));`,
+          // satellite: lives in a separate satellite (meta only here); optional: a satellite module built into this hub
+          // (all-in-one) — it keeps its on/off switch like in its satellite
+          `export const META = Object.fromEntries([core, ${[...hubOrder.map((id, i) => (embeddedMods.includes(id) ? `{ ...${v(i)}, optional: true }` : v(i))), ...seps.map((_, i) => `{ ...${sv(i)}, satellite: true }`)].join(", ")}].map((m) => [m.id, m]));`,
           `export const MODULE_IDS = ${JSON.stringify(hubOrder)};`,
         ].join("\n");
       } else if (kind === "options") {

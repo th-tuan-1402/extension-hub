@@ -2,7 +2,7 @@
 // Module contract (docs/MODULES.md › Options): options.js exports default { title, group, order, render(el, api), pages?, sections? } or null.
 import { OPTIONS } from "./registry.options.js";
 import { META } from "./registry.meta.js";
-import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
+import { getSettings, setSettings, getSecret, setSecret, isOptional } from "./settings.js";
 import { call } from "./rpc.js";
 import { h } from "./dom.js";
 import { ui } from "../../../shared/src/options-ui.js";
@@ -123,7 +123,7 @@ async function satellitesCard() {
       return list;
     }
     const byExt = new Map();
-    for (const s of list) (byExt.get(s.ext) ?? byExt.set(s.ext, []).get(s.ext)).push(s);
+    for (const s of list) if (s.installed || s.paired) (byExt.get(s.ext) ?? byExt.set(s.ext, []).get(s.ext)).push(s);
     box.replaceChildren(
       ...[...byExt.values()].map((rows) => {
         const s = rows[0];
@@ -144,7 +144,7 @@ async function satellitesCard() {
     return list;
   }
   const list = await draw();
-  if (!list?.length) return null;
+  if (!list?.some((s) => s.installed || s.paired)) return null; // no satellite installed: no card
   return ui.card(
     "Extension vệ tinh",
     h("p", { class: "hint" }, "Module tách thành extension riêng: cài khi cần, quyền riêng, cập nhật riêng. Cài xong, ghép nối một lần ở trang cài đặt của extension đó."),
@@ -296,7 +296,7 @@ function enableSwitch(id, attr) {
 async function moduleCard() {
   const rows = [];
   for (const m of Object.values(META)) {
-    if (!m.satellite) continue;
+    if (!isOptional(m.id)) continue;
     const page = pages.some((p) => p.id === m.id);
     rows.push(
       ui.row(
@@ -455,7 +455,7 @@ function ensure(p) {
 async function renderPage(p) {
   const panel = $(`panel-${p.id}`);
   const body = h("div", { class: "page-body" });
-  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), META[p.module]?.satellite ? enableSwitch(p.module, "enable") : null));
+  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), p.module && isOptional(p.module) ? enableSwitch(p.module, "enable") : null));
   if (p.enableHint) panel.append(h("p", { class: "hint page-hint" }, p.enableHint));
   panel.append(body);
   try {
@@ -548,7 +548,7 @@ async function start() {
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
   await pruneAbsentSatellites();
   // only satellite modules have a switch (built-in modules are always on)
-  await Promise.all(Object.keys(META).filter((id) => META[id].satellite).map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
+  await Promise.all(Object.keys(META).filter((id) => isOptional(id)).map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
   for (const [g, label] of GROUPS) {
     const list = pages.filter((p) => p.group === g);
     if (!list.length) continue;

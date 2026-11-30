@@ -37,8 +37,10 @@ export default async function (h) {
 
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
-  const state = await opt.waitForSelector('[data-sat-mods~="furigana"]', { timeout: 8000 }).then((e) => e.getAttribute("data-sat-state")).catch(() => null);
-  h.check("hub options: furigana listed as a satellite that is not installed", state === "absent", String(state));
+  await opt.waitForSelector("#panel-modules:not([hidden]) .card", { timeout: 8000 }).catch(() => null);
+  await opt.waitForTimeout(500);
+  const card = await opt.evaluate(() => !!document.querySelector("[data-sats]"));
+  h.check("hub options: no satellite installed → no “Extension vệ tinh” card", !card);
   // a module of a satellite that is not installed has no page, no Module row, no annotation layer, no lookup part
   const absent = await opt.evaluate(() => ({
     tabs: ["mazii", "review", "ipa", "aibridge", "furigana"].filter((id) => document.getElementById(`tab-${id}`)),

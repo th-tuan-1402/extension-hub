@@ -113,9 +113,7 @@ export default async function (h) {
   await hoverLookup(pg, "#ja", 11); // 勉強
   const off = await maziiSection(pg.mainFrame());
   const popup = await h.popupText(pg.mainFrame());
-  // only a satellite module has a switch; built into the hub (all-in-one build) it is always on
-  if (h.sats.mazii) h.check("mazii: disabled → no Mazii section", off === null && popup !== null, JSON.stringify(popup?.slice(0, 40)));
-  else h.check("mazii: built into the hub → always on (a saved enabled:false is ignored)", off !== null, JSON.stringify(popup?.slice(0, 40)));
+  h.check("mazii: disabled → no Mazii section", off === null && popup !== null, JSON.stringify(popup?.slice(0, 40)));
   await h.setSettings("mazii", { enabled: true, wordPath: "/mz-api/word", showKanji: true });
 
   // ---- options tab ----
