@@ -1,27 +1,56 @@
 // Settings per module: chrome.storage.sync key `m:<id>`, merged over the module's meta defaults.
 // Secrets (tokens, cookies, API keys): chrome.storage.local key `s:<id>` — never synced.
+//
+// Modules that run as separate satellite extensions (META[id].satellite, docs/adr/0001-satellite-extensions.md) keep
+// their settings in the satellite. The hub sees a mirror: the settings the satellite sent with its last hello, kept
+// in chrome.storage.local `core:satellites` by core/satellites.js. Such a module is `enabled` only while its satellite
+// is installed, paired and switched on; writes go to the satellite (setSatelliteWriter).
 import { META } from "./registry.meta.js";
 
 const skey = (id) => `m:${id}`;
 const secretKey = (id) => `s:${id}`;
+export const SAT_REGISTRY = "core:satellites";
 
 export const defaultsOf = (id) => META[id]?.defaults ?? {};
+export const isSatellite = (id) => !!META[id]?.satellite;
+
+async function satEntries() {
+  return Object.values((await chrome.storage.local.get(SAT_REGISTRY))[SAT_REGISTRY] ?? {});
+}
+/** Settings of a module that lives in a satellite, as last reported by it (enabled = reachable and on). */
+export function mirrorOf(id, entries) {
+  const e = entries.find((x) => x?.id === id);
+  const s = { ...defaultsOf(id), ...(e?.settings ?? {}) };
+  s.enabled = !!(e?.installed && e?.paired) && e?.settings?.enabled !== false;
+  return s;
+}
 
 export async function getSettings(id) {
+  if (isSatellite(id)) return mirrorOf(id, await satEntries());
   const k = skey(id);
   const r = await chrome.storage.sync.get(k);
   return { ...defaultsOf(id), ...r[k] };
 }
 
 export async function getAllSettings() {
-  const r = await chrome.storage.sync.get(null);
+  const [r, entries] = await Promise.all([chrome.storage.sync.get(null), satEntries()]);
   const out = {};
-  for (const id of Object.keys(META)) out[id] = { ...defaultsOf(id), ...r[skey(id)] };
+  for (const id of Object.keys(META)) out[id] = isSatellite(id) ? mirrorOf(id, entries) : { ...defaultsOf(id), ...r[skey(id)] };
   return out;
 }
 
+// Where a satellite module's settings are written: the hub's service worker registers a direct writer; every other
+// hub context (content, options) asks the service worker.
+let satWriter = (id, patch) =>
+  chrome.runtime.sendMessage({ hub: "call", mod: "core", method: "satSettings", payload: { mod: id, patch } }).then((res) => {
+    if (res?.error) throw new Error(res.error);
+    return res?.result;
+  });
+export const setSatelliteWriter = (fn) => (satWriter = fn);
+
 /** Saves only the keys that differ from the defaults, so new defaults reach old installs. */
 export async function setSettings(id, patch) {
+  if (isSatellite(id)) return satWriter(id, patch);
   const next = { ...(await getSettings(id)), ...patch };
   const defaults = defaultsOf(id);
   const diff = {};
@@ -35,7 +64,13 @@ export async function setSettings(id, patch) {
 /** Calls cb(newSettings) whenever module `id`'s settings change (any context). */
 export function onSettings(id, cb) {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "sync" && changes[skey(id)]) getSettings(id).then(cb);
+    if (isSatellite(id) ? area === "local" && changes[SAT_REGISTRY] : area === "sync" && changes[skey(id)]) {
+      if (!isSatellite(id)) return getSettings(id).then(cb);
+      // the registry also changes when another satellite says hello: only report a real change
+      const was = JSON.stringify(mirrorOf(id, Object.values(changes[SAT_REGISTRY].oldValue ?? {})));
+      const now = mirrorOf(id, Object.values(changes[SAT_REGISTRY].newValue ?? {}));
+      if (JSON.stringify(now) !== was) cb(now);
+    }
   });
 }
 

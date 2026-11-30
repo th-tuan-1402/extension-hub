@@ -4,7 +4,11 @@ export const harness = { pair: false, extraHub: true, sats: ["aibridge"] };
 
 export default async function (h) {
   const sat = h.sats.aibridge;
-  if (!sat || h.hubs.length !== 2) {
+  if (!sat) {
+    console.log("skip: aibridge is not a separate satellite in this build");
+    return;
+  }
+  if (h.hubs.length !== 2) {
     h.check("two hubs: needs two hub installs and dist-sat-aibridge", false, `${h.hubs.length} hubs`);
     return;
   }

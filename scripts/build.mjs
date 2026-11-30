@@ -21,7 +21,7 @@
 //
 // Per-module hook: <module folder>/build.mjs may export
 //   esbuildPlugins: Plugin[]                       — added to the esbuild run of its extension
-//   assets({ outDir, root }): Promise<void>        — copy files into <out>/modules/<id>/ (hub) or <out>/ (satellite)
+//   assets({ outDir, root }): Promise<void>        — copy files into <out>/modules/<id>/ (hub and satellite alike)
 import { build, context } from "esbuild";
 import { cpSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -113,13 +113,26 @@ const hubRegistry = {
       const v = (i) => `m${i}`;
       const imports = hubOrder.map((id, i) => `import ${v(i)} from ${JSON.stringify(src(id))};`);
       const obj = `{ ${hubOrder.map((id, i) => `${JSON.stringify(id)}: ${v(i)}`).join(", ")} }`;
+      // Satellites built as separate extensions: the hub knows their meta (annotation layers, shortcuts, lookup
+      // parts, defaults — no code) and the title / group / order of their options page (a link page in the hub).
+      const seps = Object.keys(satIds);
+      const sv = (i) => `s${i}`;
+      const sepImports = (k) => seps.map((id, i) => `import ${sv(i)} from ${JSON.stringify(slash(`${dirOf(id)}/${k}.js`))};`);
       let contents;
       if (kind === "meta") {
         contents = [
           `import core from ${JSON.stringify(slash(`${HUB}/src/core/meta.js`))};`,
           ...imports,
-          `export const META = Object.fromEntries([core, ${hubOrder.map((_, i) => v(i)).join(", ")}].map((m) => [m.id, m]));`,
+          ...sepImports("meta"),
+          `export const META = Object.fromEntries([core, ${[...hubOrder.map((_, i) => v(i)), ...seps.map((_, i) => `{ ...${sv(i)}, satellite: true }`)].join(", ")}].map((m) => [m.id, m]));`,
           `export const MODULE_IDS = ${JSON.stringify(hubOrder)};`,
+        ].join("\n");
+      } else if (kind === "options") {
+        const opt = (i) => `(${sv(i)} ? { title: ${sv(i)}.title, group: ${sv(i)}.group, order: ${sv(i)}.order, enableHint: ${sv(i)}.enableHint, satellite: true } : null)`;
+        contents = [
+          ...imports,
+          ...sepImports("options"),
+          `export const OPTIONS = { ${[...hubOrder.map((id, i) => `${JSON.stringify(id)}: ${v(i)}`), ...seps.map((id, i) => `${JSON.stringify(id)}: ${opt(i)}`)].join(", ")} };`,
         ].join("\n");
       } else {
         contents = [...imports, `export const ${kind.toUpperCase()} = ${obj};`].join("\n");
@@ -157,7 +170,8 @@ async function buildHub() {
   cpSync(`${HUB}/icons`, `${out}/icons`, { recursive: true });
   // each separate satellite's icon, for its row in Options › Module › Extension vệ tinh
   for (const id of Object.keys(satIds)) {
-    const icon = `packages/sat-${id}/icons/active-48.png`;
+    const own = `packages/sat-${id}/icons/active-48.png`;
+    const icon = existsSync(own) ? own : `${HUB}/icons/active-48.png`;
     if (existsSync(icon)) {
       mkdirSync(`${out}/satellites`, { recursive: true });
       copyFileSync(icon, `${out}/satellites/${id}.png`);
@@ -212,7 +226,12 @@ async function buildSatellite(id) {
   for (const f of ["options.html", "offscreen.html"]) copyFileSync(`${SHARED}/satellite/${f}`, `${o}/${f}`);
   copyFileSync(`${SHARED}/options.css`, `${o}/options.css`);
   cpSync(existsSync(`packages/sat-${id}/icons`) ? `packages/sat-${id}/icons` : `${HUB}/icons`, `${o}/icons`, { recursive: true });
-  for (const h of Object.values(hooks)) await h.assets?.({ outDir: resolve(o), root });
+  // same place as in the hub (modules/<id>/), so the module's code finds its files in both builds
+  for (const h of Object.values(hooks)) {
+    const outDir = resolve(`${o}/modules/${id}`);
+    mkdirSync(outDir, { recursive: true });
+    await h.assets?.({ outDir, root });
+  }
   console.log(`${o}/ ready (satellite ${id}, extension id ${satIds[id] ?? "?"})`);
 }
 

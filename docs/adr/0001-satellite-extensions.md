@@ -1,6 +1,6 @@
 # ADR 0001 — Satellite extensions
 
-- Status: accepted (2026-11-27); protocol v1 implemented for `aibridge`, other modules follow
+- Status: accepted (2026-11-27); protocol v1 for `aibridge`, v1.1 (2026-11-30) for the modules that followed
 - Scope: how Lens Hub is split into one core extension (the **hub**) and optional extensions (**satellites**)
   that the user installs only when needed, while all code stays in one repository.
 
@@ -65,7 +65,15 @@ All messages between hub and satellite are one-shot `chrome.runtime.sendMessage(
 | `broadcast` | sat → hub | `{ type, payload }` | `hub.broadcast` of a satellite also reaches hub contexts |
 | `event` | hub → sat | `{ type, payload }` | hub broadcast of a type the satellite subscribed to (`meta.subscribe`) |
 | `pig` | sat → hub | `{ tabId, r }` | `ctx.pig.react(r)` from a satellite content script → the hub pig in that tab |
-| `menu` / `lookup` | sat → hub | see §4 | reserved for v1.1 (not implemented yet) |
+| `settings` | hub → sat | `{ patch }` | v1.1: write the module's settings (hub switch, hub code); answers the merged settings |
+| `declare` | sat → hub | `{ tabId, frameId, decls: [{ kind, item }] }` | v1.1: menu / lookup / drop / shortcut declared by the satellite's content script → hub content of that frame (§4) |
+| `declarations` | hub → sat | `{ tabId, frameId }` | v1.1: what that frame's satellite content script declared so far (hub content pulls on start) |
+| `invoke` | hub → sat | `{ tabId, frameId, kind, id, op, arg }` | v1.1: run a declared item's function in the satellite's content script of that frame |
+| `handoff` | hub → sat | `{ settings, secret, local }` | v1.1: data a hub before the split kept for the module (§4c) |
+
+v1.1 is additive (`lh` stays 1): a v1 peer answers the new types with `no-handler`, which every caller treats as
+"nothing declared / nothing to run". `hello.capabilities.content` (v1.1) says whether the satellite has a content
+script, so the hub asks only those for declarations.
 
 **Errors / timeouts.** The caller wraps every send in a timeout (10 s default; `call` may pass `timeoutMs`).
 Codes: `no-peer` (other extension not installed / not running), `not-paired`, `protocol` (major mismatch),
@@ -129,8 +137,47 @@ Things that cannot cross an extension boundary:
 | options page | each satellite has its own options page (same UI kit: `shared/src/options-ui.js`); the hub's "Module" page lists satellites (installed / version / paired) with a button that asks the satellite to open its page |
 
 In-process modules may already return a view-tree from `lookup` (the hub accepts both), so modules can be
-moved one at a time. In v1 the remote `ctx.menu` / `ctx.lookup` / `ctx.drop` / `ctx.shortcuts` log a warning
-and do nothing.
+moved one at a time.
+
+**v1.1 (implemented).** The remote `ctx.menu.add` / `ctx.lookup.provide` / `ctx.drop.provide` / `ctx.shortcuts.on`
+(`shared/src/satellite/ctx.js`) keep the item's functions in the satellite's content script and send a plain
+**declaration** (`{ kind, item }`: id, label, icon, langs, css, the drop types `accepts()` said yes to among
+`Files`, `text/uri-list`, `text/html`, `text/plain`) through both service workers to the hub content script of the
+**same tab and frame** (`hub/src/core/remote.js`), which registers a stand-in in the floating menu, the lookup popup, the
+drop target or the shortcut table. Satellite and hub content scripts start in any order: a declaration is pushed when
+made, and the hub content script pulls the ones made before it listened (`declarations`). Using the stand-in sends
+`invoke` back the same way (`menu` get / set / run, `lookup` with the query, `drop` with the files as data URLs,
+`shortcut`). A lookup that returns a DOM node is turned into a view-tree in the satellite (`viewtree.fromNode`): click
+handlers set through `h()` become `data-lh-action` ids the hub sends back as `invoke({ kind: "action" })`; other
+listeners, `<input>`s and unknown tags do not cross. Menu and drop stay top-frame only, like in-process. A satellite
+whose module provides a lookup in every frame declares `all_frames` content (`scripts/new-satellite.mjs --content all`).
+
+### 4c. Moving a module's data out of the hub (handoff)
+
+Existing installs kept a moved module's settings (`chrome.storage.sync` `m:<id>`), its secret (`chrome.storage.local`
+`s:<id>`: Mazii header / token, SilverBullet token, image-host keys) and some local keys in the **hub's** storage. The
+first time a satellite answers as paired after a hub service-worker start, the hub sends them (`handoff`, only to the
+fixed satellite IDs of its build): `m:<id>`, `s:<id>` and the keys the module lists in `meta.handoff.local` (e.g.
+`notes:state`, `mazii:hanviet`). The satellite stores each one it does not hold yet — a value it already has wins, so a
+satellite configured first is never overwritten — and answers what it holds now; the hub then deletes **exactly those**
+from its own storage. Nothing is deleted before the satellite confirmed it, and a failure is retried on the next hello.
+The `store` database (vocab, highlights, review cards…) never moves: it stays in the hub. Settings that a backup file
+restores for a satellite module are written to the satellite (or kept for the handoff while it is not installed);
+the backup includes the satellites' settings from the mirror. Going back to an all-in-one build does not move data back
+(open question 9).
+
+### 4b. What the hub knows about a separate satellite (v1.1)
+
+- **Meta, no code.** The hub build bundles each separate satellite's `meta.js` into `META` (flag `satellite: true`):
+  annotation layers (with their option functions, e.g. legends), shortcuts, lookup parts and defaults work unchanged
+  in annotate, the options page and the shortcut manager. Its options page in the hub is a link page (title / group /
+  order taken from the satellite's `options.js`), the real page is in the satellite.
+- **Settings mirror.** A satellite sends its settings with every hello (and says hello again when they change); the
+  hub stores them in `core:satellites`. `core/settings.js` returns that mirror for a satellite module, with
+  `enabled` = installed ∧ paired ∧ switched on, so `moduleOn()` in annotate and the module switches in the hub just
+  work; `setSettings` for a satellite module is sent to it (`t: "settings"`).
+- **Degradation when furigana is missing:** core lookup and vocab fall back to `Intl.Segmenter("ja")` words (same shape
+  as `wordAt` / `tokens`, no reading, no dictionary form); annotate's furigana layers are off.
 
 ### 5. Content scripts in tabs that were already open
 
@@ -154,7 +201,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 | Stay in the hub | Satellite |
 |---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge** (done), mazii, review, furigana, ipa, imagelink, notes |
+| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana** (done), mazii, review, ipa, imagelink, notes |
 
 ### Cross dependencies and degradation
 
@@ -169,25 +216,54 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 Annotation layers declared in a satellite's `meta.annotationLayers` reach the hub in `hello.meta`; annotate calls
 them through `hub.callModule`, which the hub routes to the satellite.
 
-### Performance risk (measure before splitting furigana / ipa / mazii)
+### Performance: furigana across extensions (measured 2026-11-27, again 2026-11-30)
 
-Annotate sends the text of every visible block to each layer handler. Across extensions every batch is
-JSON-serialised twice more (hub SW → satellite SW and back). To measure on a long Japanese page (e.g. a 50 KB
-NHK article): time to first annotation and total time, in-process vs satellite, and SW CPU. Acceptable if the
-satellite path costs < 1.5× in-process; else batch larger or move the tokenizer back to the hub (data downloaded
-on demand instead).
+Annotate sends the text of every block to each layer handler; across extensions each batch is serialised twice more
+(hub SW → satellite SW and back). Budget: the satellite path may cost < 1.5× in-process.
+
+`scripts/bench-furigana.mjs` (needs `npm run build` + `npm run build:full`): a synthetic, varied, kanji-rich page, time
+until every paragraph has furigana, fresh browser each mode; cold = first page (tokenizer dictionary loading
+included), warm = median of the later pages (5, or 3 for 2000 ¶); bytes = UTF-8 JSON the hub sends to / receives from
+the satellite. `node scripts/bench-furigana.mjs [paragraphs] [warm runs]`.
+
+| Page | Mode | Cold | Warm (median) | Long tasks | Hub ⇄ satellite per page |
+|---|---|---|---|---|---|
+| 600 ¶, 34 k chars | in-process | 1720 ms | 738 ms | 0 | — |
+| | satellite | 1751 ms (1.02×) | 789 ms (1.07×) | 0 | 3 calls, 105 KB out / 666 KB in |
+| 2000 ¶, 114 k chars | in-process | 2702 ms | 1878 ms | 0 | — |
+| | satellite | 3174 ms (1.17×) | 2278 ms (1.21×) | 0 | 10 calls, 350 KB out / 2.2 MB in |
+| *2026-11-30, busy machine:* | | | | | |
+| 600 ¶ | in-process | 2394 ms | 1569 ms (1370–1845) | 0 | — |
+| | satellite | 4181 ms (1.75×) | 2939 ms (1.87×; 1586–6893) | 0 | 3 calls, 105 KB out / 666 KB in, 654 ms in calls |
+| 2000 ¶ | in-process | 7677 ms | 5478 ms | 1 | — |
+| | satellite | 8500 ms (1.11×) | 6597 ms (1.20×) | 1 | 10 calls, 350 KB out / 2.2 MB in, 1587 ms in calls |
+
+The 2026-11-30 runs shared the machine with other browser test runs (in-process times 2–3× those of 11-27, the
+satellite's 600 ¶ warm runs spread over 4×): the 600 ¶ ratio there is noise-bound; the 2000 ¶ ratio (1.20×) and the
+quiet-machine runs agree with the budget. The time spent in hub ⇄ satellite calls (654 ms of a 2.9 s page, 3 calls) is
+mostly tokenizing, which in-process pays too.
+
+Within budget, no jank (no long task on the page in either mode — the page-side work is the same). The answer is
+~6× the question (segments with readings, keys, colours): the obvious lever if it ever matters is a compact segment
+encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision: split furigana, then the others.
 
 ## Consequences
 
 - `aibridge` is now a satellite (`packages/sat-aibridge`): permissions `storage`, `scripting` (open tabs, §5) + host access for its content
   script and `fetchImage`; no `cookies`, `downloads`, `tts`, `declarativeNetRequest`.
-- Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-aibridge-vY.zip`).
+- `furigana` is a satellite (`packages/sat-furigana`): `storage`, `offscreen` (kuromoji, 18 MB dictionary); no content
+  script, no host access. The hub no longer ships the dictionary.
+- Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
+- A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
+  [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).
 - E2E can load the hub with any set of satellites (`E2E_SATS`), or a satellite alone (`hub: false`); suites:
   `test/e2e/satellite.e2e.mjs` (pairing through both options pages, calls both ways, protocol mismatch, unpair),
-  `test/e2e/satellite-alone.e2e.mjs` (aibridge without the hub), and the aibridge suite in both build modes.
+  `test/e2e/satellite-alone.e2e.mjs` (aibridge without the hub), `test/e2e/satellite-missing.e2e.mjs` (the hub with no
+  satellite: degradation), and every moved module's suite in both build modes.
 - Files: `shared/src/protocol.js` (envelopes, `sendExternal`, `serveExternal`), `shared/src/satellite/runtime.js`
   (remote `hub`), `shared/src/satellite/ctx.js` (remote `ctx`), `shared/src/satellite/{background,content,options,
-  offscreen}.js` (entries), `shared/src/viewtree.js`, `hub/src/core/satellites.js` (hub side).
+  offscreen}.js` (entries), `shared/src/viewtree.js`, `hub/src/core/satellites.js` (hub side), `hub/src/core/remote.js` (v1.1 declarations in
+  the hub content script).
 
 ## Open questions
 
@@ -200,7 +276,8 @@ on demand instead).
    background-level `hub.pig.react` and `chrome.scripting.registerContentScripts` with the configurable hosts.
 3. **Satellite settings in the hub options page.** v1 links to the satellite's own page; a schema-driven form
    inside the hub (meta declares the settings) would give one place for everything.
-4. **`ctx.core` in a satellite** is `{}` in v1 (the hub's core settings are not mirrored).
+4. **`ctx.core` in a satellite** is read once from the hub when the module starts (v1.1, `core.coreSettings`); it does not
+   follow later changes of the hub's core settings, and is `{}` without a hub.
 5. **Events from hub to satellite** are limited to `meta.subscribe` types; forwarding `store:changed` to many
    satellites may need batching.
 6. **Chrome Web Store.** A satellite's `key` is a public key generated for development / zip installs; its private
@@ -211,3 +288,6 @@ on demand instead).
    core entry files) — E2E covers both modes for aibridge (`HUB_EMBED=aibridge` build + default build).
 8. **Annotations drawn by an orphan** (`<furi-w>` wrappers of the old annotate copy) are not removed on update; the
    new copy annotates new text only. A full clean-up needs the old copy's text map, which is gone with it.
+9. **Back to an all-in-one build.** Data handed to a satellite (§4c) stays there when the user later installs a full
+   build instead; the module then starts from its defaults. A reverse handoff (satellite → hub before uninstall) is
+   not implemented.

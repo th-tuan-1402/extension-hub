@@ -63,13 +63,39 @@ test("pig.react goes to the service worker with an increasing seq, top frame onl
   assert.equal(sub.calls.length, 0);
 });
 
-test("menu / lookup / drop / shortcuts are not in protocol v1: one warning each, nothing else", () => {
-  const { ctx, warns, calls } = make();
-  ctx.menu.add({ id: "a" });
-  ctx.menu.add({ id: "b" });
-  ctx.lookup.provide({});
-  ctx.drop.provide({});
-  ctx.shortcuts.on("x", () => {});
-  assert.equal(warns.length, 4);
-  assert.equal(calls.length, 0);
+test("v1.1: menu / lookup / drop / shortcuts are declared to the hub as plain data; functions stay here", async () => {
+  const { ctx, calls, tabHandlers } = make();
+  let on = false;
+  let ran = 0;
+  ctx.menu.add({ id: "t", label: "T", type: "toggle", order: 5, get: () => on, set: (v) => (on = v), run: () => ran++ });
+  ctx.lookup.provide({ id: "dict", label: "Dict", langs: ["ja"], css: ".x{}", lookup: async (q) => ["b", {}, q.surface] });
+  ctx.drop.provide({ id: "img", label: "Img", accepts: (types) => types.includes("Files"), drop: async (p) => p.files.length });
+  ctx.shortcuts.on("go", () => ran++);
+  assert.throws(() => ctx.lookup.provide({ lookup() {} }), /needs an id/);
+  const decls = calls.filter((c) => c.method === "declare").flatMap((c) => c.payload.decls);
+  assert.deepEqual(decls, [
+    { kind: "menu", item: { id: "t", label: "T", icon: undefined, short: undefined, type: "toggle", order: 5 } },
+    { kind: "lookup", item: { id: "dict", label: "Dict", langs: ["ja"], css: ".x{}" } },
+    { kind: "drop", item: { id: "img", label: "Img", types: ["Files"] } },
+    { kind: "shortcut", item: { id: "go" } },
+  ]);
+  assert.ok(calls.every((c) => c.mod === INTERNAL));
+  assert.equal(JSON.stringify(tabHandlers.__declarations()), JSON.stringify(decls), "the hub may pull them again");
+  // the hub invokes them by id
+  await tabHandlers.__invoke({ kind: "menu", id: "t", op: "set", arg: true });
+  assert.equal(await tabHandlers.__invoke({ kind: "menu", id: "t", op: "get" }), true);
+  await tabHandlers.__invoke({ kind: "menu", id: "t", op: "run" });
+  await tabHandlers.__invoke({ kind: "shortcut", id: "go" });
+  assert.equal(ran, 2);
+  assert.deepEqual(await tabHandlers.__invoke({ kind: "lookup", id: "dict", arg: { surface: "猫" } }), ["b", {}, "猫"]);
+  await assert.rejects(tabHandlers.__invoke({ kind: "menu", id: "nope" }), /no menu nope/);
+});
+
+test("v1.1: menu and drop live in the hub's top frame only; lookup and shortcuts in every frame", () => {
+  const { ctx, calls } = make(false);
+  ctx.menu.add({ id: "m", run() {} });
+  ctx.drop.provide({ id: "d", accepts: () => true, drop() {} });
+  ctx.lookup.provide({ id: "l", lookup() {} });
+  ctx.shortcuts.on("s", () => {});
+  assert.deepEqual(calls.flatMap((c) => c.payload.decls.map((d) => d.kind)), ["lookup", "shortcut"]);
 });

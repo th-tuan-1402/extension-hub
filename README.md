@@ -149,6 +149,16 @@ Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full`
 - Ô nhập đang có bản nháp thì lệnh hỏi bị từ chối, trừ khi thêm `--force`.
 - Chi tiết giao thức và API: [packages/sat-aibridge/src/README.md](packages/sat-aibridge/src/README.md).
 
+### Extension vệ tinh
+
+Lens Hub gồm extension chính (**hub**: popup tra từ, Dịch, Chú thích, Highlight, Chụp màn hình, Sổ từ, Tập trung,
+Lưu trữ & đồng bộ) và các **extension vệ tinh** cài riêng khi cần, mỗi cái một quyền riêng, một bản cập nhật riêng:
+Cầu nối AI, Furigana.
+- Build: `dist/` (hub) và `dist-sat-<id>/` (mỗi vệ tinh) → chrome://extensions → Load unpacked từng thư mục; bản gộp tất cả: `npm run build:full` → `dist-full/`.
+- Vệ tinh tự ghép nối với Lens Hub đầu tiên chào nó (không cần bấm); Lens Hub khác muốn kết nối sau đó thì phải chấp nhận ở trang cài đặt của vệ tinh.
+- Cài đặt và dữ liệu cũ của module đã tách (kể cả token / API key) được chuyển sang vệ tinh khi nó ghép nối, rồi xoá khỏi hub.
+- Thiếu vệ tinh nào thì phần đó tắt; thiếu Furigana thì tra từ tiếng Nhật vẫn tách từ (thô hơn, không có cách đọc).
+
 ### Cài đặt, phím tắt, dữ liệu
 
 - Trang cài đặt chia nhóm ở menu bên trái; ô **Tìm cài đặt** tìm được cả khi gõ không dấu.
@@ -184,7 +194,7 @@ scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục
 
 | Module | Thay cho |
 |---|---|
-| `furigana` + `annotate` | Furiganator (viết lại; bản gốc chỉ chạy ở khung trên cùng) |
+| `furigana` (extension vệ tinh) + `annotate` | Furiganator (viết lại; bản gốc chỉ chạy ở khung trên cùng) |
 | `mazii` | Mazii (mã nguồn đóng → giao diện riêng trên API web của Mazii, tài khoản của chính người dùng) |
 | `translate` | Mouse Tooltip Translator (MIT, chỉ lấy engine dịch và đọc) |
 | `ipa` | Phonetic Portal (viết lại, CMUdict offline) |

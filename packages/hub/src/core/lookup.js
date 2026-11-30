@@ -16,7 +16,7 @@ import { createPopup } from "./popup.js";
 import { call } from "./rpc.js";
 import { META } from "./registry.meta.js";
 import { setSettings } from "./settings.js";
-import { detectLang, langHint, LATIN_WORD } from "./lang.js";
+import { detectLang, langHint, LATIN_WORD, jaSegmentAt } from "./lang.js";
 import { isViewTree, toNode } from "../../../shared/src/viewtree.js";
 
 const SENTENCE_END = /[。．！？!?\n]|\.(\s|$)/;
@@ -93,7 +93,7 @@ export function createLookup(initialCore, isEnabled = () => true) {
     try {
       return await call("furigana", "wordAt", { text: piece, offset: offset - a });
     } catch {
-      return null;
+      return jaSegmentAt(piece, offset - a); // furigana (tokenizer) not installed / off: coarser words
     }
   }
 

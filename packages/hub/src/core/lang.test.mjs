@@ -19,3 +19,14 @@ test("latin word chars keep Vietnamese letters together", () => {
   const word = [..."học"].every((c) => LATIN_WORD.test(c));
   assert.ok(word);
 });
+
+test("Japanese words without the tokenizer (Intl.Segmenter fallback)", async () => {
+  const { jaSegments, jaSegmentAt } = await import("./lang.js");
+  const words = jaSegments("東京で勉強する。");
+  assert.ok(words.length >= 2);
+  assert.equal(words.map((w) => w.surface).join(""), "東京で勉強する");
+  for (const w of words) assert.equal("東京で勉強する。".slice(w.start, w.end), w.surface);
+  const w = jaSegmentAt("東京で勉強する。", 4);
+  assert.ok(w && w.start <= 4 && w.end > 4 && w.reading === "");
+  assert.equal(jaSegmentAt("東京。", 2), null);
+});

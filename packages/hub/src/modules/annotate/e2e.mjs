@@ -226,7 +226,9 @@ export default async function (h) {
   const again = await call("annotate", "migrate", {});
   const mig2 = await raw("m:annotate");
   h.check("annotate: migration is idempotent (second run moves nothing)", again === false && JSON.stringify(mig2) === JSON.stringify(mig), JSON.stringify(again));
-  await h.setSettings("furigana", { autoStart: true }); // a legacy key written later is not consumed (once only)
+  // a legacy key written later is not consumed (once only) — legacy m:furigana is the hub's own storage, even when
+  // furigana runs as a satellite
+  await h.sw.evaluate(async () => chrome.storage.sync.set({ "m:furigana": { ...(await chrome.storage.sync.get("m:furigana"))["m:furigana"], autoStart: true } }));
   await new Promise((r) => setTimeout(r, 500));
   h.check("annotate: migration runs once — later legacy writes are left alone", (await raw("m:annotate"))?.autoStart === false && (await raw("m:furigana"))?.autoStart === true);
   const pg2 = await h.ctx.newPage();

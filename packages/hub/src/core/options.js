@@ -82,6 +82,28 @@ async function renderModules(el) {
 
 // ---------- satellite extensions (docs/adr/0001-satellite-extensions.md) ----------
 
+/** Page of a module that runs as a satellite: its settings live in that extension's own page. */
+async function renderSatellitePage(el, mod) {
+  const line = h("p", { class: "hint", "data-sat-page": mod });
+  let list = [];
+  try {
+    list = await call("core", "satellites");
+  } catch {
+    /* shown below as not installed */
+  }
+  const s = list.find((x) => x.mod === mod);
+  const state = s?.paired ? "open" : s?.error === "protocol" ? "old" : s?.installed ? "pending" : "absent";
+  line.textContent = `${SAT_STATE[state]}${s?.version ? ` · v${s.version}` : ""}`;
+  el.append(
+    ui.card(
+      "Extension vệ tinh",
+      h("p", { class: "hint" }, `Module này chạy trong extension riêng “${s?.title || META[mod]?.title || mod}”. Cài đặt chi tiết nằm ở trang của extension đó; công tắc bật / tắt ở trên vẫn dùng được ở đây.`),
+      line,
+      h("div", { class: "row" }, h("span"), h("button", { class: "btn primary", type: "button", disabled: !s?.installed, dataset: { satOpen: mod }, onclick: () => call("core", "satelliteOptions", { mod }).catch((e) => flashSaved(e.message)) }, "Mở cài đặt")),
+    ),
+  );
+}
+
 const SAT_STATE = {
   open: "Đã kết nối",
   pending: "Đã cài, chưa ghép nối — mở cài đặt của nó và bấm “Chấp nhận”",
@@ -398,7 +420,8 @@ const pages = [
 const sections = [];
 for (const [id, o] of Object.entries(OPTIONS)) {
   if (!o) continue;
-  pages.push({ id, module: id, title: o.title ?? META[id].title, group: groupOf(o.group), order: o.order ?? 100, enableHint: o.enableHint, render: (el) => o.render(el, moduleApi(id)) });
+  const render = o.satellite ? (el) => renderSatellitePage(el, id) : (el) => o.render(el, moduleApi(id));
+  pages.push({ id, module: id, title: o.title ?? META[id].title, group: groupOf(o.group), order: o.order ?? 100, enableHint: o.enableHint, render });
   for (const p of o.pages ?? []) pages.push({ id: p.id, title: p.title, group: groupOf(p.group ?? o.group), order: p.order ?? 100, render: (el) => p.render(el, moduleApi(id)) });
   for (const s of o.sections ?? []) sections.push({ ...s, owner: id });
 }

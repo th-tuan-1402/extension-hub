@@ -5,6 +5,7 @@ import { syncChannel } from "./sync.js";
 import { PROVIDERS, describe } from "./providers/index.js";
 import { buildExport, parseImport, preview } from "./transfer.js";
 import { keyOf } from "./lww.js";
+import { isSatellite, setSettings, SAT_REGISTRY } from "../../core/settings.js";
 
 const CHANGED = "store:changed";
 const ALARM = "store:sync";
@@ -145,7 +146,10 @@ const read = (fn) => async (p) => {
 async function moduleSettings() {
   const all = await chrome.storage.sync.get(null);
   const out = {};
-  for (const [k, v] of Object.entries(all)) if (k.startsWith("m:")) out[k.slice(2)] = v;
+  for (const [k, v] of Object.entries(all)) if (k.startsWith("m:") && !isSatellite(k.slice(2))) out[k.slice(2)] = v;
+  // modules running in satellites: the settings they last reported (core/settings.js mirror)
+  const reg = (await chrome.storage.local.get(SAT_REGISTRY))[SAT_REGISTRY] ?? {};
+  for (const e of Object.values(reg)) if (e?.id && isSatellite(e.id) && e.settings && typeof e.settings === "object") out[e.id] = e.settings;
   return out;
 }
 
@@ -320,9 +324,14 @@ export default {
       if (settings && doc.settings) {
         // module settings (not the store's own channel list); secrets are never in the file
         const set = {};
-        for (const [id, v] of Object.entries(doc.settings)) if (id !== "store" && v && typeof v === "object") set[`m:${id}`] = v;
-        restored = Object.keys(set).length;
-        if (restored) await chrome.storage.sync.set(set);
+        for (const [id, v] of Object.entries(doc.settings)) {
+          if (id === "store" || !v || typeof v !== "object") continue;
+          // a module in a satellite: written there; not installed → kept here, handed over when it pairs
+          if (isSatellite(id) && (await setSettings(id, v).then(() => true, () => false))) restored++;
+          else set[`m:${id}`] = v;
+        }
+        restored += Object.keys(set).length;
+        if (Object.keys(set).length) await chrome.storage.sync.set(set);
       }
       for (const c of cols) notify(c, null);
       soon();

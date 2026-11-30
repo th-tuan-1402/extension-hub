@@ -109,11 +109,22 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
 
   // ---------- pairing ----------
 
-  const hello = () => ({ role: "satellite", protocol: PROTOCOL, version, meta: plain(meta), capabilities: { subscribe: meta.subscribe ?? [] } });
+  // the hub keeps a mirror of the settings (enabled switch, options its own code reads): sent with every hello
+  // capabilities.content: this satellite has a content script (the hub asks it for menu / lookup / drop / shortcut
+  // declarations, protocol v1.1)
+  const hasContent = !!chrome.runtime.getManifest?.().content_scripts?.length;
+  const hello = async () => ({
+    role: "satellite",
+    protocol: PROTOCOL,
+    version,
+    meta: plain(meta),
+    settings: await getSettings(),
+    capabilities: { subscribe: meta.subscribe ?? [], content: hasContent },
+  });
 
   async function sayHello() {
     try {
-      return await toHub({ t: "hello", ...hello() });
+      return await toHub({ t: "hello", ...(await hello()) });
     } catch {
       return null; // no hub, or not reachable: the module still runs on its own
     }
@@ -155,6 +166,15 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
       if (tabId == null) return false;
       return toHub({ t: "pig", tabId, r: p?.r ?? null, seq: p?.seq ?? 0, inst: String(p?.inst ?? "") }, { timeoutMs: 3000 }).then(() => true, () => false);
     },
+    /** ctx.menu.add / lookup.provide / drop.provide / shortcuts.on in a content script → the hub content script of
+     *  the same tab and frame (protocol v1.1). Without a hub nothing happens (the hub pulls them when it comes). */
+    declare: (p, sender) => {
+      const tabId = sender?.tab?.id;
+      if (tabId == null || !Array.isArray(p?.decls)) return false;
+      return toHub({ t: "declare", tabId, frameId: sender.frameId ?? 0, decls: p.decls }, { timeoutMs: 3000 }).then(() => true, () => false);
+    },
+    /** ctx.core of a content script: the hub's core settings; {} without a hub. */
+    core: () => toHub({ t: "call", mod: "core", method: "coreSettings" }, { timeoutMs: 3000 }).catch(() => ({})),
     status: async () => {
       await ready;
       let link = "none";
@@ -225,10 +245,51 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
         return true;
       },
       openOptions: () => chrome.runtime.openOptionsPage?.().then(() => true),
+      /** v1.1: run a function of an item the content script of { tabId, frameId } declared (menu get / set / run,
+       *  lookup, drop, shortcut, a click inside a lookup result). */
+      invoke: async ({ tabId, frameId = 0, kind, id: itemId, op, arg }) => {
+        const res = await chrome.tabs.sendMessage(tabId, { hub: "tab", mod: id, method: "__invoke", payload: { kind, id: itemId, op, arg } }, { frameId }).catch(() => undefined);
+        if (res === undefined) throw new PeerError("no-handler", `${id}: no content script in tab ${tabId} frame ${frameId}`);
+        if (res.error) throw new Error(res.error);
+        return res.result ?? null;
+      },
+      /** v1.1: what the content script of { tabId, frameId } declared so far (the hub content script pulls it). */
+      declarations: async ({ tabId, frameId = 0 }) => {
+        const res = await chrome.tabs.sendMessage(tabId, { hub: "tab", mod: id, method: "__declarations" }, { frameId }).catch(() => undefined);
+        return Array.isArray(res?.result) ? res.result : [];
+      },
+      /** Data a hub version before the split kept for this module (settings m:<id>, secret s:<id>, the
+       *  chrome.storage.local keys listed in meta.handoff.local). The satellite takes each one it does not have yet
+       *  (its own value wins) and says what it holds now; the hub then deletes its copy of exactly those. */
+      handoff: async ({ settings = null, secret = null, local = {} } = {}) => {
+        const out = { settings: false, secret: false, local: [] };
+        const empty = (v) => v == null || (typeof v === "object" && !Object.keys(v).length);
+        if (settings && typeof settings === "object") {
+          if (empty((await chrome.storage.sync.get(skey))[skey])) await chrome.storage.sync.set({ [skey]: settings });
+          out.settings = true;
+        }
+        if (secret && typeof secret === "object") {
+          if (empty((await chrome.storage.local.get(secretKey))[secretKey])) await chrome.storage.local.set({ [secretKey]: secret });
+          out.secret = true;
+        }
+        const allowed = meta.handoff?.local ?? [];
+        for (const [k, v] of Object.entries(local && typeof local === "object" ? local : {})) {
+          if (!allowed.includes(k)) continue;
+          if ((await chrome.storage.local.get(k))[k] === undefined) await chrome.storage.local.set({ [k]: v });
+          out.local.push(k);
+        }
+        return out;
+      },
+      /** The hub writes this module's settings (its options page switch, a module of the hub changing them). */
+      settings: (msg) => setSettings(msg.patch ?? {}),
     },
   });
 
   // A hub paired from another context (options page) → greet it from here too.
+  // settings changed (here or through the hub): refresh the hub's mirror
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "sync" && changes[skey] && paired) sayHello();
+  });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[HUB_KEY]) return;
     paired = hubId || changes[HUB_KEY].newValue || null;

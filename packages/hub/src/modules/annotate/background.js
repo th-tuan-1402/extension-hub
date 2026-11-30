@@ -7,7 +7,7 @@
 //  - a "layers changed" event when another module's settings change (e.g. a layer owner switched
 //    off) → content re-annotates
 // Layer descriptors come from the caller (content / options read every module's meta.annotationLayers).
-import { getSettings } from "../../core/settings.js";
+import { getSettings, mirrorOf, SAT_REGISTRY } from "../../core/settings.js";
 import { mergeLayers } from "./layers.js";
 import { migrate } from "./migrate.js";
 import { isExcluded, matching, toggleExclusion } from "./exclude.js";
@@ -224,10 +224,17 @@ export default {
     const changed = new Set();
     let timer = 0;
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "sync") return;
-      for (const k of Object.keys(changes)) {
-        if (!k.startsWith("m:") || k === "m:annotate" || k === "m:core") continue;
-        changed.add(k.slice(2));
+      if (area === "local" && changes[SAT_REGISTRY]) {
+        // a module in a satellite: installed / paired / switched on or off, or its settings changed
+        const was = Object.values(changes[SAT_REGISTRY].oldValue ?? {});
+        const now = Object.values(changes[SAT_REGISTRY].newValue ?? {});
+        for (const id of new Set(now.map((x) => x?.id).filter(Boolean)))
+          if (JSON.stringify(mirrorOf(id, was)) !== JSON.stringify(mirrorOf(id, now))) changed.add(id);
+      } else if (area === "sync") {
+        for (const k of Object.keys(changes)) {
+          if (!k.startsWith("m:") || k === "m:annotate" || k === "m:core") continue;
+          changed.add(k.slice(2));
+        }
       }
       if (!changed.size) return;
       clearTimeout(timer);

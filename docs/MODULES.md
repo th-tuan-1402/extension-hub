@@ -65,6 +65,17 @@ ctx.pig.react({ pose, bubble, ttl })    // top frame: the pig's reaction (below)
 ctx.shortcuts.on(id, fn)                // id declared in meta.shortcuts (below)
 ```
 
+### In a satellite
+
+The same `ctx` runs inside a satellite extension (`packages/shared/src/satellite/ctx.js`, adr/0001 §4), with these
+differences: `ctx.meta` holds only the module's own meta; `ctx.core` is read from the hub once at start (`{}` without
+a hub); `ctx.callModule` to a hub module goes through the hub (fails without one). `menu`, `lookup`, `drop` and
+`shortcuts` are declared to the hub's content script of the same frame and run here when used: a lookup result
+built with `h()` crosses as a view-tree (tags / attributes of `shared/src/viewtree.js`; only `h()`'s `onclick` handlers
+survive, as actions), `drop.accepts()` is asked once for `Files`, `text/uri-list`, `text/html`, `text/plain`. Settings
+and secrets live in the satellite's own storage; `meta.handoff = { local: [keys] }` lists the `chrome.storage.local`
+keys the hub hands over from before the split (§4c), next to `m:<id>` and `s:<id>`.
+
 ### Enable / disable
 
 `meta.defaults.enabled` (default `true`) is the module switch shown in options › Chung › Module and in the header of the module's own page

@@ -16,14 +16,15 @@ const meta = {
   annotationLayers: [{ id: "ja.demo", options: [{ type: "legend", items: () => [] }] }],
 };
 
-function setup({ hubId = "", pairNow = true, satTabs = [] } = {}) {
+function setup({ hubId = "", pairNow = true, satTabs = [], content = false } = {}) {
   const bus = createBus();
   const hubChrome = bus.makeChrome(HUB, { version: "0.13.0" });
-  const satChrome = bus.makeChrome(SAT, { version: "1.2.3", tabs: satTabs });
+  const satChrome = bus.makeChrome(SAT, { version: "1.2.3", tabs: satTabs, manifest: content ? { content_scripts: [{ js: ["content.js"] }] } : {} });
   const hubCalls = [];
   const hubBroadcasts = [];
   const hubModules = {
     store: { list: (p, sender) => (hubCalls.push({ p, sender }), [{ id: 1, collection: p.collection }]) },
+    core: { coreSettings: () => ({ lookupEnabled: true }) },
   };
   const link = createSatelliteLink({
     chrome: hubChrome,
@@ -252,4 +253,75 @@ test("pig: a reloaded page (new content-script copy) counts its reactions from 1
   await s.sat.internal.pig({ r: { n: "b2" }, seq: 2, inst: "b" }, tab);
   assert.equal(s.hubChrome.tabMsgs.length, before + 2);
   assert.deepEqual(s.hubChrome.tabMsgs.at(-1).msg.payload, { n: "b2" });
+});
+
+test("v1.1: declarations reach the hub content of the same tab and frame; the hub invokes and pulls them", async () => {
+  const s = setup({ content: true });
+  await paired(s);
+  const decls = [{ kind: "menu", item: { id: "t", label: "T" } }];
+  assert.equal(await s.sat.internal.declare({ decls }, { tab: { id: 4 }, frameId: 2 }), true);
+  assert.deepEqual(s.hubChrome.tabMsgs.at(-1), { tabId: 4, msg: { hub: "tab", mod: "core", method: "remoteDeclare", payload: { mod: "demo", decls } }, opts: { frameId: 2 } });
+  assert.equal(await s.sat.internal.declare({ decls }, {}), false, "no tab → nothing");
+
+  // the satellite's content script answers __invoke / __declarations
+  const seen = [];
+  s.satChrome.tabs.sendMessage = async (tabId, msg, opts) => {
+    seen.push({ tabId, msg, opts });
+    if (msg.method === "__invoke") return { result: { echo: msg.payload } };
+    if (msg.method === "__declarations") return { result: decls };
+  };
+  const r = await s.link.invoke("demo", { tabId: 4, frameId: 2, kind: "menu", id: "t", op: "run" });
+  assert.deepEqual(r, { echo: { kind: "menu", id: "t", op: "run" } });
+  assert.equal(JSON.stringify(seen.at(-1)), JSON.stringify({ tabId: 4, msg: { hub: "tab", mod: "demo", method: "__invoke", payload: { kind: "menu", id: "t", op: "run" } }, opts: { frameId: 2 } }));
+  assert.deepEqual(await s.link.pull(4, 2), [{ kind: "menu", item: { id: "t", label: "T" }, mod: "demo" }]);
+
+  // no content script in that frame: invoke fails with no-handler, pull gives nothing
+  s.satChrome.tabs.sendMessage = async () => {
+    throw new Error("Could not establish connection. Receiving end does not exist.");
+  };
+  await assert.rejects(s.link.invoke("demo", { tabId: 4, kind: "menu", id: "t", op: "run" }), (e) => e.code === "no-handler");
+  assert.deepEqual(await s.link.pull(4, 0), []);
+
+  // a satellite without a content script is not asked
+  const n = setup();
+  await paired(n);
+  n.satChrome.tabs.sendMessage = async () => assert.fail("asked");
+  assert.deepEqual(await n.link.pull(4, 0), []);
+});
+
+test("v1.1: ctx.core of a satellite's content script comes from the hub; {} without one", async () => {
+  const s = setup();
+  assert.deepEqual(await s.sat.internal.core(), {}, "not paired yet");
+  await paired(s);
+  assert.deepEqual(await s.sat.internal.core(), { lookupEnabled: true });
+});
+
+test("handoff: the satellite takes the hub's old settings / secret / listed local keys unless it has its own", async () => {
+  const s = setup();
+  meta.handoff = { local: ["demo:cache"] };
+  try {
+    await paired(s);
+    await s.satChrome.storage.local.set({ "s:demo": { token: "own" } });
+    const r = await s.link.handoff("demo", { settings: { x: 5 }, secret: { token: "old" }, local: { "demo:cache": { a: 1 }, "other:key": 1 } });
+    assert.deepEqual(r, { settings: true, secret: true, local: ["demo:cache"] });
+    assert.deepEqual(s.satChrome.storage.sync.data["m:demo"], { x: 5 });
+    assert.deepEqual(s.satChrome.storage.local.data["s:demo"], { token: "own" }, "the satellite's own secret wins");
+    assert.deepEqual(s.satChrome.storage.local.data["demo:cache"], { a: 1 });
+    assert.equal(s.satChrome.storage.local.data["other:key"], undefined, "only keys its meta lists");
+  } finally {
+    delete meta.handoff;
+  }
+});
+
+test("onPaired runs once per hub worker for each satellite that answers as paired", async () => {
+  const bus = createBus();
+  const hubChrome = bus.makeChrome(HUB);
+  const satChrome = bus.makeChrome(SAT);
+  const seen = [];
+  const link = createSatelliteLink({ chrome: hubChrome, satellites: { demo: SAT }, handler: () => undefined, broadcast: async () => {}, version: "1", timeoutMs: 500, onPaired: (m) => seen.push(m) });
+  createSatellite({ chrome: satChrome, meta, module: { handlers: {} }, timeoutMs: 500 });
+  await link.greetAll();
+  await link.greetAll();
+  await tick(5);
+  assert.deepEqual(seen, ["demo"]);
 });

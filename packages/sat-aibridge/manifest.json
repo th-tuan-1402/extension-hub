@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Cầu nối AI",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Phần mở rộng của Lens Hub: theo dõi khung chat Gemini đang mở và nối với bridge chạy trên máy, để trợ lý bên ngoài (ví dụ Claude Code) gửi câu hỏi và đọc câu trả lời.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl1uWHyPkrXQ8X5NMoMX38koPql5i3ld5+BrPmp2FEvgVOMqOKJB3cRthnW/yNT/3CDxnocCdsef5vOKMuMZ6275WJce6/hJuC6fFz6O/l7deBbtvetgtxGZ2CnSXW9EZ3YBt0OqXGwSG5sm0TGdGfRll/XqdmCA3qEWKQOuInXaIW/fax1tiAqN3dq8DLJwid3yIixOmhXUMNCAWk8KvMhve/Qy1fzWPSCWI00K5vQFyIfAZZAMdynenSK664aYTePX2wuTxxv6wpZBnellpBt4ael/KcTMz8JCj/Jb35NmpUZRXMJcFd9aVvgkY/XwDdqv1Nlc+6J/SzFLweXR1PQIDAQAB",
