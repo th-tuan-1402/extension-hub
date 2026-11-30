@@ -46,6 +46,7 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
     settings: msg.settings ?? null,
     subscribe: msg.capabilities?.subscribe ?? [],
     content: msg.capabilities?.content !== false, // v1 satellites do not say: ask them (they answer no-handler)
+    allFrames: msg.capabilities?.allFrames !== false,
   });
 
   /** Greet one satellite; the answer tells whether it is installed and paired. */
@@ -158,7 +159,8 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
     async pull(tabId, frameId = 0) {
       await load;
       const asks = Object.entries(info)
-        .filter(([ext, x]) => x.paired && x.content !== false && byExt[ext])
+        // a sub-frame asks only satellites whose content script runs in every frame (no wake-up for the others)
+        .filter(([ext, x]) => x.paired && x.content !== false && (frameId === 0 || x.allFrames !== false) && byExt[ext])
         .map(([ext]) =>
           sendExternal(chrome, ext, { t: "declarations", tabId, frameId }, { timeoutMs: 3000 }).then(
             (list) => (Array.isArray(list) ? list : []).map((d) => ({ ...d, mod: byExt[ext] })),

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Ôn tập",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Phần mở rộng của Lens Hub: ôn từ trong sổ từ theo lịch FSRS (lật thẻ, chọn nghĩa, gõ từ, nghe); số từ đến hạn trên nút Lens Hub.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAplCScMIKnad8ryNPmUU50fE1k8pyNtcfdTV+Ho0ZfbZrEVn2cmG0fc83zu4/5XCHX7G+NzbpVrBhHPl0tHu604Wlp5r5a+L+jpXlUmOU3Jz960mjFQu/+t70aEANJbfrZDGWcj2ZU/O44qwyNr7kqdEx0E1HVZlHCTPXrwdxb2wcrQcBowIiKdwIE2yu+Hmc2HyXfXQ1JhtKN0AkdJv1MemjgW2S58Hiv0k/zF7M0TSrQybsxBu65MyWxM3z3nyjIO8VfMHFg6qyA28ZdpubVxku34RXND7iAy6vDDdaOXbm7Qhx8dU1kyOiX9FonSBALWYkTOqaTExIjaC2z7p/hwIDAQAB",

@@ -19,7 +19,7 @@ const meta = {
 function setup({ hubId = "", pairNow = true, satTabs = [], content = false } = {}) {
   const bus = createBus();
   const hubChrome = bus.makeChrome(HUB, { version: "0.13.0" });
-  const satChrome = bus.makeChrome(SAT, { version: "1.2.3", tabs: satTabs, manifest: content ? { content_scripts: [{ js: ["content.js"] }] } : {} });
+  const satChrome = bus.makeChrome(SAT, { version: "1.2.3", tabs: satTabs, manifest: content ? { content_scripts: [{ js: ["content.js"], all_frames: content === "all" }] } : {} });
   const hubCalls = [];
   const hubBroadcasts = [];
   const hubModules = {
@@ -256,7 +256,7 @@ test("pig: a reloaded page (new content-script copy) counts its reactions from 1
 });
 
 test("v1.1: declarations reach the hub content of the same tab and frame; the hub invokes and pulls them", async () => {
-  const s = setup({ content: true });
+  const s = setup({ content: "all" });
   await paired(s);
   const decls = [{ kind: "menu", item: { id: "t", label: "T" } }];
   assert.equal(await s.sat.internal.declare({ decls }, { tab: { id: 4 }, frameId: 2 }), true);
@@ -281,6 +281,12 @@ test("v1.1: declarations reach the hub content of the same tab and frame; the hu
   };
   await assert.rejects(s.link.invoke("demo", { tabId: 4, kind: "menu", id: "t", op: "run" }), (e) => e.code === "no-handler");
   assert.deepEqual(await s.link.pull(4, 0), []);
+
+  // a top-frame-only content script is not asked for a sub-frame
+  const t = setup({ content: "top" });
+  await paired(t);
+  t.satChrome.tabs.sendMessage = async () => assert.fail("asked for a sub-frame");
+  assert.deepEqual(await t.link.pull(4, 3), []);
 
   // a satellite without a content script is not asked
   const n = setup();

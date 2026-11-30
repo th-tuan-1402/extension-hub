@@ -74,7 +74,8 @@ All messages between hub and satellite are one-shot `chrome.runtime.sendMessage(
 
 v1.1 is additive (`lh` stays 1): a v1 peer answers the new types with `no-handler`, which every caller treats as
 "nothing declared / nothing to run". `hello.capabilities.content` (v1.1) says whether the satellite has a content
-script, so the hub asks only those for declarations.
+script, so the hub asks only those for declarations, and `hello.capabilities.allFrames` whether it runs in every
+frame: a sub-frame asks only those (an iframe does not wake every satellite).
 
 **Errors / timeouts.** The caller wraps every send in a timeout (10 s default; `call` may pass `timeoutMs`).
 Codes: `no-peer` (other extension not installed / not running), `not-paired`, `protocol` (major mismatch),

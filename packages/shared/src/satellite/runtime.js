@@ -112,14 +112,16 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
   // the hub keeps a mirror of the settings (enabled switch, options its own code reads): sent with every hello
   // capabilities.content: this satellite has a content script (the hub asks it for menu / lookup / drop / shortcut
   // declarations, protocol v1.1)
-  const hasContent = !!chrome.runtime.getManifest?.().content_scripts?.length;
+  const cs = chrome.runtime.getManifest?.().content_scripts ?? [];
+  const hasContent = !!cs.length;
+  const allFrames = cs.some((c) => c.all_frames); // otherwise its content script (and its declarations) are top-frame only
   const hello = async () => ({
     role: "satellite",
     protocol: PROTOCOL,
     version,
     meta: plain(meta),
     settings: await getSettings(),
-    capabilities: { subscribe: meta.subscribe ?? [], content: hasContent },
+    capabilities: { subscribe: meta.subscribe ?? [], content: hasContent, allFrames },
   });
 
   async function sayHello() {
