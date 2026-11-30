@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Ảnh → link",
-  "version": "0.2.1",
+  "version": "0.1.0",
   "description": "Phần mở rộng của Lens Hub: kéo thả ảnh vào chú heo → base64 hoặc upload lên nguồn bạn thêm (Catbox, ImgBB…), link tự vào clipboard",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxTSeSKJ71r9bttoRcSW+YZekQOjVc2ys58wMqXh8+99jNfK8UFY/WrgnsfBEDaU5b4iak2AFf9qapySjJtTf/6WlKZfennfWDg/eXVx0bicmhak5ZRRLPtxfxfner2RhUH7tQ3vgV//DRC1Qwp9gE3BfrNEi3NtnTWJmEL2H004XcquVIBPdWmEujPJO+ZxqWkIRPtXAfzi3dZ7ybrQsPfbBNgSH8uQ519YAEABfW0Ql12awP9ZJDXcBwwrvGkNxrTTy76TjT4RsGN2WYM7nXww0vtlD9570fV74to1vzib1y8Op9QON75XMhD7rzYVv24xYS6TxJMzJoYfCPVzv1wIDAQAB",

@@ -1,7 +1,7 @@
 // Satellite runtime ⇄ hub link (packages/hub/src/core/satellites.js) over a fake Chrome bus.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSatellite, HUB_KEY, PENDING_KEY, INTERNAL } from "./runtime.js";
+import { actionTarget, createSatellite, HUB_KEY, PENDING_KEY, INTERNAL } from "./runtime.js";
 import { createSatelliteLink, REGISTRY_KEY } from "../../../hub/src/core/satellites.js";
 import { createBus, tick } from "../test/fake-chrome.mjs";
 
@@ -330,4 +330,11 @@ test("onPaired runs once per hub worker for each satellite that answers as paire
   await link.greetAll();
   await tick(5);
   assert.deepEqual(seen, ["demo"]);
+});
+
+test("actionTarget: the module's page when it names one, the options page while another hub waits", () => {
+  assert.equal(actionTarget({ actionPage: "modules/review/review.html" }, { paired: HUB }), "modules/review/review.html");
+  assert.equal(actionTarget({ actionPage: "modules/review/review.html" }, { paired: HUB, pending: OTHER }), null);
+  assert.equal(actionTarget({ actionPage: "modules/review/review.html" }, { paired: HUB, pending: HUB }), "modules/review/review.html");
+  assert.equal(actionTarget({}, { paired: HUB }), null);
 });

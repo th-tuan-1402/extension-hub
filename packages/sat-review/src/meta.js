@@ -2,6 +2,7 @@ export default {
   id: "review",
   title: "Ôn tập",
   description: "ôn từ trong sổ từ theo lịch lặp lại ngắt quãng FSRS: lật thẻ, chọn nghĩa, gõ từ, nghe; 5 cấp ghi nhớ; số từ đến hạn trên nút extension.",
+  actionPage: "modules/review/review.html", // the toolbar icon opens the review page
   shortcuts: [{ id: "open", label: "Mở phiên ôn tập", default: "" }],
   defaults: {
     enabled: true,

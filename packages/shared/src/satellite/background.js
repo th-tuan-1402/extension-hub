@@ -3,7 +3,7 @@
 import meta from "lh:module/meta";
 import module from "lh:module/background";
 import { serve } from "../rpc.js";
-import { createSatellite } from "./runtime.js";
+import { actionTarget, createSatellite } from "./runtime.js";
 import { injectIntoOpenTabs } from "../inject.js";
 
 // Pages already open when the satellite is installed / updated / paired get its content script now (no F5).
@@ -50,5 +50,11 @@ const sat = createSatellite({
 
 serve("call", (mod, method) => sat.route(mod, method));
 
-// The toolbar icon opens the satellite's own page (pairing state, settings); it shows "!" when a hub waits.
-chrome.action?.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+// The toolbar icon opens the module's own page when meta.actionPage names one (review), else the satellite's options
+// page (pairing state, settings). It shows "!" when a hub waits; then it always opens the options page (the OK is there).
+chrome.action?.onClicked.addListener(async () => {
+  await sat.ready;
+  const page = actionTarget(meta, { paired: sat.paired, pending: sat.pending });
+  if (page) chrome.tabs.create({ url: chrome.runtime.getURL(page) });
+  else chrome.runtime.openOptionsPage();
+});

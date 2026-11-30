@@ -20,6 +20,9 @@ export const INTERNAL = "__sat"; //             module name of the runtime's own
  * @param {number} [o.timeoutMs]
  * @param {(hubId) => void} [o.onPaired]   called when a hub becomes the paired one (e.g. inject content scripts)
  */
+/** Page the toolbar icon opens: meta.actionPage, or null = the options page (always while another hub waits). */
+export const actionTarget = (meta, { paired, pending } = {}) => (meta?.actionPage && !(pending && pending !== paired) ? meta.actionPage : null);
+
 export function createSatellite({ chrome, meta, module, offscreen, hubId = "", timeoutMs, onPaired }) {
   const id = meta.id;
   const skey = `m:${id}`;

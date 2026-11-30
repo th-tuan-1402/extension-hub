@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Furigana",
-  "version": "0.2.3",
+  "version": "0.1.0",
   "description": "Phần mở rộng của Lens Hub: cách đọc tiếng Nhật (furigana, romaji, màu JLPT) cho Chú thích; tách từ tiếng Nhật cho tra từ, sổ từ.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAr1Ok2Nb3/hVpY/epedIwtbmr6M5kSc5G8AATIlJCFLBRbOVNo3fccEJCk3Ueey8TYKf7VIOEuAJFI3VuJkOL+ZoZRZURNyk1YfsnzPOAmosHSX0x3Tc/RwqR3aB2aXYRQxmh6X+/AnkKvtcg+Am1HQ5ldvmbbjxjIWrPbzdlCHxyvKJmPpTGvFQvFLPlbz1taReWAMbdAyx5sINNHM+FavwZDUeehWbtiTo8+kugKF5R6mC2mlxhgoVwov/iN0SawiiQ0pTgq391dPLA1U6wEfahfLJ/TQ0ojO09OSG/45f4FIzyxGO5+l4MVNdjc9Lz6zG7CdmX2xjoDFc5A0Kd3QIDAQAB",

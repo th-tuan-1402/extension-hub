@@ -74,7 +74,9 @@ a hub); `ctx.callModule` to a hub module goes through the hub (fails without one
 built with `h()` crosses as a view-tree (tags / attributes of `shared/src/viewtree.js`; only `h()`'s `onclick` handlers
 survive, as actions), `drop.accepts()` is asked once for `Files`, `text/uri-list`, `text/html`, `text/plain`. Settings
 and secrets live in the satellite's own storage; `meta.handoff = { local: [keys] }` lists the `chrome.storage.local`
-keys the hub hands over from before the split (§4c), next to `m:<id>` and `s:<id>`.
+keys the hub hands over from before the split (§4c), next to `m:<id>` and `s:<id>`. The satellite's toolbar icon opens its options page, or `meta.actionPage`
+(a page of the satellite, e.g. review's `modules/review/review.html`) when set — the options page again while another
+hub waits for the user's OK.
 
 ### Enable / disable
 
