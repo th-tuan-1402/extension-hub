@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Lens Hub · Xuất ghi chú",
+  "version": "0.2.0",
+  "description": "Phần mở rộng của Lens Hub: xuất highlight và sổ từ thành trang Markdown sang SilverBullet (một chiều, định kỳ hoặc khi bấm)",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnTIeuLSEX1+Kf1h6qD6vkE2HG5zua1wzpBiSM4o2RxuhpHTpoyY5/y+8RijKSvHJmXrU371DbhQTj3dPAa3aoUTrjPQQoMGlRIWRt0YE4MMdUZN0k93QgHL2+svk2Zn6lJe+ZWAfbZnUdRB6i4QZ1/JoLrGRaTsNQHGXCErcgR9YQB6y4svahNvmlDwJOTcUmoAwdHLKpdY33UWfp8zT0gw8RcIZPsP3xFR8rJ1pz+K9p9kaO7V0Y1nDGWarZi3+MCE/WYDJiBJYAXODbZk1K3cHm+cd5S2c9dpx4O2Ol01Wi5n5++AaF18oDS6aCqi7UhDBQKXGcMHxIkXHxgTmCQIDAQAB",
+  "permissions": [
+    "storage",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Lens Hub · Xuất ghi chú — cài đặt",
+    "default_icon": {
+      "16": "icons/active-16.png",
+      "32": "icons/active-32.png",
+      "48": "icons/active-48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/active-16.png",
+    "32": "icons/active-32.png",
+    "48": "icons/active-48.png",
+    "128": "icons/active-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

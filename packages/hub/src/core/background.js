@@ -117,6 +117,8 @@ const core = {
       if (sender?.tab?.id == null) throw new Error("remoteInvoke: tabs only");
       return satellites.invoke(mod, { tabId: sender.tab.id, frameId: sender.frameId ?? 0, kind, id, op, arg });
     },
+    /** Read-only settings of a hub module (e.g. notes in a satellite reads vocab's rule names). No secrets. */
+    settingsOf: ({ id } = {}) => (META[id] ? getSettings(id) : null),
     /** The hub button's badge (review: words due), for in-process modules and satellites alike. */
     badge: async ({ text = "", color } = {}) => {
       if (color) await chrome.action.setBadgeBackgroundColor({ color: String(color) }).catch(() => {});

@@ -1,7 +1,7 @@
 // Content side of the notes module (top frame only): menu item + shortcut "export now", and
 // forwarding of `store:changed` to the background (the service worker never receives its own
 // broadcasts), which debounces an automatic export.
-import { ICONS } from "../../core/icons.js";
+import { ICONS } from "../../shared/src/icons.js";
 
 const WATCHED = new Set(["highlight.items", "highlight.pages", "vocab.items"]);
 let toastEl = null;

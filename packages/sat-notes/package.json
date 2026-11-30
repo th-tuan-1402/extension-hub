@@ -1,0 +1,7 @@
+{
+  "name": "@lens-hub/sat-notes",
+  "version": "0.2.0",
+  "description": "Lens Hub satellite: Xuất ghi chú",
+  "type": "module",
+  "private": true
+}

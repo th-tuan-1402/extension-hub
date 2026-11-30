@@ -76,7 +76,7 @@ export default async function (h) {
 async function suite(h, sb) {
   const opt = await h.ctx.newPage();
   opt.on("dialog", (d) => d.accept());
-  await opt.goto(`chrome-extension://${h.extId}/options.html#notes`);
+  await opt.goto(h.optionsUrl("notes"));
   await opt.waitForSelector('[data-notes="export"]', { timeout: 10000 });
 
   const call = (mod, method, payload = {}) =>

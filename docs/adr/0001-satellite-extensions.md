@@ -1,6 +1,7 @@
 # ADR 0001 — Satellite extensions
 
-- Status: accepted (2026-11-27); protocol v1 for `aibridge`, v1.1 (2026-11-30) for the modules that followed
+- Status: accepted (2026-11-27); protocol v1 for `aibridge`, v1.1 (2026-11-30) for the modules that followed; every
+  module of the target classification is split
 - Scope: how Lens Hub is split into one core extension (the **hub**) and optional extensions (**satellites**)
   that the user installs only when needed, while all code stays in one repository.
 
@@ -201,7 +202,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 | Stay in the hub | Satellite |
 |---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review**, **imagelink** (done), notes |
+| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa**, **mazii**, **review**, **imagelink**, **notes** — all done (2026-11-30) |
 
 ### Cross dependencies and degradation
 
@@ -270,6 +271,11 @@ encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision:
   v1.1 (files cross as data URLs and are rebuilt without `fetch`); the upload history stays in the hub `store`, its
   options page follows `store:changed` (`meta.subscribe`); API keys move over by handoff. `ICONS` moved to
   `shared/src/icons.js` (satellites use the same menu icons).
+- `notes` is a satellite (`packages/sat-notes`): `storage`, `alarms`, `scripting` + `<all_urls>` (any SilverBullet URL);
+  menu item and shortcut through v1.1; auto export follows `store:changed` (`meta.subscribe`); the SilverBullet token
+  and `notes:state` / `notes:last` (which pages it wrote, so pages edited on SilverBullet stay protected) move over by
+  handoff. It read vocab's rule names from the hub's sync storage: now `callModule("core", "settingsOf", { id })`
+  (read-only settings of a hub module, never secrets; same call in-process).
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
 - A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
   [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).
