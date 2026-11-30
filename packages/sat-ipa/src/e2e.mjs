@@ -70,13 +70,13 @@ export default async function (h) {
   h.check("ipa: Shift+hover shows IPA section", t1?.includes("IPA") && t1.includes("/prəˌnʌnsiˈeɪʃən/"), JSON.stringify(t1));
 
   // ---- speak button → chrome.tts ----
-  await h.sw.evaluate(() => {
+  await h.swOf("ipa").evaluate(() => {
     globalThis.__spoken = [];
     chrome.tts.speak = (t) => globalThis.__spoken.push(t);
   });
   await pg.evaluate(() => document.querySelector("lens-hub-popup").shadowRoot.querySelector(".ipa-say").click());
   await pg.waitForTimeout(400);
-  const spoken = await h.sw.evaluate(() => globalThis.__spoken);
+  const spoken = await h.swOf("ipa").evaluate(() => globalThis.__spoken);
   h.check("ipa: speak button calls chrome.tts with the word", spoken?.[0] === "pronunciation", JSON.stringify(spoken));
 
   // ---- selections ----
@@ -109,7 +109,7 @@ export default async function (h) {
 
   // ---- options tab ----
   const opt = await h.ctx.newPage();
-  await opt.goto(`chrome-extension://${h.extId}/options.html#ipa`);
+  await opt.goto(h.optionsUrl("ipa"));
   await opt.waitForSelector(".ipa-out .ipa-t", { timeout: 10000 });
   const info = await opt.$eval('[data-ipa="info"]', (e) => e.textContent);
   h.check("ipa: options shows data size", /126[.,]\d{3} từ/.test(info), info);

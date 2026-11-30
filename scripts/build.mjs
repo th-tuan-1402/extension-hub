@@ -225,6 +225,7 @@ async function buildSatellite(id) {
   copyFileSync(`packages/sat-${id}/manifest.json`, `${o}/manifest.json`);
   for (const f of ["options.html", "offscreen.html"]) copyFileSync(`${SHARED}/satellite/${f}`, `${o}/${f}`);
   copyFileSync(`${SHARED}/options.css`, `${o}/options.css`);
+  copyFileSync("THIRD_PARTY_NOTICES.md", `${o}/THIRD_PARTY_NOTICES.md`);
   cpSync(existsSync(`packages/sat-${id}/icons`) ? `packages/sat-${id}/icons` : `${HUB}/icons`, `${o}/icons`, { recursive: true });
   // same place as in the hub (modules/<id>/), so the module's code finds its files in both builds
   for (const h of Object.values(hooks)) {

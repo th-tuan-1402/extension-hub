@@ -7,8 +7,10 @@ import { createSatellite } from "./runtime.js";
 import { injectIntoOpenTabs } from "../inject.js";
 
 // Pages already open when the satellite is installed / updated / paired get its content script now (no F5).
-// The manifest's content script runs in the top frame only; the guard in content.js prevents a second copy.
-const injectOpenTabs = () => injectIntoOpenTabs(chrome, { files: ["content.js"], allFrames: false });
+// Same frames as the manifest's content script (top only, or all for a module with a lookup provider); the guard in
+// content.js prevents a second copy.
+const allFrames = !!chrome.runtime.getManifest().content_scripts?.[0]?.all_frames;
+const injectOpenTabs = () => injectIntoOpenTabs(chrome, { files: ["content.js"], allFrames });
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === "install" || reason === "update") injectOpenTabs();
 });

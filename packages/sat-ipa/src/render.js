@@ -1,5 +1,5 @@
 // Renders a lookup result (see dict.js lookup) — shared by the popup section and the options test box.
-import { h } from "../../core/dom.js";
+import { h } from "../../shared/src/dom.js";
 
 export const CSS = `
 .ipa-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }

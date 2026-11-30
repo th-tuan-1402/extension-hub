@@ -201,7 +201,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 | Stay in the hub | Satellite |
 |---|---|
-| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana** (done), mazii, review, ipa, imagelink, notes |
+| store, annotate, core lookup, vocab (Sổ từ), highlight, focus, translate, capture | **aibridge**, **furigana**, **ipa** (done), mazii, review, imagelink, notes |
 
 ### Cross dependencies and degradation
 
@@ -253,6 +253,8 @@ encoding, not batching (batches are already 20 000 chars / 200 nodes). Decision:
   script and `fetchImage`; no `cookies`, `downloads`, `tts`, `declarativeNetRequest`.
 - `furigana` is a satellite (`packages/sat-furigana`): `storage`, `offscreen` (kuromoji, 18 MB dictionary); no content
   script, no host access. The hub no longer ships the dictionary.
+- `ipa` is a satellite (`packages/sat-ipa`): `storage`, `tts`, `scripting` + `<all_urls>` (lookup provider in every
+  frame through v1.1, online dictionary at a configurable URL). The hub no longer ships CMUdict (2 MB).
 - Releases produce one zip per extension (`lens-hub-vX.zip`, `lens-hub-<id>-vY.zip`).
 - A new satellite: move the module folder to `packages/sat-<id>/src`, then `node scripts/new-satellite.mjs <id> [--perm …]
   [--content top|all|none] [--hosts …]` writes its manifest with a fresh public key (private key never written).
