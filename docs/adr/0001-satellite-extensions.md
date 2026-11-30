@@ -209,13 +209,8 @@ A satellite extension (`packages/sat-<bundle>/`) hosts one or more modules in `s
 - **Keys and data.** Each bundle reuses the key of a satellite the user already had, so the extension ID — and the data
   in its storage — stay: AI = aibridge's, Learning-JP = mazii's (Mazii header / token, Hán Việt cache), Learning-EN = ipa's.
   Data the hub still kept goes to the new owner by the handoff (§4c) or simply stays in the hub (notes, imagelink).
-- **Retired satellites** (furigana, review, imagelink, notes of v0.17–v0.22) may hold data the hub handed them. Their
-  build has no "give it back" message, but it answers the hub's `hello` with the module's settings (for the mirror).
-  Once per retired module (`core:retired`), the hub asks for them and stores them with the new owner unless it
-  already has its own: `m:notes` / `m:imagelink` in the hub, `m:furigana` / `m:review` through the handoff to
-  Learning-JP. **Secrets cannot come back** (SilverBullet token, image-host keys / userhash), nor `notes:state` /
-  `notes:last`: they must be entered again; the notes export then re-reads every page once (an edit on SilverBullet is recognised
-  from the page itself, so nothing edited is overwritten or deleted).
+- The one-module satellites of v0.17–v0.22 for furigana, review, imagelink and notes were never installed by anyone
+  and are dropped without a migration (the hub ignores their IDs).
 
 ### 5. Content scripts in tabs that were already open
 
@@ -245,7 +240,7 @@ Annotations an orphan drew (`<furi-w>`) stay in the page until the next load (op
 
 History: v0.17–v0.22 had one satellite per module (7 extensions). The user found that too many; on 2026-11-30 they were
 grouped by audience (§6). notes and imagelink went back into the hub; the furigana, review, imagelink and notes
-extensions of that time are **retired** (`hub/src/core/retired.js`, §6).
+extensions of that time are dropped (never installed).
 
 ### Cross dependencies and degradation
 

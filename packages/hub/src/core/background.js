@@ -7,8 +7,6 @@ import { serve } from "./rpc.js";
 import { getSettings, setSettings, getSecret, setSecret, setSatelliteWriter } from "./settings.js";
 import { createSatelliteLink, ALARM as SATELLITE_ALARM } from "./satellites.js";
 import { injectIntoOpenTabs } from "../../../shared/src/inject.js";
-import { PROTOCOL, sendExternal } from "../../../shared/src/protocol.js";
-import { RETIRED, RETIRED_KEY, settingsFrom, diffFrom } from "./retired.js";
 
 /** { <module id>: <extension id> } of the satellites built next to this hub (scripts/build.mjs). */
 const SATELLITES = typeof __LH_SATELLITES__ === "object" && __LH_SATELLITES__ ? __LH_SATELLITES__ : {};
@@ -162,33 +160,6 @@ async function handoff(mod) {
 }
 setSatelliteWriter((mod, patch) => satellites.setSettings(mod, patch));
 
-/** Settings a retired satellite (./retired.js) holds for a module that moved, taken back once: into the hub's own
- *  m:<id> when the module is built in again (notes, imagelink), or handed on to its new satellite (furigana, review —
- *  via m:<id> here and the handoff). A value the new owner already has wins. Asked on every worker start until the
- *  retired extension answered once; not installed → nothing to do. */
-async function recoverRetired() {
-  const done = (await chrome.storage.local.get(RETIRED_KEY))[RETIRED_KEY] ?? {};
-  for (const [mod, ext] of Object.entries(RETIRED)) {
-    if (done[mod] || !META[mod] || Object.values(SATELLITES).includes(ext)) continue;
-    let hello;
-    try {
-      hello = await sendExternal(chrome, ext, { t: "hello", role: "hub", protocol: PROTOCOL, version: chrome.runtime.getManifest().version }, { timeoutMs: 3000 });
-    } catch {
-      continue; // not installed, or not paired with this hub
-    }
-    const got = settingsFrom(hello, mod);
-    const k = `m:${mod}`;
-    const own = (await chrome.storage.sync.get(k))[k];
-    if (got && !(own && Object.keys(own).length)) {
-      const { enabled, ...rest } = got;
-      const diff = diffFrom(satellites.has(mod) ? got : rest, META[mod].defaults); // a built-in module is always on
-      if (Object.keys(diff).length) await chrome.storage.sync.set({ [k]: diff });
-      if (satellites.has(mod)) await handoff(mod).catch(() => {}); // its new satellite takes it unless it has its own
-    }
-    done[mod] = Date.now();
-    await chrome.storage.local.set({ [RETIRED_KEY]: done });
-  }
-}
 for (const [id, m] of Object.entries(modules)) {
   try {
     m.init?.(hubFor(id));
@@ -203,7 +174,6 @@ serve("call", (mod, method) => local(mod, method) ?? (satellites.has(mod) ? (pay
 const watchSatellites = () => satellites.watch().catch(() => {});
 watchSatellites();
 setTimeout(watchSatellites, 2000);
-setTimeout(() => recoverRetired().catch(() => {}), 3000);
 setTimeout(watchSatellites, 8000);
 chrome.alarms?.onAlarm.addListener((a) => a.name === SATELLITE_ALARM && watchSatellites());
 

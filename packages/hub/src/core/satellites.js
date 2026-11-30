@@ -29,7 +29,7 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
   const pigSeq = {}; // `${ext}:${tabId}` → { inst, seq } of the last reaction forwarded
   const stats = { on: false, by: {} }; // benchmark counters of call()
 
-  // entries of extensions this build does not know (retired satellites, older layouts) are dropped
+  // entries of extensions this build does not know (older layouts, removed satellites) are dropped
   const load = chrome.storage.local.get(REGISTRY_KEY).then((r) => {
     for (const [ext, e] of Object.entries(r[REGISTRY_KEY] ?? {})) if (modsOf[ext]) info[ext] = e;
   });
