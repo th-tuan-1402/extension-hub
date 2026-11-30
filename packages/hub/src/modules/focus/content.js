@@ -1,6 +1,8 @@
 // Content side of the focus module (top frame only): menu items + shortcuts, the small timer pill
 // shown on pages during a session, the reading ruler (line / paragraph spotlight) and the reader
 // switch (the reader itself — Readability + view — is injected on demand: reader.js).
+import { ownedHost } from "../../../../shared/src/inject.js";
+
 const STATE = "focus:state";
 const svg = (b) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
 const I_TREE = svg('<path d="M12 22v-6"/><path d="M12 3c-3 3-6 6-6 9a6 6 0 0 0 12 0c0-3-3-6-6-9z"/><path d="M9 15l3 2 3-3"/>');
@@ -32,7 +34,7 @@ function drawPill() {
     return;
   }
   if (!pill) {
-    pill = document.createElement("lens-hub-focus-pill");
+    pill = ownedHost("lens-hub-focus-pill");
     pill.dataset.lhUi = "";
     const root = pill.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
@@ -95,7 +97,7 @@ function placeBand() {
 
 function rulerOn() {
   if (ruler) return;
-  const host = document.createElement("lens-hub-focus-ruler");
+  const host = ownedHost("lens-hub-focus-ruler");
   host.dataset.lhUi = "";
   const root = host.attachShadow({ mode: "open" });
   const dim = Math.max(0.15, Math.min(0.9, Number(ctxRef.settings.ruler?.dim) || 0.55));

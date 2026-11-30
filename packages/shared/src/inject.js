@@ -74,11 +74,32 @@ export function claimInstance(key, c = globalThis.chrome) {
   return inst;
 }
 
-/** Remove UI hosts a previous copy left in this document (never the ones of other extensions' live copies). */
-export function removeStaleHosts(tags, doc = globalThis.document) {
+const ownId = (c) => {
+  try {
+    return c?.runtime?.id ?? "";
+  } catch {
+    return "";
+  }
+};
+
+/** Create a UI host stamped with this extension's ID, so a later copy of the same extension can find its leftovers. */
+export function ownedHost(tag, doc = globalThis.document, c = globalThis.chrome) {
+  const el = doc.createElement(tag);
+  el.setAttribute("data-lh-owner", ownId(c));
+  return el;
+}
+
+/**
+ * Remove UI hosts a previous copy of this extension left in this document. Hosts of another live extension using
+ * the same tags (a second hub install) stay; unstamped hosts come from a version before the stamp and go.
+ */
+export function removeStaleHosts(tags, doc = globalThis.document, c = globalThis.chrome) {
+  const me = ownId(c);
   let n = 0;
   for (const tag of tags) {
     for (const el of doc?.querySelectorAll?.(tag) ?? []) {
+      const owner = el.getAttribute?.("data-lh-owner");
+      if (owner && owner !== me) continue;
       el.remove();
       n++;
     }

@@ -153,7 +153,7 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
     pig: (p, sender) => {
       const tabId = sender?.tab?.id;
       if (tabId == null) return false;
-      return toHub({ t: "pig", tabId, r: p?.r ?? null, seq: p?.seq ?? 0 }, { timeoutMs: 3000 }).then(() => true, () => false);
+      return toHub({ t: "pig", tabId, r: p?.r ?? null, seq: p?.seq ?? 0, inst: String(p?.inst ?? "") }, { timeoutMs: 3000 }).then(() => true, () => false);
     },
     status: async () => {
       await ready;
@@ -195,6 +195,8 @@ export function createSatellite({ chrome, meta, module, offscreen, hubId = "", t
       // the hub waiting for the user's OK may open this options page (where the OK is given), nothing else
       if (msg.t === "openOptions" && sender && sender === pending) return true;
       if (msg.t === "hello" && msg.role === "hub" && sender && !hubId) {
+        // an incompatible hub is refused by serveExternal (code "protocol") and must not use up the pairing
+        if (msg.lh !== PROTOCOL) return true;
         // Trust on first use: with no hub paired (and pairing not refused by the user), the first Lens Hub that
         // greets is paired at once. Any other hub later only becomes pending: the user decides (badge "!").
         if (!paired && !noAuto) {

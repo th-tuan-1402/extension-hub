@@ -3,6 +3,7 @@
 //    (cycles through the occurrences);
 //  - "Từ mới": words suggested by an auto-collection rule for this page — checkboxes, language
 //    filter, "Thêm đã chọn" (rule tags + status), "Bỏ qua" (never suggested again), "Quét lại".
+import { ownedHost } from "../../../../shared/src/inject.js";
 import { h } from "../../core/dom.js";
 import { STATUSES, STATUS_LABEL, LANG_LABEL } from "./model.js";
 
@@ -65,7 +66,7 @@ export function createPanel(o) {
   const langFilter = new Set();
 
   function build() {
-    host = document.createElement("lens-hub-vocab-panel");
+    host = ownedHost("lens-hub-vocab-panel");
     host.setAttribute("data-lh-ui", "");
     host.style.cssText = "all:initial !important;position:fixed !important;top:0 !important;left:0 !important;width:0 !important;height:0 !important;z-index:2147483646 !important;";
     const root = host.attachShadow({ mode: "open" });

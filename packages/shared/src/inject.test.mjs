@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { injectable, injectIntoOpenTabs, claimInstance, removeStaleHosts, watchOrphan, contextAlive } from "./inject.js";
+import { injectable, injectIntoOpenTabs, claimInstance, removeStaleHosts, ownedHost, watchOrphan, contextAlive } from "./inject.js";
 
 test("injectable: http(s) pages only, never the Web Store", () => {
   assert.equal(injectable("https://example.com/a"), true);
@@ -83,4 +83,19 @@ test("watchOrphan: the first user event after the extension is gone tears the co
   assert.equal(down, 1);
   assert.deepEqual(Object.keys(listeners), []);
   assert.equal(contextAlive({}), false);
+});
+
+test("removeStaleHosts keeps the hosts of another live extension (a second hub), removes its own and unstamped ones", () => {
+  const removed = [];
+  const el = (name, owner) => ({ getAttribute: (a) => (a === "data-lh-owner" ? owner : null), remove: () => removed.push(name) });
+  const doc = { querySelectorAll: (t) => (t === "lens-hub-fab" ? [el("mine", "me"), el("other", "hub2"), el("old", null)] : []) };
+  assert.equal(removeStaleHosts(["lens-hub-fab"], doc, { runtime: { id: "me" } }), 2);
+  assert.deepEqual(removed, ["mine", "old"]);
+});
+
+test("ownedHost stamps the element with this extension's ID", () => {
+  const attrs = {};
+  const doc = { createElement: (tag) => ({ tag, setAttribute: (k, v) => (attrs[k] = v) }) };
+  assert.equal(ownedHost("lens-hub-fab", doc, { runtime: { id: "me" } }).tag, "lens-hub-fab");
+  assert.deepEqual(attrs, { "data-lh-owner": "me" });
 });

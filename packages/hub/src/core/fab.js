@@ -5,6 +5,7 @@
 // Drop target: ctx.drop.provide({ id, label, accepts(types) → bool, drop({ files, uris, html }) → Promise })
 //   dragging files / links over the page shows the button (even when hidden) with a hint; dropping on it
 //   calls the first enabled provider that accepts the drag; the pig is busy until drop() settles.
+import { ownedHost } from "../../../shared/src/inject.js";
 import { h } from "./dom.js";
 import { setSettings } from "./settings.js";
 import { layout, arcAngles } from "./menu-layout.js";
@@ -138,7 +139,7 @@ export function createFab(core, isEnabled = () => true) {
   }
 
   function build() {
-    host = document.createElement("lens-hub-fab");
+    host = ownedHost("lens-hub-fab");
     const root = host.attachShadow({ mode: "open" });
     const fab = h("button", { class: "fab", title: "Lens Hub", "aria-label": "Lens Hub", "aria-haspopup": "menu" });
     fab.innerHTML = pigSvg("fab"); // ids are scoped to this shadow root

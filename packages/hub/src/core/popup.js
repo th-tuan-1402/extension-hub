@@ -1,5 +1,6 @@
 // The single lookup popup of the frame. Lives in an open shadow root so page CSS
 // can't reach it. Each provider fills one <section>; empty results are removed.
+import { ownedHost } from "../../../shared/src/inject.js";
 import { h } from "./dom.js";
 
 const STYLE = `
@@ -46,7 +47,7 @@ export function createPopup(opts = {}) {
 
   function ensure() {
     if (host?.isConnected) return;
-    host = document.createElement("lens-hub-popup");
+    host = ownedHost("lens-hub-popup");
     root = host.attachShadow({ mode: "open" });
     root.append(h("style", {}, STYLE));
     partsStyle = h("style", { dataset: { parts: "" } });

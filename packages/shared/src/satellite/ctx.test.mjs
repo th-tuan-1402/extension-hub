@@ -52,9 +52,11 @@ test("pig.react goes to the service worker with an increasing seq, top frame onl
   const top = make(true);
   await top.ctx.pig.react({ pose: "thinking" });
   await top.ctx.pig.react(null);
+  const inst = top.calls[0]?.payload.inst;
+  assert.ok(inst, "an ID of this content-script copy");
   assert.deepEqual(top.calls, [
-    { mod: INTERNAL, method: "pig", payload: { r: { pose: "thinking" }, seq: 1 } },
-    { mod: INTERNAL, method: "pig", payload: { r: null, seq: 2 } },
+    { mod: INTERNAL, method: "pig", payload: { r: { pose: "thinking" }, seq: 1, inst } },
+    { mod: INTERNAL, method: "pig", payload: { r: null, seq: 2, inst } },
   ]);
   const sub = make(false);
   assert.equal(sub.ctx.pig.react({ pose: "thinking" }), undefined);

@@ -18,7 +18,7 @@ export const ALARM = "core:satellites"; // re-greet while a satellite is not pai
 export function createSatelliteLink({ chrome, satellites, handler, broadcast, version, timeoutMs }) {
   const byExt = Object.fromEntries(Object.entries(satellites).map(([mod, ext]) => [ext, mod]));
   const info = {}; // ext → { id, title, version, protocol, subscribe, installed, paired, seen, error }
-  const pigSeq = {}; // `${ext}:${tabId}` → last seq forwarded
+  const pigSeq = {}; // `${ext}:${tabId}` → { inst, seq } of the last reaction forwarded
 
   const load = chrome.storage.local.get(REGISTRY_KEY).then((r) => Object.assign(info, r[REGISTRY_KEY] ?? {}));
   const save = () => chrome.storage.local.set({ [REGISTRY_KEY]: info }).catch(() => {});
@@ -87,8 +87,11 @@ export function createSatelliteLink({ chrome, satellites, handler, broadcast, ve
         if (!Number.isInteger(tabId)) throw new Error("pig: tabId");
         const k = `${sender.id}:${tabId}`;
         const seq = Number(msg.seq) || 0;
-        if (seq && pigSeq[k] && seq < pigSeq[k]) return false; // an older reaction overtaken by a newer one
-        pigSeq[k] = seq;
+        const inst = String(msg.inst ?? "");
+        const last = pigSeq[k];
+        // an older reaction overtaken by a newer one of the same page copy; a reloaded page (new inst) counts from 1 again
+        if (seq && last?.seq && last.inst === inst && seq < last.seq) return false;
+        pigSeq[k] = { inst, seq };
         await chrome.tabs.sendMessage(tabId, { hub: "tab", mod: "core", method: "pigReact", payload: msg.r ?? null }, { frameId: 0 }).catch(() => {});
         return true;
       },

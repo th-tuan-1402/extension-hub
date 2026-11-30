@@ -23,6 +23,7 @@ export function createRemoteCtx({ id, meta, isTop, settings, call, watchSettings
     warn(`[Lens Hub ${id}] ${what} is not available to a satellite yet (protocol v1)`);
   };
   let seq = 0;
+  const inst = Math.random().toString(36).slice(2); // this content-script copy: a reloaded page starts seq again
   const ctx = {
     id,
     isTop,
@@ -39,7 +40,7 @@ export function createRemoteCtx({ id, meta, isTop, settings, call, watchSettings
     onMessage: (method, fn) => (tabHandlers[method] = fn),
     onEvent: (type, fn) => (eventSubs[type] ??= []).push(fn),
     // top frame only, like the hub's pig; `seq` lets the hub drop a reaction that arrives after a newer one
-    pig: { react: (r) => (isTop ? call(INTERNAL, "pig", { r: r ?? null, seq: ++seq }).catch(() => false) : undefined) },
+    pig: { react: (r) => (isTop ? call(INTERNAL, "pig", { r: r ?? null, seq: ++seq, inst }).catch(() => false) : undefined) },
     menu: { add: later("ctx.menu") },
     drop: { provide: later("ctx.drop") },
     lookup: { provide: later("ctx.lookup") },

@@ -1,6 +1,6 @@
 {
   "name": "@lens-hub/hub",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Lens Hub core extension: floating menu, lookup popup, annotation, store and the modules kept in the hub",
   "type": "module",
   "private": true,

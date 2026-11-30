@@ -230,3 +230,26 @@ test("the hub can open the satellite's options page; routes of the runtime itsel
   assert.equal(list[0].mod, "demo");
   assert.equal(list[0].ext, SAT);
 });
+
+test("an incompatible hub's hello is refused without using up the automatic pairing", async () => {
+  const s = setup();
+  const old = s.bus.makeChrome(OTHER);
+  const res = await old.runtime.sendMessage(SAT, { lh: 99, t: "hello", role: "hub" });
+  assert.equal(res.code, "protocol");
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], undefined, "not paired");
+  assert.equal(s.satChrome.storage.local.data[PENDING_KEY], undefined, "not pending either");
+  await paired(s);
+  assert.equal(s.satChrome.storage.local.data[HUB_KEY], HUB, "the compatible hub still pairs by itself");
+});
+
+test("pig: a reloaded page (new content-script copy) counts its reactions from 1 again", async () => {
+  const s = setup();
+  await paired(s);
+  const tab = { tab: { id: 5 } };
+  for (const seq of [1, 2, 3]) await s.sat.internal.pig({ r: { n: seq }, seq, inst: "a" }, tab);
+  const before = s.hubChrome.tabMsgs.length;
+  await s.sat.internal.pig({ r: { n: "b1" }, seq: 1, inst: "b" }, tab);
+  await s.sat.internal.pig({ r: { n: "b2" }, seq: 2, inst: "b" }, tab);
+  assert.equal(s.hubChrome.tabMsgs.length, before + 2);
+  assert.deepEqual(s.hubChrome.tabMsgs.at(-1).msg.payload, { n: "b2" });
+});
