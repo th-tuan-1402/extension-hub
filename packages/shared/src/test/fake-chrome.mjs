@@ -31,7 +31,7 @@ export function createBus() {
     };
   }
 
-  function makeChrome(extId, { version = "1.0.0", tabs = [] } = {}) {
+  function makeChrome(extId, { version = "1.0.0", tabs = [], manifest = {} } = {}) {
     const external = [];
     const changeListeners = [];
     const fire = (changes, name) => {
@@ -51,7 +51,7 @@ export function createBus() {
       },
       runtime: {
         id: extId,
-        getManifest: () => ({ version }),
+        getManifest: () => ({ version, ...manifest }),
         sendMessage: (a, b) => {
           if (typeof a === "string") return deliver(a, b, extId);
           chrome.sent.push(a);

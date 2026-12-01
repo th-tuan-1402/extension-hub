@@ -1,14 +1,15 @@
-// Builds the hub (packages/hub) and every satellite (packages/sat-<id>) — docs/adr/0001-satellite-extensions.md.
-//   dist/                  the hub          → chrome://extensions → Load unpacked
-//   dist-sat-<id>/         one satellite    → Load unpacked as well (optional)
+// Builds the hub (packages/hub) and every satellite bundle (packages/sat-<bundle>, one extension hosting one or more
+// modules in src/<module id>/; scripts/bundles.mjs) — docs/adr/0001-satellite-extensions.md.
+//   dist/                  the hub              → chrome://extensions → Load unpacked
+//   dist-sat-<bundle>/     one satellite bundle → Load unpacked as well (optional)
 //
 // Env:
-//   HUB_OUT=dist-ipa              hub output folder (default: dist); satellites go to <HUB_OUT>-sat-<id>
-//   HUB_MODULES=furigana,ipa      build only these hub modules; the others become empty stubs,
+//   HUB_OUT=dist-x                hub output folder (default: dist); satellites go to <HUB_OUT>-sat-<bundle>
+//   HUB_MODULES=vocab,notes       build only these hub modules; the others become empty stubs,
 //                                 so unfinished code in another module can't break your build
-//   HUB_EMBED=aibridge | all      build these satellites INTO the hub ("full" build); their satellite
-//                                 folder is removed so the module never runs twice
-//   HUB_SATS=aibridge | none      which satellites to build as extensions (default: every one not embedded)
+//   HUB_EMBED=learning-jp | all   build these bundles (or the bundles of these module ids) INTO the hub ("full"
+//                                 build); their satellite folder is removed so no module runs twice
+//   HUB_SATS=ai | none            which bundles to build as extensions (default: every one not embedded)
 //   HUB_ID=<extension id>         pre-pair the satellites with this hub (no pairing click needed)
 //   HUB_MINIFY=1                  minify, no source maps (release build, used by scripts/pack.mjs)
 //
@@ -21,12 +22,12 @@
 //
 // Per-module hook: <module folder>/build.mjs may export
 //   esbuildPlugins: Plugin[]                       — added to the esbuild run of its extension
-//   assets({ outDir, root }): Promise<void>        — copy files into <out>/modules/<id>/ (hub) or <out>/ (satellite)
+//   assets({ outDir, root }): Promise<void>        — copy files into <out>/modules/<id>/ (hub and satellite alike)
 import { build, context } from "esbuild";
 import { cpSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { extIdFromKey } from "../packages/shared/src/ext-id.mjs";
+import { listBundles, bundleOfModule } from "./bundles.mjs";
 
 const root = resolve(".");
 const HUB = resolve("packages/hub");
@@ -47,23 +48,27 @@ const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
 
 // ---------- what goes where ----------
 
-const satellites = readdirSync("packages", { withFileTypes: true })
-  .filter((d) => d.isDirectory() && d.name.startsWith("sat-"))
-  .map((d) => d.name.slice(4));
-const embedded = embedArg === "all" ? satellites : list(embedArg);
-for (const id of embedded) if (!satellites.includes(id)) throw new Error(`HUB_EMBED: no satellite packages/sat-${id}`);
-const standalone = satsArg === "none" ? [] : satsArg ? list(satsArg) : satellites.filter((id) => !embedded.includes(id));
+const bundles = listBundles();
+const bundleIds = bundles.map((b) => b.id);
+const bOf = bundleOfModule(bundles); // module id → bundle
+const satMods = Object.keys(bOf);
+/** "learning-jp" or a module id ("mazii") → bundle id */
+const toBundles = (names, what) =>
+  [...new Set(names.map((n) => (bundleIds.includes(n) ? n : bOf[n]?.id ?? (() => { throw new Error(`${what}: no satellite bundle or module "${n}"`); })())))];
+const embedded = embedArg === "all" ? bundleIds : toBundles(list(embedArg), "HUB_EMBED");
+const standalone = satsArg === "none" ? [] : satsArg ? toBundles(list(satsArg), "HUB_SATS") : bundleIds.filter((id) => !embedded.includes(id));
+const embeddedMods = bundles.filter((b) => embedded.includes(b.id)).flatMap((b) => b.modules);
 
-const hubOrder = [...readJson(`${HUB}/modules.json`).order.filter((id) => !satellites.includes(id)), ...embedded];
-const dirOf = (id) => (satellites.includes(id) ? resolve(`packages/sat-${id}/src`) : resolve(`${HUB}/src/modules/${id}`));
+const hubOrder = [...readJson(`${HUB}/modules.json`).order.filter((id) => !satMods.includes(id)), ...embeddedMods];
+const dirOf = (id) => (bOf[id] ? resolve(`${bOf[id].dir}/src/${id}`) : resolve(`${HUB}/src/modules/${id}`));
 const selected = process.env.HUB_MODULES ? list(process.env.HUB_MODULES) : hubOrder;
 
-/** { <module id>: <extension id> } of the satellites the hub talks to (built separately, fixed key). */
+/** { <module id>: <extension id> } of the satellite modules the hub talks to (built separately, fixed key); the
+ *  modules of one bundle share its ID. */
 const satIds = {};
-for (const id of satellites.filter((s) => !embedded.includes(s))) {
-  const key = readJson(`packages/sat-${id}/manifest.json`).key;
-  if (!key) throw new Error(`packages/sat-${id}/manifest.json has no "key" (fixed extension ID)`);
-  satIds[id] = extIdFromKey(key);
+for (const b of bundles.filter((x) => !embedded.includes(x.id))) {
+  if (!b.extId) throw new Error(`${b.dir}/manifest.json has no "key" (fixed extension ID)`);
+  for (const m of b.modules) satIds[m] = b.extId;
 }
 
 async function hooksOf(ids) {
@@ -88,7 +93,7 @@ const common = {
 
 const stub = (id, kind) =>
   kind === "meta"
-    ? `export default { id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, description: "(not built)", defaults: { enabled: false } };`
+    ? `export default { id: ${JSON.stringify(id)}, title: ${JSON.stringify(id)}, description: "(not built)", stub: true, defaults: { enabled: false } };`
     : kind === "options"
       ? "export default null;"
       : "export default {};";
@@ -113,13 +118,28 @@ const hubRegistry = {
       const v = (i) => `m${i}`;
       const imports = hubOrder.map((id, i) => `import ${v(i)} from ${JSON.stringify(src(id))};`);
       const obj = `{ ${hubOrder.map((id, i) => `${JSON.stringify(id)}: ${v(i)}`).join(", ")} }`;
+      // Satellites built as separate extensions: the hub knows their meta (annotation layers, shortcuts, lookup
+      // parts, defaults — no code) and the title / group / order of their options page (a link page in the hub).
+      const seps = Object.keys(satIds);
+      const sv = (i) => `s${i}`;
+      const sepImports = (k) => seps.map((id, i) => `import ${sv(i)} from ${JSON.stringify(slash(`${dirOf(id)}/${k}.js`))};`);
       let contents;
       if (kind === "meta") {
         contents = [
           `import core from ${JSON.stringify(slash(`${HUB}/src/core/meta.js`))};`,
           ...imports,
-          `export const META = Object.fromEntries([core, ${hubOrder.map((_, i) => v(i)).join(", ")}].map((m) => [m.id, m]));`,
+          ...sepImports("meta"),
+          // satellite: lives in a separate satellite (meta only here); optional: a satellite module built into this hub
+          // (all-in-one) — it keeps its on/off switch like in its satellite
+          `export const META = Object.fromEntries([core, ${[...hubOrder.map((id, i) => (embeddedMods.includes(id) ? `{ ...${v(i)}, optional: true }` : v(i))), ...seps.map((_, i) => `{ ...${sv(i)}, satellite: true }`)].join(", ")}].map((m) => [m.id, m]));`,
           `export const MODULE_IDS = ${JSON.stringify(hubOrder)};`,
+        ].join("\n");
+      } else if (kind === "options") {
+        const opt = (i) => `(${sv(i)} ? { title: ${sv(i)}.title, group: ${sv(i)}.group, order: ${sv(i)}.order, enableHint: ${sv(i)}.enableHint, satellite: true } : null)`;
+        contents = [
+          ...imports,
+          ...sepImports("options"),
+          `export const OPTIONS = { ${[...hubOrder.map((id, i) => `${JSON.stringify(id)}: ${v(i)}`), ...seps.map((id, i) => `${JSON.stringify(id)}: ${opt(i)}`)].join(", ")} };`,
         ].join("\n");
       } else {
         contents = [...imports, `export const ${kind.toUpperCase()} = ${obj};`].join("\n");
@@ -149,15 +169,22 @@ async function buildHub() {
   else await build(options);
 
   const manifest = readJson(`${HUB}/manifest.json`);
+  // an embedded satellite runs inside the hub: the hub needs its permissions too (e.g. mazii → cookies)
+  for (const id of embedded) {
+    const m = bundles.find((b) => b.id === id).manifest;
+    manifest.permissions = [...new Set([...(manifest.permissions ?? []), ...(m.permissions ?? [])])];
+    manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...(m.host_permissions ?? [])])];
+  }
   // only the hub's own satellites may send it external messages (and no web page)
-  if (Object.keys(satIds).length) manifest.externally_connectable = { ids: Object.values(satIds) };
+  if (Object.keys(satIds).length) manifest.externally_connectable = { ids: [...new Set(Object.values(satIds))] };
   writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
   for (const f of ["offscreen.html", "options.html"]) copyFileSync(`${HUB}/src/core/${f}`, `${out}/${f}`);
   copyFileSync(`${SHARED}/options.css`, `${out}/options.css`);
   cpSync(`${HUB}/icons`, `${out}/icons`, { recursive: true });
   // each separate satellite's icon, for its row in Options › Module › Extension vệ tinh
   for (const id of Object.keys(satIds)) {
-    const icon = `packages/sat-${id}/icons/active-48.png`;
+    const own = `${bOf[id].dir}/icons/active-48.png`;
+    const icon = existsSync(own) ? own : `${HUB}/icons/active-48.png`;
     if (existsSync(icon)) {
       mkdirSync(`${out}/satellites`, { recursive: true });
       copyFileSync(icon, `${out}/satellites/${id}.png`);
@@ -177,20 +204,25 @@ async function buildHub() {
 const satOut = (id) => `${out}-sat-${id}`;
 
 async function buildSatellite(id) {
-  const dir = dirOf(id);
+  const bundle = bundles.find((b) => b.id === id);
+  const mods = bundle.modules;
   const o = satOut(id);
-  const hooks = await hooksOf([id]);
+  const hooks = await hooksOf(mods);
   rmSync(o, { recursive: true, force: true });
   mkdirSync(o, { recursive: true });
-  const moduleFiles = {
-    name: "sat-module",
+  /** lh:bundle/meta → [meta, …] in load order; lh:bundle/<kind> → { <module id>: <kind>.js export } (stub if absent) */
+  const bundleFiles = {
+    name: "sat-bundle",
     setup(b) {
-      b.onResolve({ filter: /^lh:module\/\w+$/ }, (args) => {
-        const kind = args.path.split("/")[1];
-        const f = `${dir}/${kind}.js`;
-        return existsSync(f) ? { path: f } : { path: `${id}/${kind}`, namespace: "sat-stub" };
-      });
+      b.onResolve({ filter: /^lh:bundle\/\w+$/ }, (args) => ({ path: args.path.split("/")[1], namespace: "sat-bundle" }));
+      b.onResolve({ filter: /^sat-stub:/ }, (args) => ({ path: args.path.slice(9), namespace: "sat-stub" }));
       b.onLoad({ filter: /.*/, namespace: "sat-stub" }, ({ path }) => ({ contents: stub(...path.split("/")), loader: "js" }));
+      b.onLoad({ filter: /.*/, namespace: "sat-bundle" }, ({ path: kind }) => {
+        const src = (m) => (existsSync(`${dirOf(m)}/${kind}.js`) ? slash(`${dirOf(m)}/${kind}.js`) : `sat-stub:${m}/${kind}`);
+        const imports = mods.map((m, i) => `import m${i} from ${JSON.stringify(src(m))};`);
+        const value = kind === "meta" ? `[${mods.map((_, i) => `m${i}`).join(", ")}]` : `{ ${mods.map((m, i) => `${JSON.stringify(m)}: m${i}`).join(", ")} }`;
+        return { contents: [...imports, `export default ${value};`].join("\n"), loader: "js", resolveDir: SHARED };
+      });
     },
   };
   const options = {
@@ -202,18 +234,24 @@ async function buildSatellite(id) {
       options: `${SHARED}/satellite/options.js`,
     },
     outdir: o,
-    define: { __LH_HUB_ID__: JSON.stringify(process.env.HUB_ID ?? "") },
-    plugins: [moduleFiles, ...Object.values(hooks).flatMap((h) => h.esbuildPlugins ?? [])],
+    define: { __LH_HUB_ID__: JSON.stringify(process.env.HUB_ID ?? ""), __LH_BUNDLE__: JSON.stringify(id) },
+    plugins: [bundleFiles, ...Object.values(hooks).flatMap((h) => h.esbuildPlugins ?? [])],
   };
   if (watch) await (await context(options)).watch();
   else await build(options);
 
-  copyFileSync(`packages/sat-${id}/manifest.json`, `${o}/manifest.json`);
+  copyFileSync(`${bundle.dir}/manifest.json`, `${o}/manifest.json`);
   for (const f of ["options.html", "offscreen.html"]) copyFileSync(`${SHARED}/satellite/${f}`, `${o}/${f}`);
   copyFileSync(`${SHARED}/options.css`, `${o}/options.css`);
-  cpSync(existsSync(`packages/sat-${id}/icons`) ? `packages/sat-${id}/icons` : `${HUB}/icons`, `${o}/icons`, { recursive: true });
-  for (const h of Object.values(hooks)) await h.assets?.({ outDir: resolve(o), root });
-  console.log(`${o}/ ready (satellite ${id}, extension id ${satIds[id] ?? "?"})`);
+  copyFileSync("THIRD_PARTY_NOTICES.md", `${o}/THIRD_PARTY_NOTICES.md`);
+  cpSync(existsSync(`${bundle.dir}/icons`) ? `${bundle.dir}/icons` : `${HUB}/icons`, `${o}/icons`, { recursive: true });
+  // same place as in the hub (modules/<module id>/), so the module's code finds its files in both builds
+  for (const [m, h] of Object.entries(hooks)) {
+    const outDir = resolve(`${o}/modules/${m}`);
+    mkdirSync(outDir, { recursive: true });
+    await h.assets?.({ outDir, root });
+  }
+  console.log(`${o}/ ready (satellite ${id}: ${mods.join(", ")}; extension id ${bundle.extId ?? "?"})`);
 }
 
 await buildHub();

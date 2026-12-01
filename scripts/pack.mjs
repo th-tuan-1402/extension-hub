@@ -25,7 +25,7 @@ const run = (cmd, args, env = {}) => {
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
 
-// 1. Minified build into its own folders (dist/ stays the readable dev build): <dir>/ and <dir>-sat-<id>/.
+// 1. Minified build into its own folders (dist/ stays the readable dev build): <dir>/ and <dir>-sat-<bundle>/.
 run(process.execPath, ["scripts/build.mjs"], { HUB_OUT: dir, HUB_MINIFY: "1", HUB_MODULES: "", HUB_EMBED: "", HUB_SATS: "", HUB_ID: "" });
 const targets = [{ dir, zipPath: join(outRoot, `${name}.zip`) }];
 for (const d of readdirSync("packages").filter((d) => d.startsWith("sat-"))) {

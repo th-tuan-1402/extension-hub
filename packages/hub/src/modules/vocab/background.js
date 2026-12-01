@@ -5,6 +5,7 @@
 // Other modules' background handlers (store, mazii, translate, ipa, furigana) are called in-process
 // through hub.callModule.
 import { getSettings } from "../../core/settings.js";
+import { jaSegments } from "../../core/lang.js";
 import { ITEMS, SIGHTINGS, itemId, normalizeText, shapeItem, shapeSighting, capSightings, cleanPatch, statsOf, ankiNote, clip, isCjk, notebookMatcher } from "./model.js";
 import { normalizeUrl, siteOf } from "./url.js";
 import { CANDIDATES, IGNORED, matchRules, sightAllowed, mergeRules, extractCandidates, pickCandidates, isJaSentence, levelsFrom, commonFrom } from "./collect.js";
@@ -19,6 +20,8 @@ const SNAPSHOT_MS = 1500;
 const LATE_MS = 8000;
 
 const callMod = (mod, method, payload) => hub.callModule(mod, method, payload);
+/** furigana's tokens, or Intl.Segmenter words when the furigana module (a satellite) is not installed / off. */
+const furiganaTokens = (texts) => callMod("furigana", "tokens", { texts }).catch(() => texts.map((t) => jaSegments(t)));
 const store = (m, p) => callMod("store", m, p);
 const enabled = async (mod) => (await getSettings(mod)).enabled !== false; // unbuilt modules are stubbed with enabled: false
 
@@ -377,7 +380,7 @@ async function meaningLayer({ texts = [], lang, opts = {}, filter = null } = {})
   const items = await allItems();
   const saved = notebookMeanings(items, lang);
   const only = filter ? notebookMeanings(items, lang, filter.statuses ?? null) : null;
-  const tokens = lang === "ja" ? await callMod("furigana", "tokens", { texts }).catch(() => null) : null;
+  const tokens = lang === "ja" ? await furiganaTokens(texts) : null;
   const common = mtOk && lang === "en" && opts.skipCommon !== false ? (await collectData()).common : null;
   if (mtOk) await mt.ready();
   const spans = texts.map((t, i) => spansOf(t, lang, Array.isArray(tokens?.[i]) ? tokens[i] : null));
@@ -453,7 +456,7 @@ async function collect(p, sender) {
   const d = await collectData();
   const jaSentences = cfg.langs.includes("ja") ? sentences.filter(isJaSentence) : [];
   let jaTokens = [];
-  if (jaSentences.length) jaTokens = await callMod("furigana", "tokens", { texts: jaSentences.map((x) => x.t) }).catch(() => []);
+  if (jaSentences.length) jaTokens = await furiganaTokens(jaSentences.map((x) => x.t));
   const jaSet = new Set(jaSentences);
   const raw = extractCandidates({ sentences: sentences.filter((x) => !jaSet.has(x)), jaSentences, jaTokens }, cfg, cfg.skipCommon ? d : { ...d, common: null });
   const items = await allItems();
@@ -758,7 +761,7 @@ export default {
     async jaConfirm({ cands = [] } = {}) {
       const list = cands.slice(0, 1000);
       const texts = [...new Set(list.map((c) => c.text))];
-      const res = await callMod("furigana", "tokens", { texts });
+      const res = await furiganaTokens(texts);
       const byText = new Map(texts.map((t, i) => [t, res?.[i] ?? []]));
       return list.map((c) => byText.get(c.text).find((t) => c.offset >= t.start && c.offset < t.end) ?? null);
     },

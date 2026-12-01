@@ -2,7 +2,7 @@
 // Module contract (docs/MODULES.md › Options): options.js exports default { title, group, order, render(el, api), pages?, sections? } or null.
 import { OPTIONS } from "./registry.options.js";
 import { META } from "./registry.meta.js";
-import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
+import { getSettings, setSettings, getSecret, setSecret, isOptional } from "./settings.js";
 import { call } from "./rpc.js";
 import { h } from "./dom.js";
 import { ui } from "../../../shared/src/options-ui.js";
@@ -82,12 +82,36 @@ async function renderModules(el) {
 
 // ---------- satellite extensions (docs/adr/0001-satellite-extensions.md) ----------
 
+/** Page of a module that runs as a satellite: its settings live in that extension's own page. */
+async function renderSatellitePage(el, mod) {
+  const line = h("p", { class: "hint", "data-sat-page": mod });
+  let list = [];
+  try {
+    list = await call("core", "satellites");
+  } catch {
+    /* shown below as not installed */
+  }
+  const s = list.find((x) => x.mod === mod);
+  const state = stateOf(s);
+  line.textContent = `${SAT_STATE[state]}${s?.version ? ` · v${s.version}` : ""}`;
+  el.append(
+    ui.card(
+      "Extension vệ tinh",
+      h("p", { class: "hint" }, `Module này chạy trong extension riêng “${s?.name || s?.title || META[mod]?.title || mod}”. Cài đặt chi tiết nằm ở trang của extension đó; công tắc bật / tắt ở trên vẫn dùng được ở đây.`),
+      line,
+      h("div", { class: "row" }, h("span"), h("button", { class: "btn primary", type: "button", disabled: !s?.installed, dataset: { satOpen: mod }, onclick: () => call("core", "satelliteOptions", { mod }).catch((e) => flashSaved(e.message)) }, "Mở cài đặt")),
+    ),
+  );
+}
+
 const SAT_STATE = {
   open: "Đã kết nối",
   pending: "Đã cài, chưa ghép nối — mở cài đặt của nó và bấm “Chấp nhận”",
   absent: "Chưa cài",
   old: "Khác phiên bản giao thức — cần cập nhật",
 };
+const stateOf = (s) => (s?.paired ? "open" : s?.error === "protocol" ? "old" : s?.installed ? "pending" : "absent");
+/** One row per satellite extension (a bundle may host several modules). */
 async function satellitesCard() {
   const box = h("div", { "data-sats": "" });
   async function draw() {
@@ -98,15 +122,20 @@ async function satellitesCard() {
       box.replaceChildren(h("p", { class: "hint" }, `Lỗi: ${e.message}`));
       return list;
     }
+    const byExt = new Map();
+    for (const s of list) if (s.installed || s.paired) (byExt.get(s.ext) ?? byExt.set(s.ext, []).get(s.ext)).push(s);
     box.replaceChildren(
-      ...list.map((s) => {
-        const state = s.paired ? "open" : s.error === "protocol" ? "old" : s.installed ? "pending" : "absent";
+      ...[...byExt.values()].map((rows) => {
+        const s = rows[0];
+        const mods = rows.map((r) => r.mod);
+        const state = stateOf(s);
+        const titles = mods.map((m) => META[m]?.title ?? m).join(", ");
         return ui.row(
-          [h("img", { src: `satellites/${s.mod}.png`, width: 20, height: 20, alt: "", "data-sat-icon": s.mod, style: { verticalAlign: "-4px", marginRight: "6px" } }), s.title || META[s.mod]?.title || s.mod],
-          `${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
+          [h("img", { src: `satellites/${s.mod}.png`, width: 20, height: 20, alt: "", "data-sat-icon": s.mod, style: { verticalAlign: "-4px", marginRight: "6px" } }), (s.name || "").replace(/^Lens Hub · /, "") || titles],
+          `${titles} — ${SAT_STATE[state]}${s.version ? ` · v${s.version}` : ""}`,
           h(
             "button",
-            { class: "btn", type: "button", disabled: !s.installed, dataset: { satOptions: s.mod, satState: state }, onclick: () => call("core", "satelliteOptions", { mod: s.mod }).catch((e) => flashSaved(e.message)) },
+            { class: "btn", type: "button", disabled: !s.installed, dataset: { satOptions: s.mod, satMods: mods.join(" "), satState: state }, onclick: () => call("core", "satelliteOptions", { mod: s.mod }).catch((e) => flashSaved(e.message)) },
             "Mở cài đặt",
           ),
         );
@@ -115,7 +144,7 @@ async function satellitesCard() {
     return list;
   }
   const list = await draw();
-  if (!list?.length) return null;
+  if (!list?.some((s) => s.installed || s.paired)) return null; // no satellite installed: no card
   return ui.card(
     "Extension vệ tinh",
     h("p", { class: "hint" }, "Module tách thành extension riêng: cài khi cần, quyền riêng, cập nhật riêng. Cài xong, ghép nối một lần ở trang cài đặt của extension đó."),
@@ -186,7 +215,8 @@ async function partsCard() {
 async function menuCard() {
   const api = apiFor("core");
   const box = h("div");
-  const catalog = (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"] ?? [];
+  // items of modules that are not here (a satellite not installed, a module that moved) are left out
+  const catalog = ((await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"] ?? []).filter((it) => it.module === "core" || META[it.module]);
   async function draw() {
     const menu = (await api.getSettings()).menu ?? {};
     const count = {};
@@ -262,10 +292,11 @@ function enableSwitch(id, attr) {
   });
 }
 
+/** Modules of the installed satellites (built-in modules are always on and not listed). */
 async function moduleCard() {
   const rows = [];
   for (const m of Object.values(META)) {
-    if (m.id === "core") continue;
+    if (!isOptional(m.id)) continue;
     const page = pages.some((p) => p.id === m.id);
     rows.push(
       ui.row(
@@ -275,7 +306,17 @@ async function moduleCard() {
       ),
     );
   }
-  return ui.card("Module", h("p", { class: "hint" }, "Bật / tắt từng module như trình quản lý extension — áp dụng ngay trên các tab đang mở. Công tắc ở đầu trang của mỗi module cũng là công tắc này."), ...rows);
+  return ui.card(
+    "Module",
+    h(
+      "p",
+      { class: "hint" },
+      rows.length
+        ? "Module của các extension vệ tinh đã cài: bật / tắt từng module — áp dụng ngay trên các tab đang mở. Công tắc ở đầu trang của mỗi module cũng là công tắc này. Module có sẵn trong Lens Hub luôn bật."
+        : "Chưa cài extension vệ tinh nào. Module có sẵn trong Lens Hub luôn bật; module của extension vệ tinh hiện ở đây khi extension đó được cài.",
+    ),
+    ...rows,
+  );
 }
 
 // ---------- shortcuts tab ----------
@@ -398,7 +439,8 @@ const pages = [
 const sections = [];
 for (const [id, o] of Object.entries(OPTIONS)) {
   if (!o) continue;
-  pages.push({ id, module: id, title: o.title ?? META[id].title, group: groupOf(o.group), order: o.order ?? 100, enableHint: o.enableHint, render: (el) => o.render(el, moduleApi(id)) });
+  const render = o.satellite ? (el) => renderSatellitePage(el, id) : (el) => o.render(el, moduleApi(id));
+  pages.push({ id, module: id, title: o.title ?? META[id].title, group: groupOf(o.group), order: o.order ?? 100, enableHint: o.enableHint, render });
   for (const p of o.pages ?? []) pages.push({ id: p.id, title: p.title, group: groupOf(p.group ?? o.group), order: p.order ?? 100, render: (el) => p.render(el, moduleApi(id)) });
   for (const s of o.sections ?? []) sections.push({ ...s, owner: id });
 }
@@ -413,7 +455,7 @@ function ensure(p) {
 async function renderPage(p) {
   const panel = $(`panel-${p.id}`);
   const body = h("div", { class: "page-body" });
-  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), p.module && META[p.module] ? enableSwitch(p.module, "enable") : null));
+  panel.append(h("div", { class: "page-head" }, h("h2", { class: "page-title" }, p.title), p.module && isOptional(p.module) ? enableSwitch(p.module, "enable") : null));
   if (p.enableHint) panel.append(h("p", { class: "hint page-hint" }, p.enableHint));
   panel.append(body);
   try {
@@ -488,9 +530,25 @@ async function search(raw) {
 
 // ---------- start ----------
 
+/** A module of a satellite shows up here only while its extension is installed: its page, its row in "Module", its
+ *  annotation layers, lookup parts, shortcuts and menu items (everything below reads META). */
+async function pruneAbsentSatellites() {
+  let list = await call("core", "satellites").catch(() => null);
+  if (!Array.isArray(list)) {
+    const reg = (await chrome.storage.local.get("core:satellites"))["core:satellites"] ?? {};
+    list = Object.values(reg).flatMap((e) => (e?.mods ?? []).map((mod) => ({ mod, installed: e.installed, paired: e.paired })));
+  }
+  const present = new Set(list.filter((s) => s.installed || s.paired).map((s) => s.mod));
+  for (const id of Object.keys(META)) if (META[id].satellite && !present.has(id)) delete META[id];
+  for (let i = pages.length - 1; i >= 0; i--) if (pages[i].module && !META[pages[i].module]) pages.splice(i, 1);
+  for (let i = sections.length - 1; i >= 0; i--) if (!META[sections[i].owner]) sections.splice(i, 1);
+}
+
 async function start() {
   $("version").textContent = `v${chrome.runtime.getManifest().version}`;
-  await Promise.all(Object.keys(META).filter((id) => id !== "core").map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
+  await pruneAbsentSatellites();
+  // only satellite modules have a switch (built-in modules are always on)
+  await Promise.all(Object.keys(META).filter((id) => isOptional(id)).map(async (id) => (enabled[id] = (await getSettings(id)).enabled !== false)));
   for (const [g, label] of GROUPS) {
     const list = pages.filter((p) => p.group === g);
     if (!list.length) continue;

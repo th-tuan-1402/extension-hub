@@ -34,3 +34,26 @@ export function detectLang(text, hint = "") {
   }
   return null;
 }
+
+// ---------- Japanese words without the furigana tokenizer ----------
+// The tokenizer (kuromoji) lives in the furigana module, which may be a satellite that is not installed
+// (docs/adr/0001-satellite-extensions.md › degradation). Intl.Segmenter("ja") gives coarser words, no reading,
+// no dictionary form; same shape as furigana's `tokens` / `wordAt`.
+
+let jaSeg = null;
+const segmenter = () => (jaSeg ??= typeof Intl?.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "word" }) : null);
+
+/** text → [{ surface, basic, reading: "", pos: "", start, end }] for every word-like segment. */
+export function jaSegments(text) {
+  const seg = segmenter();
+  if (!seg) return [];
+  const out = [];
+  for (const s of seg.segment(String(text ?? ""))) {
+    if (!s.isWordLike) continue;
+    out.push({ surface: s.segment, basic: s.segment, reading: "", pos: "", start: s.index, end: s.index + s.segment.length });
+  }
+  return out;
+}
+
+/** The word covering text[offset], or null (same shape as furigana's wordAt). */
+export const jaSegmentAt = (text, offset) => jaSegments(text).find((w) => offset >= w.start && offset < w.end) ?? null;

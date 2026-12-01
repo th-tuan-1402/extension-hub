@@ -133,21 +133,38 @@ Trong lúc tập trung, các trang trong danh sách chặn bị chặn (có th�
 ### Cầu nối AI
 
 Cho một trợ lý chạy ngoài trình duyệt (ví dụ Claude Code) hỏi Gemini qua khung chat bạn đang mở.
-Đây là **extension vệ tinh** (cài riêng khi cần): `dist-sat-aibridge/` khi build, `lens-hub-aibridge-vX.Y.Z.zip` khi phát hành.
+Nằm trong extension vệ tinh **Lens Hub · AI** (cài riêng khi cần): `dist-sat-ai/` khi build, `lens-hub-ai-vX.Y.Z.zip` khi phát hành.
 
 1. Cài extension "Lens Hub · Cầu nối AI" (Load unpacked). Nó tự ghép nối với Lens Hub đầu tiên chào nó (vài giây; tối
    đa 1 phút). Lens Hub khác sau đó phải được chấp nhận ở trang cài đặt của vệ tinh (biểu tượng có “!”). Không có Lens Hub vẫn chạy, chỉ thiếu chú heo.
-2. Chạy bridge trên máy: `node packages/sat-aibridge/src/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
+2. Chạy bridge trên máy: `node packages/sat-ai/src/aibridge/bridge/server.mjs` (cổng 8765, chỉ nghe trên 127.0.0.1).
 3. Trang cài đặt của extension vệ tinh › bật **Nối với bridge** (công tắc riêng của máy này, không đồng bộ).
 4. Mở gemini.google.com; trang mở từ trước cần tải lại. Khung chat hiện trong danh sách ở trang cài đặt.
-5. Gửi câu hỏi: `node packages/sat-aibridge/src/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
+5. Gửi câu hỏi: `node packages/sat-ai/src/aibridge/bridge/cli.mjs ask --file prompt.txt`; xem các khung chat: `… cli.mjs sessions`.
 
 Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full` (→ `dist-full/`) (cài đặt nằm ở Cài đặt › Chung › Cầu nối AI).
 
 - Khi bật, trạng thái và nội dung khung chat được gửi tới bridge trên chính máy này; tắt **Gửi nội dung chat** thì chỉ gửi số câu hỏi / câu trả lời.
 - Bridge chỉ nhận extension (WebSocket từ `chrome-extension://`) và chỉ trả lời lệnh có token trong `~/.lens-hub/bridge-token`; trang web không gọi được.
 - Ô nhập đang có bản nháp thì lệnh hỏi bị từ chối, trừ khi thêm `--force`.
-- Chi tiết giao thức và API: [packages/sat-aibridge/src/README.md](packages/sat-aibridge/src/README.md).
+- Chi tiết giao thức và API: [packages/sat-ai/src/aibridge/README.md](packages/sat-ai/src/aibridge/README.md).
+
+### Extension vệ tinh
+
+Lens Hub gồm extension chính (**hub**: popup tra từ, Dịch, Chú thích, Highlight, Chụp màn hình, Sổ từ, Tập trung,
+Lưu trữ & đồng bộ, Ảnh → link, Xuất ghi chú — luôn bật) và các **extension vệ tinh** cài riêng khi cần, mỗi cái một
+quyền riêng, một bản cập nhật riêng:
+
+| Extension | Module |
+|---|---|
+| Lens Hub · AI | Cầu nối AI |
+| Lens Hub · Learning-JP | Furigana, Mazii, Ôn tập |
+| Lens Hub · Learning-EN | Phiên âm IPA |
+
+- Build: `dist/` (hub) và `dist-sat-<bundle>/` (`dist-sat-ai/`, `dist-sat-learning-jp/`, `dist-sat-learning-en/`) → chrome://extensions → Load unpacked từng thư mục; bản gộp tất cả: `npm run build:full` → `dist-full/`.
+- Vệ tinh tự ghép nối với Lens Hub đầu tiên chào nó (không cần bấm); Lens Hub khác muốn kết nối sau đó thì phải chấp nhận ở trang cài đặt của vệ tinh.
+- Cài đặt và dữ liệu cũ của module đã tách (kể cả token / API key) được chuyển sang vệ tinh khi nó ghép nối, rồi xoá khỏi hub.
+- Thiếu vệ tinh nào thì phần đó tắt; thiếu Furigana thì tra từ tiếng Nhật vẫn tách từ (thô hơn, không có cách đọc).
 
 ### Cài đặt, phím tắt, dữ liệu
 
@@ -160,20 +177,20 @@ Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full`
 
 | Lệnh | Việc |
 |---|---|
-| `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<id>/` (mỗi extension vệ tinh); (watch: build lại khi sửa) |
+| `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<bundle>/` (mỗi extension vệ tinh); (watch: build lại khi sửa) |
 | `npm run build:full` / `npm run watch:full` | Bản gộp tất cả (mọi vệ tinh build vào hub) vào `dist-full/`, không đụng `dist/`; cờ `--embed=<ds|all>`, `--sats=<ds|none>`, `--out=<thư mục>` của `scripts/build.mjs` thay cho biến môi trường (chạy được trên Windows) |
 | `npm test` | Unit test (`packages/*/src/**/*.test.mjs`) |
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
-| `npm run bump -- patch|minor|major [--pkg sat-<id>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
+| `npm run bump -- patch|minor|major [--pkg sat-<bundle>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
 | `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` (và một zip cho mỗi vệ tinh) vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
-| `npm run icons [-- hub|sats]` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`), và icon của từng vệ tinh từ `packages/sat-<id>/icon.mjs` (Cầu nối AI: heo tím–xanh lơ đeo kính HUD) |
+| `npm run icons [-- hub|sats]` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`), và icon của từng vệ tinh từ `packages/sat-<bundle>/icon.mjs` (AI: heo tím–xanh lơ đeo kính HUD) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 
 ```
 packages/hub/src/core/          service worker, offscreen, content router, cài đặt, popup tra từ, nút nổi, trang cài đặt
 packages/hub/src/modules/<id>/  module trong hub: meta / background / content / offscreen / options / build hook / tests
-packages/sat-<id>/src/          module chạy thành extension vệ tinh riêng (cùng cấu trúc thư mục module)
-packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), bộ UI trang cài đặt
+packages/sat-<bundle>/src/<id>/ module trong một extension vệ tinh (một vệ tinh chứa một hoặc nhiều module)
+packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), icon menu, bộ UI trang cài đặt
 scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục gốc)
 ```
 
@@ -184,13 +201,13 @@ scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục
 
 | Module | Thay cho |
 |---|---|
-| `furigana` + `annotate` | Furiganator (viết lại; bản gốc chỉ chạy ở khung trên cùng) |
-| `mazii` | Mazii (mã nguồn đóng → giao diện riêng trên API web của Mazii, tài khoản của chính người dùng) |
+| `furigana` (Learning-JP) + `annotate` | Furiganator (viết lại; bản gốc chỉ chạy ở khung trên cùng) |
+| `mazii` (Learning-JP) | Mazii (mã nguồn đóng → giao diện riêng trên API web của Mazii, tài khoản của chính người dùng) |
 | `translate` | Mouse Tooltip Translator (MIT, chỉ lấy engine dịch và đọc) |
-| `ipa` | Phonetic Portal (viết lại, CMUdict offline) |
+| `ipa` (Learning-EN) | Phonetic Portal (viết lại, CMUdict offline) |
 | `highlight` | Web Highlights |
 | `capture` | GoFullPage, Screenshot |
 | `focus` | Forest, LeechBlock (viết mới) |
-| `review` | Kiểu MochiVocab (viết mới, [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) |
+| `review` (Learning-JP) | Kiểu MochiVocab (viết mới, [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs)) |
 
 Giấy phép của mã và dữ liệu bên thứ ba: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

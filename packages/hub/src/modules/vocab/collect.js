@@ -195,7 +195,8 @@ export function kanjiLevel(word, levels) {
 export function jaCandidates(tokens, { levels = null, jaLevel = 3, katakana = true } = {}) {
   const out = [];
   for (const t of tokens ?? []) {
-    if (!JA_KEEP.test(t.pos ?? "")) continue;
+    // no POS = Intl.Segmenter fallback (Learning-JP not installed): the kana / kanji rules below still drop particles
+    if (t.pos && !JA_KEEP.test(t.pos)) continue;
     const lemma = normalizeText(t.basic || t.surface, "ja");
     if (!lemma || JA_NUM.test(lemma) || HIRA_ONLY.test(lemma) || [...lemma].length < 2 && !HAS_KANJI.test(lemma)) continue;
     if (KATA_ONLY.test(lemma)) {

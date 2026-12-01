@@ -9,8 +9,12 @@ import { call, serve } from "./rpc.js";
 import { createLookup } from "./lookup.js";
 import { createFab } from "./fab.js";
 import { createShortcuts } from "./shortcuts.js";
+import { createRemote } from "./remote.js";
 import { ICONS } from "./icons.js";
 import { claimInstance, removeStaleHosts, watchOrphan } from "../../../shared/src/inject.js";
+
+let fabRef = null; // the floating button of this copy (top frame), for saveCatalog()
+let catalogSaving = Promise.resolve();
 
 // UI hosts of the hub that live as long as the page: a copy left by a previous version (extension reloaded or
 // updated, script injected again into the open tab) must not stay next to ours — never two pigs.
@@ -33,6 +37,7 @@ async function main() {
 
   const lookup = createLookup(all.core, enabled);
   const fab = isTop ? createFab(all.core, enabled) : null;
+  fabRef = fab;
   // orphaned (extension reloaded / updated / removed): stop the modules, take our DOM out, ignore input
   instance.onTeardown(() => {
     lookup.update({ ...all.core, lookupEnabled: false, selectLookup: false });
@@ -50,8 +55,21 @@ async function main() {
     for (const s of eventSubs[msg.type] ?? []) if (enabled(s.module)) Promise.resolve().then(() => s.fn(msg.payload)).catch(() => {});
     return false;
   });
+  // Modules running in satellites declare menu items / lookup / drop providers / shortcuts from their own content
+  // script (protocol v1.1, core/remote.js); their functions run there.
+  const remote = createRemote({ fab, lookup, shortcuts, call });
   // pigReact: a satellite's ctx.pig.react, relayed by the hub service worker (core/satellites.js)
-  tabHandlers.core = { openPanel: () => fab?.open(), pigReact: (r) => fab?.react(r ?? null) };
+  tabHandlers.core = {
+    openPanel: () => fab?.open(),
+    pigReact: (r) => fab?.react(r ?? null),
+    remoteDeclare: (p) => {
+      const n = remote.declare(p);
+      if (n) saveCatalog();
+      return n;
+    },
+  };
+  // a satellite module is on while its extension is installed, paired and switched on (core/settings.js mirror)
+  for (const id of Object.keys(META)) if (META[id].satellite) onSettings(id, (s) => (all[id] = s));
   onSettings("core", (s) => {
     all.core = s;
     lookup.update(s);
@@ -120,7 +138,16 @@ async function main() {
     await start(id);
   }
 
-  // Let the options page list the menu items modules registered (they exist only at runtime).
+  saveCatalog();
+  // what satellites' content scripts in this frame declared before this copy listened (later ones are pushed)
+  if (await remote.pull()) saveCatalog();
+}
+
+/** Let the options page list the menu items modules registered (they exist only at runtime). */
+function saveCatalog() {
+  catalogSaving = catalogSaving.then(() => writeCatalog(fabRef)).catch(() => {});
+}
+async function writeCatalog(fab) {
   if (fab) {
     const KEY = "core:menuCatalog";
     const now = fab.catalog();

@@ -495,14 +495,12 @@ export default async function (h) {
   await top.evaluate(() => getSelection().removeAllRanges());
   await pg.waitForTimeout(100);
 
-  // ---------- 17. module switch off → marks removed; on → restored ----------
+  // ---------- 17. built into the hub: always on (a saved enabled:false of an older version is ignored) ----------
   await h.setSettings("highlight", { enabled: false });
   await pg.waitForTimeout(600);
-  const offMarks = (await marks(top)).length;
+  const keptMarks = (await marks(top)).length;
   await h.setSettings("highlight", { enabled: true });
-  await pg.waitForTimeout(1200);
-  const onMarks = (await marks(top)).length;
-  h.check("highlight: module off removes marks, on restores them", offMarks === 0 && onMarks >= 3, `${offMarks} → ${onMarks}`);
+  h.check("highlight: always on — a saved enabled:false leaves the marks", keptMarks >= 3, String(keptMarks));
 
   // clean up shared state for later suites
   await h.setSettings("highlight", { aiBaseUrl: "https://api.openai.com/v1" });

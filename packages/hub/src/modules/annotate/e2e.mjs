@@ -122,7 +122,7 @@ export default async function (h) {
   h.check("annotate options: one card per language", cards.includes("Tiếng Nhật") && cards.includes("Tiếng Anh"), JSON.stringify(cards));
 
   // ---- configured → two layers on one word: reading over, Hán Việt under ----
-  await h.sw.evaluate(async () => chrome.storage.local.set({ "s:mazii": { secret: "e2e" } }));
+  await h.swOf("mazii").evaluate(async () => chrome.storage.local.set({ "s:mazii": { secret: "e2e" } }));
   await pg.reload();
   await pg.waitForSelector('#ja rt[data-l="ja.hanviet"]', { timeout: 15000 }).catch(() => {});
   const hv = await until(async () => {
@@ -145,7 +145,7 @@ export default async function (h) {
     JSON.stringify(layout),
   );
   const cached = (await until(async () => {
-    const c = await h.sw.evaluate(async () => (await chrome.storage.local.get("mazii:hanviet"))["mazii:hanviet"] ?? null);
+    const c = await h.swOf("mazii").evaluate(async () => (await chrome.storage.local.get("mazii:hanviet"))["mazii:hanviet"] ?? null);
     return c?.["勉"] ? c : null;
   }, 5000)) ?? {};
   h.check("annotate: Hán Việt cached per kanji on this device", cached["勉"] === "MIỄN" && cached["校"] === "GIÁO" && kanjiCalls >= 1, `calls=${kanjiCalls} ${JSON.stringify(cached).slice(0, 80)}`);
@@ -226,7 +226,9 @@ export default async function (h) {
   const again = await call("annotate", "migrate", {});
   const mig2 = await raw("m:annotate");
   h.check("annotate: migration is idempotent (second run moves nothing)", again === false && JSON.stringify(mig2) === JSON.stringify(mig), JSON.stringify(again));
-  await h.setSettings("furigana", { autoStart: true }); // a legacy key written later is not consumed (once only)
+  // a legacy key written later is not consumed (once only) — legacy m:furigana is the hub's own storage, even when
+  // furigana runs as a satellite
+  await h.sw.evaluate(async () => chrome.storage.sync.set({ "m:furigana": { ...(await chrome.storage.sync.get("m:furigana"))["m:furigana"], autoStart: true } }));
   await new Promise((r) => setTimeout(r, 500));
   h.check("annotate: migration runs once — later legacy writes are left alone", (await raw("m:annotate"))?.autoStart === false && (await raw("m:furigana"))?.autoStart === true);
   const pg2 = await h.ctx.newPage();
@@ -238,6 +240,8 @@ export default async function (h) {
 
   // ---- clean up ----
   await h.sw.evaluate(() => Promise.all([chrome.storage.sync.remove(["m:annotate", "m:furigana", "m:mazii", "m:vocab"]), chrome.storage.local.remove(["s:mazii", "mazii:hanviet"])]));
+  // mazii in a satellite keeps its own (same keys there)
+  await h.swOf("mazii").evaluate(() => Promise.all([chrome.storage.sync.remove("m:mazii"), chrome.storage.local.remove(["s:mazii", "mazii:hanviet"])]));
   await h.setSettings("translate", { enabled: true });
   await h.setSettings("ipa", { online: true });
   await pg.close();

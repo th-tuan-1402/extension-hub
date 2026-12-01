@@ -4,7 +4,7 @@
 import { BACKGROUND } from "./registry.background.js";
 import { META } from "./registry.meta.js";
 import { serve } from "./rpc.js";
-import { getSettings, setSettings, getSecret, setSecret } from "./settings.js";
+import { getSettings, setSettings, getSecret, setSecret, setSatelliteWriter } from "./settings.js";
 import { createSatelliteLink, ALARM as SATELLITE_ALARM } from "./satellites.js";
 import { injectIntoOpenTabs } from "../../../shared/src/inject.js";
 
@@ -104,6 +104,28 @@ const core = {
     /** Options › Module: the satellites built for this hub, installed / paired or not. */
     satellites: () => satellites.list(),
     satelliteOptions: ({ mod }) => satellites.openOptions(mod),
+    /** Settings of a module that lives in a satellite (written there; core/settings.js keeps the mirror). */
+    satSettings: ({ mod, patch }) => satellites.setSettings(mod, patch),
+    /** Benchmark counters of hub → satellite calls (scripts/bench-furigana.mjs). */
+    satStats: (p) => satellites.stats(p),
+    /** ctx.core of a satellite's content script. */
+    coreSettings: () => getSettings("core"),
+    /** Protocol v1.1, from the hub content script (core/remote.js): a declared item of a satellite runs in that
+     *  satellite's content script of the same tab and frame; the declarations made before this frame started. */
+    remoteInvoke: ({ mod, kind, id, op, arg } = {}, sender) => {
+      if (!satellites.has(mod)) throw new Error(`no satellite ${mod}`);
+      if (sender?.tab?.id == null) throw new Error("remoteInvoke: tabs only");
+      return satellites.invoke(mod, { tabId: sender.tab.id, frameId: sender.frameId ?? 0, kind, id, op, arg });
+    },
+    /** Read-only settings of a hub module (e.g. notes in a satellite reads vocab's rule names). No secrets. */
+    settingsOf: ({ id } = {}) => (META[id] ? getSettings(id) : null),
+    /** The hub button's badge (review: words due), for in-process modules and satellites alike. */
+    badge: async ({ text = "", color } = {}) => {
+      if (color) await chrome.action.setBadgeBackgroundColor({ color: String(color) }).catch(() => {});
+      await chrome.action.setBadgeText({ text: String(text ?? "").slice(0, 4) });
+      return true;
+    },
+    remotePull: (_, sender) => (sender?.tab?.id == null ? [] : satellites.pull(sender.tab.id, sender.frameId ?? 0)),
   },
 };
 
@@ -112,10 +134,32 @@ const local = (mod, method) => modules[mod]?.handlers?.[method];
 const satellites = createSatelliteLink({
   chrome,
   satellites: SATELLITES,
-  handler: local,
+  // a satellite may call hub modules and, through the hub, other satellites (e.g. mazii → furigana.tokens)
+  handler: (mod, method) => local(mod, method) ?? (mod in SATELLITES ? (payload) => satellites.call(mod, method, payload) : undefined),
   broadcast: localBroadcast, // a satellite's broadcast reaches hub pages and tabs (not sent back to satellites)
   version: chrome.runtime.getManifest().version,
+  onPaired: (mod) => handoff(mod),
 });
+
+/** A module that moved to a satellite: settings (sync m:<id>), secret (local s:<id>) and the local keys its meta lists
+ *  (meta.handoff.local) that this hub kept from before the split go to the satellite once it is paired; the hub
+ *  deletes its copy of what the satellite confirms (docs/adr/0001-satellite-extensions.md › Moving data). */
+async function handoff(mod) {
+  const sk = `m:${mod}`;
+  const sec = `s:${mod}`;
+  const extra = META[mod]?.handoff?.local ?? [];
+  const [sync, local] = await Promise.all([chrome.storage.sync.get(sk), chrome.storage.local.get([sec, ...extra])]);
+  const data = { settings: sync[sk] ?? null, secret: local[sec] ?? null, local: Object.fromEntries(extra.filter((k) => local[k] !== undefined).map((k) => [k, local[k]])) };
+  if (!data.settings && !data.secret && !Object.keys(data.local).length) return null;
+  const r = await satellites.handoff(mod, data);
+  if (r?.settings) await chrome.storage.sync.remove(sk);
+  if (r?.secret) await chrome.storage.local.remove(sec);
+  const done = (r?.local ?? []).filter((k) => extra.includes(k));
+  if (done.length) await chrome.storage.local.remove(done);
+  return r;
+}
+setSatelliteWriter((mod, patch) => satellites.setSettings(mod, patch));
+
 for (const [id, m] of Object.entries(modules)) {
   try {
     m.init?.(hubFor(id));

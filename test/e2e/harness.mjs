@@ -3,7 +3,7 @@
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readdirSync, existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, cpSync } from "node:fs";
-import { extIdFromKey } from "../../packages/shared/src/ext-id.mjs";
+import { listBundles, bundleOfModule } from "../../scripts/bundles.mjs";
 import { join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
@@ -68,12 +68,17 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
   );
 
   const dist = resolve(process.env.HUB_OUT || "dist"); // same env as scripts/build.mjs
+  // satellites are bundles (packages/sat-<bundle>, one extension hosting one or more modules); `sats` / E2E_SATS may
+  // name bundles or module ids
+  const bundles = listBundles();
+  const bOf = bundleOfModule(bundles);
   const envSats = process.env.E2E_SATS === "none" ? [] : process.env.E2E_SATS?.split(",").map((s) => s.trim()).filter(Boolean);
-  const satList = (sats ?? envSats ?? readdirSync("packages").filter((d) => d.startsWith("sat-")).map((d) => d.slice(4))).filter((id) =>
+  const wanted = sats ?? envSats ?? bundles.map((b) => b.id);
+  const satList = [...new Set(wanted.map((n) => (bundles.some((b) => b.id === n) ? n : bOf[n]?.id)).filter(Boolean))].filter((id) =>
     existsSync(`${dist}-sat-${id}/manifest.json`),
   );
   const satDirs = Object.fromEntries(satList.map((id) => [id, `${dist}-sat-${id}`]));
-  const satExt = Object.fromEntries(satList.map((id) => [id, extIdFromKey(JSON.parse(readFileSync(`${satDirs[id]}/manifest.json`, "utf8")).key)]));
+  const satExt = Object.fromEntries(satList.map((id) => [id, bundles.find((b) => b.id === id).extId]));
   // E2E_TMP = folder for the temporary Chrome profile (e.g. another drive when C: is short of space)
   const tmpBase = process.env.E2E_TMP || tmpdir();
   mkdirSync(tmpBase, { recursive: true });
@@ -91,14 +96,31 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     ignoreDefaultArgs: ["--disable-extensions"],
     args: [...(headed ? [] : ["--headless=new"]), "--enable-unsafe-extension-debugging", ...(load ? [`--load-extension=${load}`] : [])],
   });
-  const want = (atStart ? 1 : 0) + (hub2 ? 1 : 0) + satList.length;
-  while (ctx.serviceWorkers().length < want) await ctx.waitForEvent("serviceworker", { timeout: 15000 });
   const hostOf = (w) => new URL(w.url()).host;
   const satIds = new Set(Object.values(satExt));
-  const hubs = ctx.serviceWorkers().filter((w) => !satIds.has(hostOf(w))).map((w) => ({ sw: w, extId: hostOf(w) }));
+  // Chromium may run service workers of its own component extensions too (no chrome.storage there): a hub is a
+  // worker of an extension named "Lens Hub" that is none of the satellites. Wait for every expected one.
+  const isHub = async (w) =>
+    !satIds.has(hostOf(w)) && (await w.evaluate(() => !!chrome.storage && chrome.runtime.getManifest().name === "Lens Hub").catch(() => false));
+  const wantHubs = (atStart ? 1 : 0) + (hub2 ? 1 : 0);
+  let hubWorkers = [];
+  for (let i = 0; ; i++) {
+    hubWorkers = [];
+    for (const w of ctx.serviceWorkers()) if (await isHub(w)) hubWorkers.push(w);
+    const satsUp = [...satIds].every((id) => ctx.serviceWorkers().some((w) => hostOf(w) === id));
+    if (hubWorkers.length >= wantHubs && satsUp) break;
+    if (i > 150) throw new Error(`extensions did not start: ${hubWorkers.length}/${wantHubs} hubs, satellites ${satsUp ? "up" : "missing"}`);
+    await ctx.waitForEvent("serviceworker", { timeout: 200 }).catch(() => {});
+  }
+  const hubs = hubWorkers.map((w) => ({ sw: w, extId: hostOf(w) }));
   let sw = hubs[0]?.sw ?? null;
   let extId = sw ? hostOf(sw) : null;
-  const satsLoaded = Object.fromEntries(satList.map((id) => [id, { extId: satExt[id], sw: ctx.serviceWorkers().find((w) => hostOf(w) === satExt[id]) }]));
+  // one object per bundle, reachable by each of its module ids (h.sats.mazii === h.sats.review)
+  const satsLoaded = {};
+  for (const id of satList) {
+    const s = { bundle: id, extId: satExt[id], sw: ctx.serviceWorkers().find((w) => hostOf(w) === satExt[id]) };
+    for (const m of bundles.find((b) => b.id === id).modules) satsLoaded[m] = s;
+  }
   await new Promise((r) => setTimeout(r, 500));
   for (const p of ctx.pages()) if (p.url().startsWith("chrome-extension://")) await p.close();
   if (atStart && pair && !hub2) {
@@ -148,7 +170,7 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     await loadUnpacked(path);
     const w = await freshWorker(id, old);
     if (id === api.extId) api.sw = sw = w;
-    for (const s of Object.values(satsLoaded)) if (s.extId === id) s.sw = w;
+    for (const s of new Set(Object.values(satsLoaded))) if (s.extId === id) s.sw = w;
     await new Promise((r) => setTimeout(r, 300));
     return w;
   }
@@ -164,7 +186,7 @@ export async function createHarness({ headed = false, hub = true, sats, pair = t
     sats: satsLoaded,
     swOf,
     extIdOf,
-    optionsUrl: (mod) => (satsLoaded[mod] ? `chrome-extension://${satsLoaded[mod].extId}/options.html` : `chrome-extension://${extId}/options.html#${mod}`),
+    optionsUrl: (mod) => (satsLoaded[mod] ? `chrome-extension://${satsLoaded[mod].extId}/options.html#${mod}` : `chrome-extension://${extId}/options.html#${mod}`),
     results,
     route: (path, html) => routes.set(path, html),
     body: (req) =>

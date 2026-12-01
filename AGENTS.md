@@ -5,8 +5,9 @@ Storage / sync: [docs/SYNC.md](docs/SYNC.md). Hub + satellite extensions: [docs/
 
 ## Layout
 
-Monorepo (npm workspaces): `packages/hub` (the core extension), `packages/sat-<id>` (satellite extensions, one
-module each), `packages/shared` (protocol, satellite runtime, UI helpers — not an extension). Build, bump, pack and
+Monorepo (npm workspaces): `packages/hub` (the core extension; its modules in `src/modules/<id>`), `packages/sat-<bundle>`
+(satellite extensions, each hosting one or more modules in `src/<id>/`: `ai`, `learning-jp`, `learning-en`),
+`packages/shared` (protocol, satellite runtime, UI helpers — not an extension). Build, bump, pack and
 E2E run from the repository root (`scripts/`, `test/e2e/`). Packages import each other by relative path.
 
 ## Version — bump on every commit
@@ -15,7 +16,7 @@ Every commit raises the version of each extension it changes, in the same commit
 
 ```bash
 npm run bump -- patch                    # the hub (default); or minor / major / X.Y.Z
-npm run bump -- minor --pkg sat-aibridge # a satellite
+npm run bump -- minor --pkg sat-learning-jp # a satellite bundle
 ```
 
 `scripts/bump.mjs` writes the package's version to its `manifest.json`, `package.json` and its
@@ -53,8 +54,8 @@ changes.
 1. `npm test` (unit) locally. The full E2E runs in CI (`.github/workflows/ci.yml`, on every PR and push to master,
    both the split build and the full build); a PR merges only when CI is green. Locally run only the suites you
    touched: `E2E_TMP=<folder with room> node test/e2e/run.mjs <suite…>` (E2E loads `dist/` and every built
-   `dist-sat-<id>/`, so `npm run build` first; full build: `npm run build:full && HUB_OUT=dist-full node test/e2e/run.mjs <id>`).
-   Builds: `npm run build` = hub (`dist/`) + each satellite (`dist-sat-<id>/`); `npm run build:full` = all-in-one hub
+   `dist-sat-<bundle>/`, so `npm run build` first; full build: `npm run build:full && HUB_OUT=dist-full node test/e2e/run.mjs <id>`).
+   Builds: `npm run build` = hub (`dist/`) + each satellite bundle (`dist-sat-<bundle>/`); `npm run build:full` = all-in-one hub
    (`dist-full/`). Flags of `scripts/build.mjs` (`--embed=`, `--sats=`, `--out=`) win over `HUB_EMBED` / `HUB_SATS` /
    `HUB_OUT` and work in npm scripts on Windows.
 2. `npm run bump -- <level>`.

@@ -1,12 +1,14 @@
-// Satellite offscreen document: hosts the module's offscreen handlers (only built into use when
-// meta.offscreenReasons is set).
-import meta from "lh:module/meta";
-import module from "lh:module/offscreen";
+// Satellite offscreen document: hosts the offscreen handlers of every module of the bundle (only created when a
+// module sets meta.offscreenReasons). Messages: { hub: "off", mod, method, payload }.
+import metas from "lh:bundle/meta";
+import offscreens from "lh:bundle/offscreen";
 import { serve } from "../rpc.js";
 
-try {
-  module.init?.();
-} catch (e) {
-  console.error(`[Lens Hub ${meta.id}] offscreen init`, e);
+for (const meta of metas) {
+  try {
+    offscreens[meta.id]?.init?.();
+  } catch (e) {
+    console.error(`[Lens Hub ${meta.id}] offscreen init`, e);
+  }
 }
-serve("off", (mod, method) => (mod === meta.id ? module.handlers?.[method] : undefined));
+serve("off", (mod, method) => offscreens[mod]?.handlers?.[method]);

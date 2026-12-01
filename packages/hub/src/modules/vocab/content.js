@@ -5,6 +5,7 @@
 //  - top frame: panel "Từ trên trang này" (panel.js), menu items
 // Does nothing heavy when the notebook is empty or marking is off: one chrome.storage.local read.
 import { h } from "../../core/dom.js";
+import { jaSegmentAt } from "../../core/lang.js";
 import { ICONS } from "../../core/icons.js";
 import { detectLang, langHint, LATIN_WORD } from "../../core/lang.js";
 import { ITEMS, STATUSES, STATUS_LABEL, itemId, sentenceAround, clip } from "./model.js";
@@ -161,7 +162,8 @@ function init(ctx) {
       text = surface;
       at = 0;
     }
-    const w = await ctx.callModule("furigana", "wordAt", { text, offset: at }).catch(() => null);
+    // furigana (tokenizer) not installed / off → Intl.Segmenter words (no reading, no dictionary form)
+    const w = await ctx.callModule("furigana", "wordAt", { text, offset: at }).catch(() => jaSegmentAt(text, at));
     if (w && w.start === at && w.surface === surface) Object.assign(q, { text: w.basic || w.surface, reading: w.reading, pos: w.pos });
     else if (q.pos && q.text !== surface) {
       // the core's context-free guess did not survive the sentence check: keep the selection as a phrase

@@ -25,7 +25,8 @@ export async function assets({ outDir }) {
 
   mkdirSync(`${outDir}/data`, { recursive: true });
   copyFileSync(here("./data/en-common.txt"), `${outDir}/data/en-common.txt`);
-  const src = here("../furigana/data/kanji-levels.json"); // { 漢: [grade, jlpt] }
+  // { 漢: [grade, jlpt] } — the furigana module's data file (a satellite package now; in the hub folder before)
+  const src = [here("../../../../sat-learning-jp/src/furigana/data/kanji-levels.json"), here("../furigana/data/kanji-levels.json")].find((p) => existsSync(p)) ?? "";
   const byLevel = {};
   if (existsSync(src)) {
     // kanji without a JLPT level: estimate one from the school grade (分 grade 2 → N4 …);

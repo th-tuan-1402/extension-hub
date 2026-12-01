@@ -33,7 +33,7 @@ async function loadData(s) {
     data.vocab = await list("vocab.items");
     // sentence / source fallback for items saved without them (local sightings)
     data.sightings = data.vocab.some((v) => !v.sentence || !v.url) ? await list("vocab.sightings").catch(() => []) : [];
-    const v = (await chrome.storage.sync.get("m:vocab"))["m:vocab"]; // rule names (read-only)
+    const v = await hub.callModule("core", "settingsOf", { id: "vocab" }).catch(() => null); // rule names (read-only)
     data.rules = Array.isArray(v?.rules) ? v.rules.map((r) => ({ id: r.id, name: r.name })) : [];
   }
   return data;

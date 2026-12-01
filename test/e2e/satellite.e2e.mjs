@@ -5,7 +5,7 @@ export const harness = { pair: false };
 export default async function (h) {
   const ids = Object.keys(h.sats);
   if (!h.sw || !ids.length) {
-    h.check("satellite: needs the hub and at least one built satellite (npm run build)", false, `sats: ${ids.join(",")}`);
+    console.log("skip: no separate satellite in this build (all-in-one)");
     return;
   }
   const mod = ids.includes("aibridge") ? "aibridge" : ids[0];
@@ -26,13 +26,16 @@ export default async function (h) {
   const auto = await until(async () => ((await satLocal("sat:hub")) === h.extId && (await registry())[sat.extId]?.paired ? true : null));
   h.check("satellite: paired automatically with the first hub on a fresh install", !!auto && (await satLocal("sat:pendingHub")) === null && (await badge()) === "");
   const reg = (await registry())[sat.extId];
-  h.check("hub: registry has the satellite as paired, with its meta and version", reg?.id === mod && !!reg.meta?.title && /^\d+\.\d+\.\d+$/.test(reg.version), JSON.stringify(reg)?.slice(0, 200));
+  h.check("hub: registry has the satellite as paired, with its meta and version", reg?.id === mod && !!reg.modules?.[mod]?.meta?.title && /^\d+\.\d+\.\d+$/.test(reg.version), JSON.stringify(reg)?.slice(0, 200));
 
   // ---- hub options › Module: connected, opens the satellite's page ----
   const opt = await h.ctx.newPage();
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
-  const btn = await opt.waitForSelector(`[data-sat-options="${mod}"]`, { timeout: 8000 }).catch(() => null);
+  const btn = await opt.waitForSelector(`[data-sat-mods~="${mod}"]`, { timeout: 8000 }).catch(() => null);
   h.check("hub options: the satellite shows as connected", (await btn?.getAttribute("data-sat-state")) === "open");
+  // installed → its modules have their page in the hub's options
+  const tabs = await opt.evaluate((list) => list.filter((id) => document.getElementById(`tab-${id}`)), ids);
+  h.check("hub options: every module of an installed satellite has its page", tabs.length === ids.filter((id) => id !== "furigana").length, tabs.join(","));
   const icon = await opt.$eval(`[data-sat-icon="${mod}"]`, (e) => e.complete && e.naturalWidth === 48).catch(() => false);
   h.check("hub options: the satellite's own icon is shown on its row", icon === true);
   // the satellite's toolbar icon is its own picture, not the hub's

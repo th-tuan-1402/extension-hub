@@ -1,4 +1,5 @@
-// E2E runner. Runs test/e2e/*.e2e.mjs + every module's e2e.mjs (packages/hub/src/modules/<id>/, packages/sat-<id>/src/).
+// E2E runner. Runs test/e2e/*.e2e.mjs + every module's e2e.mjs (packages/hub/src/modules/<id>/,
+// packages/sat-<bundle>/src/<id>/).
 //   node test/e2e/run.mjs                 all suites
 //   node test/e2e/run.mjs mazii core      only these suites
 //   node test/e2e/run.mjs --headed
@@ -9,6 +10,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHarness } from "./harness.mjs";
+import { listBundles } from "../../scripts/bundles.mjs";
 
 const args = process.argv.slice(2);
 const headed = args.includes("--headed");
@@ -30,9 +32,11 @@ for (const id of readdirSync("packages/hub/src/modules")) {
   const f = resolve(`packages/hub/src/modules/${id}/e2e.mjs`);
   if (existsSync(f)) suites[id] = f;
 }
-for (const d of readdirSync("packages").filter((d) => d.startsWith("sat-"))) {
-  const f = resolve(`packages/${d}/src/e2e.mjs`);
-  if (existsSync(f)) suites[d.slice(4)] = f;
+for (const b of listBundles()) {
+  for (const id of b.modules) {
+    const f = resolve(`${b.dir}/src/${id}/e2e.mjs`);
+    if (existsSync(f)) suites[id] = f;
+  }
 }
 
 // Each suite gets a fresh browser profile (empty storage / IndexedDB), so suites can't leak data
