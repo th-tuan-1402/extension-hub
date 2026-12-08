@@ -183,7 +183,7 @@ quyền riêng, một bản cập nhật riêng:
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
 | `npm run bump -- patch|minor|major [--pkg sat-<bundle>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
 | `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` (và một zip cho mỗi vệ tinh) vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
-| `node scripts/release-notes.mjs` | Ghi chú phát hành tiếng Việt (commit từ tag trước, chia nhóm như menu cài đặt). Merge PR vào `master` → CI xanh → workflow **Release** tự đóng gói và tạo release `vX.Y.Z` (bỏ qua nếu tag đã có) |
+| `node scripts/release-notes.mjs` | Ghi chú phát hành tiếng Việt (commit từ tag trước, chia nhóm như menu cài đặt). Merge PR vào `master` → test xanh → job `release` của CI tự đóng gói và tạo release `vX.Y.Z` (bỏ qua nếu tag đã có) |
 | `npm run icons [-- hub|sats]` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`), và icon của từng vệ tinh từ `packages/sat-<bundle>/icon.mjs` (AI: heo tím–xanh lơ đeo kính HUD) |
 | `npm run screenshots` | Chụp lại ảnh trong README (`docs/images/*.png`, cần build trước) |
 

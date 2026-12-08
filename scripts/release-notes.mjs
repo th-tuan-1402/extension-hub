@@ -3,7 +3,7 @@
 // since the previous tag, grouped like the settings menu (Tra từ · Trên trang · Học · Dữ liệu · Chung) from the
 // commit prefix ("imagelink: …", "feat(vocab): …") and each module's options.js `group`.
 // A squash-merged PR keeps its commit list ("* …" lines of the body) as sub-items.
-// Used by .github/workflows/release.yml; edit the release text on GitHub afterwards if needed.
+// Used by the release job of .github/workflows/ci.yml; edit the release text on GitHub afterwards if needed.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 

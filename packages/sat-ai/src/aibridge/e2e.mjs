@@ -134,7 +134,8 @@ export default async function (h) {
     h.check("aibridge pig: while the ask runs → thinking pose + visible bubble above, not clickable", mid && mid.vis && mid.pe === "none" && ["sent", "working"].includes(mid.bubble), JSON.stringify(mid));
     await running;
     const fin = await until(async () => ((await pigNow()).bubble === "done" ? await pigNow() : null), 3000);
-    h.check("aibridge pig: answer settled → pose back to normal + done bubble", fin && fin.pose === null && fin.seen.bubbles[0] === "sent" && fin.seen.bubbles.includes("working") && fin.seen.bubbles.at(-1) === "done", JSON.stringify(fin));
+    // "sent" can be replaced by "working" before the MutationObserver records it (seen on CI): either may come first
+    h.check("aibridge pig: answer settled → pose back to normal + done bubble", fin && fin.pose === null && ["sent", "working"].includes(fin.seen.bubbles[0]) && fin.seen.bubbles.includes("working") && fin.seen.bubbles.at(-1) === "done", JSON.stringify(fin));
     const calm = await until(async () => {
       const p = await pigNow();
       return p.bubble === null && p.pose === null ? p : null;
