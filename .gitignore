@@ -4,10 +4,10 @@ dist/
 # superseded pre-hub files (safe to delete)
 *.old.js
 *.old.mjs
-src/modules/furigana/options.old/
+packages/hub/src/modules/furigana/options.old/
 scripts/build-kanji-data.mjs
-src/lib/
-src/offscreen.html
+packages/hub/src/lib/
+packages/hub/src/offscreen.html
 dist-*/
 .shot-*.mjs
 release/

@@ -28,6 +28,7 @@ const charPoint = (frame, sel, n) =>
     [sel, n],
   );
 
+import { listBundles } from "../../scripts/bundles.mjs";
 const until = async (fn, ms = 8000, step = 150) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -129,13 +130,25 @@ export default async function (h) {
   const catalog = await h.sw.evaluate(async () => (await chrome.storage.local.get("core:menuCatalog"))["core:menuCatalog"]?.map((i) => `${i.module}:${i.id}`));
   h.check("core: menu catalog published for options", catalog?.includes("annotate:toggle") && catalog?.includes("core:options"), String(catalog));
 
-  // module manager: turning a module off hides its menu item live
+  // a built-in module is always on: an `enabled: false` saved by an older version changes nothing
   await h.setSettings("annotate", { enabled: false });
   await pg.waitForTimeout(300);
-  const hidden = await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => b === null);
+  const kept = await (await h.menuButton(pg, "annotate:toggle")).evaluate((b) => b !== null);
   await pg.keyboard.press("Escape");
   await h.setSettings("annotate", { enabled: true });
-  h.check("core: disabled module hidden from menu", hidden);
+  h.check("core: a built-in module cannot be switched off (a saved enabled:false is ignored)", kept);
+  // a satellite module can: its menu item goes away live
+  {
+    await h.setSettings("review", { enabled: false });
+    const gone = await until(async () => {
+      const b = await h.menuButton(pg, "review:open");
+      const none = await b.evaluate((x) => x === null);
+      await pg.keyboard.press("Escape");
+      return none ? true : null;
+    }, 5000);
+    await h.setSettings("review", { enabled: true });
+    h.check("core: a satellite module switched off is hidden from the menu", !!gone);
+  }
   const fabInFrame = await (await (await pg.$("#f")).contentFrame()).evaluate(() => !!document.querySelector("lens-hub-fab"));
   h.check("core: no floating button inside iframes", !fabInFrame);
 
@@ -265,10 +278,24 @@ export default async function (h) {
   await opt.waitForSelector("#panel-lookup:not([hidden])", { timeout: 5000 }).catch(() => {});
   h.check("core: old #core link opens Cách tra", await opt.$eval("#panel-lookup", (e) => !e.hidden));
   await opt.goto(`chrome-extension://${h.extId}/options.html#modules`);
-  await opt.waitForSelector('[data-module="store"]');
+  await opt.waitForSelector("#panel-modules:not([hidden]) .card");
+  await opt.waitForTimeout(300);
   const switches = await opt.$$eval("[data-module]", (els) => els.map((e) => e.dataset.module));
-  h.check("core: module manager lists modules", switches.includes("annotate") && switches.includes("store"), switches.join(","));
-  // the switch in a module page's header = the module switch (synced with page "Module" and the menu)
+  // modules of the satellite bundles keep a switch (installed satellites; in the all-in-one build all of them)
+  const satMods = listBundles().flatMap((b) => b.modules);
+  h.check(
+    "core: page Module lists only the modules of satellite bundles (hub modules are always on)",
+    !switches.includes("annotate") && !switches.includes("store") && !switches.includes("notes") && satMods.every((m) => switches.includes(m)) && switches.length === satMods.length,
+    switches.join(","),
+  );
+  const builtInHead = await opt.evaluate(async () => {
+    location.hash = "annotate";
+    await new Promise((r) => setTimeout(r, 400));
+    return !!document.querySelector("#panel-annotate .page-head .switch");
+  });
+  h.check("core: a built-in module's page has no on/off switch", !builtInHead);
+  {
+  // the switch in a satellite module page's header = the module switch (synced with page "Module" and the menu)
   await opt.goto(`chrome-extension://${h.extId}/options.html#mazii`);
   await opt.waitForSelector('#panel-mazii .page-head [data-enable="mazii"]');
   const dupBat = await opt.$$eval("#panel-mazii .row .label", (els) => els.filter((e) => e.textContent === "Bật").length);
@@ -288,6 +315,7 @@ export default async function (h) {
   h.check("core: header switch toggles the module (saved, menu dimmed, page Module synced)", flipped, JSON.stringify({ sw0, sw1 }));
   await opt.click('[data-enable="mazii"]');
   await opt.waitForTimeout(300);
+  } // mazii header switch
   // search: diacritics-insensitive, only matching rows / cards stay, Escape restores
   await opt.goto(`chrome-extension://${h.extId}/options.html#lookup`);
   await opt.waitForSelector("#panel-lookup [data-part]");

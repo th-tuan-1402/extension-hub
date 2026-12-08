@@ -1,0 +1,13 @@
+{
+  "name": "@lens-hub/hub",
+  "version": "0.26.4",
+  "description": "Lens Hub core extension: floating menu, lookup popup, annotation, store and the modules kept in the hub",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "kuromoji": "^0.1.2",
+    "ts-fsrs": "^6.0.0",
+    "wanakana": "^5.3.1"
+  }
+}

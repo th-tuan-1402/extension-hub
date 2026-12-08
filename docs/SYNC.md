@@ -1,6 +1,6 @@
 # Lens Hub — storage, sync channels, export / import
 
-Code: `src/modules/store/`. Module API for other modules: `docs/MODULES.md` › "Data: the store module".
+Code: `packages/hub/src/modules/store/`. Module API for other modules: `docs/MODULES.md` › "Data: the store module".
 
 ## Model
 
