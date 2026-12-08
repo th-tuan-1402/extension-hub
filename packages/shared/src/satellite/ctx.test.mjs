@@ -28,7 +28,7 @@ function make(isTop = true) {
 
 test("remote ctx has every member of the module contract", () => {
   const { ctx } = make();
-  assert.deepEqual(Object.keys(ctx).sort(), [...CTX_KEYS].sort());
+  assert.deepEqual(Object.keys(ctx).sort((a, b) => Number(a > b) - Number(a < b)), [...CTX_KEYS].sort((a, b) => Number(a > b) - Number(a < b)));
 });
 
 test("call / callModule / onMessage / onEvent / onSettings use the satellite's own runtime", async () => {

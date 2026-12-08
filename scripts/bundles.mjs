@@ -20,7 +20,7 @@ export function listBundles(root = ".") {
         ? readdirSync(`${dir}/src`, { withFileTypes: true })
             .filter((x) => x.isDirectory() && existsSync(`${dir}/src/${x.name}/meta.js`))
             .map((x) => x.name)
-            .sort()
+            .sort((a, b) => Number(a > b) - Number(a < b))
         : [];
       const order = existsSync(`${dir}/modules.json`) ? readJson(`${dir}/modules.json`).order ?? [] : [];
       const modules = [...order.filter((m) => found.includes(m)), ...found.filter((m) => !order.includes(m))];

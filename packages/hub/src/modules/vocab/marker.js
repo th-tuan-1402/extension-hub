@@ -289,7 +289,7 @@ export function createMarker(o) {
   async function doScan() {
     const s = o.settings();
     for (const occ of [...occs.values()]) if (!items.has(occ.id) || !intact(occ)) dropOcc(occ);
-    if (!items.size) return report(null);
+    if (!items.size) return report();
     const model = buildModel(Math.max(1000, Number(s.maxScanChars) || 200000));
     const max = Math.max(1, Number(s.maxMarks) || 300);
     const latin = latinIdx?.size ? matchLatin(model.text, latinIdx, { max: max * 3 }) : [];
@@ -323,7 +323,7 @@ export function createMarker(o) {
       }
     });
     for (const occ of occs.values()) annotate(occ);
-    report(model);
+    report();
   }
 
   function report() {

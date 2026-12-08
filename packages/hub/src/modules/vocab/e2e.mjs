@@ -565,15 +565,15 @@ async function collectSuite(h, { store, item, sightings, ext }) {
   await until(async () => nb.evaluate(() => !!document.querySelector('[data-f="rule"] [data-v="r1"]')), 5000);
   await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').click());
   await nb.waitForTimeout(200);
-  const byRule = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort());
+  const byRule = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort((a, b) => Number(a > b) - Number(a < b)));
   const ruleLabel = await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').textContent);
   await nb.evaluate(() => document.querySelector('[data-f="rule"] [data-v="r1"]').click());
   await nb.evaluate(() => document.querySelector('[data-f="tag"] [data-v="kinh-te"]').click());
   await nb.waitForTimeout(200);
-  const byTag = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort());
+  const byTag = await nb.evaluate(() => [...document.querySelectorAll(".item .word")].map((e) => e.textContent).sort((a, b) => Number(a > b) - Number(a < b)));
   h.check(
     "vocab collect: notebook filters “nguồn: luật …” and rule tag",
-    JSON.stringify(byRule) === JSON.stringify(["turbulent", "経済"].sort()) && ruleLabel.includes("luật Kinh tế") && JSON.stringify(byTag) === JSON.stringify(["resilience", "turbulent", "経済"].sort()),
+    JSON.stringify(byRule) === JSON.stringify(["turbulent", "経済"].sort((a, b) => Number(a > b) - Number(a < b))) && ruleLabel.includes("luật Kinh tế") && JSON.stringify(byTag) === JSON.stringify(["resilience", "turbulent", "経済"].sort((a, b) => Number(a > b) - Number(a < b))),
     JSON.stringify({ byRule, ruleLabel, byTag }),
   );
   await nb.close();

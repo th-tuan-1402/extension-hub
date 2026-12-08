@@ -62,7 +62,7 @@ function drawFilters() {
   const count = (fn) => items.filter(fn).length;
   const opt = (label, set, v, n) =>
     h("button", { class: "opt", "aria-pressed": String(set.has(v)), dataset: { v }, onclick: () => toggleSet(set, v) }, label, n != null ? h("span", { class: "muted" }, ` ${n}`) : null);
-  const langs = [...new Set(items.map((i) => i.lang))].sort();
+  const langs = [...new Set(items.map((i) => i.lang))].sort((a, b) => Number(a > b) - Number(a < b));
   const sites = new Map();
   for (const it of items) {
     const all = new Set([siteOf(it.url ?? ""), ...(stats[it.id]?.sites ?? [])].filter(Boolean));

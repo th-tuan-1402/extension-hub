@@ -66,7 +66,7 @@ test("queue: due cards first (most overdue first), then new words up to the allo
   assert.deepEqual(buildQueue(items, cards, { now: T0, limit: 1, newLeft: 5 }).fresh, [], "limit reached by due cards");
   // explicit ids: not-yet-due cards and known words come too
   const pick = buildQueue(items, cards, { now: T0, ids: ["f", "e"], newLeft: 0 });
-  assert.deepEqual([...pick.due, ...pick.fresh].map((x) => x.id).sort(), ["e", "f"]);
+  assert.deepEqual([...pick.due, ...pick.fresh].map((x) => x.id).sort((a, b) => Number(a > b) - Number(a < b)), ["e", "f"]);
 });
 
 test("new words seen today, from the logs", () => {

@@ -161,7 +161,7 @@ test("sightings: deterministic id, count, local only, cap per item", () => {
   const list = Array.from({ length: 25 }, (_, i) => ({ id: `s${i}`, at: i }));
   const { keep, drop } = capSightings(list, 20);
   assert.equal(keep.length, 20);
-  assert.deepEqual(drop.map((x) => x.id).sort(), ["s0", "s1", "s2", "s3", "s4"]);
+  assert.deepEqual(drop.map((x) => x.id).sort((a, b) => Number(a > b) - Number(a < b)), ["s0", "s1", "s2", "s3", "s4"]);
   const st = statsOf([{ ...s2 }, { key: "en:fox", count: 3, at: 20, site: "f.com" }, { key: "en:fox", deleted: true, count: 9 }]);
   assert.deepEqual({ ...st["en:fox"], sites: [...st["en:fox"].sites] }, { seenCount: 5, pages: 2, lastSeen: 20, sites: ["e.com", "f.com"] });
 });

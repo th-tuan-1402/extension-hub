@@ -225,7 +225,7 @@ export default {
     async function drawStats() {
       const stats = await api.call("collections");
       const out = h("div");
-      const names = Object.keys(stats).sort();
+      const names = Object.keys(stats).sort((a, b) => Number(a > b) - Number(a < b));
       statsBox.replaceChildren(
         ui.card(
           "Dữ liệu trên máy này",
@@ -302,7 +302,7 @@ export default {
     }
 
     function importPanel(data, pv) {
-      const cols = Object.keys(pv.collections).sort();
+      const cols = Object.keys(pv.collections).sort((a, b) => Number(a > b) - Number(a < b));
       const checks = Object.fromEntries(cols.map((c) => [c, h("input", { type: "checkbox", checked: true, dataset: { col: c } })]));
       const mode = h(
         "select",

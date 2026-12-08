@@ -145,7 +145,7 @@ const HL = {
 test("highlight pages: names, frontmatter, quotes with color label, note, tags; index by site", () => {
   const pages = buildPages(HL, { root: "LensHub", vocab: false });
   const byPath = Object.fromEntries(pages.map((p) => [p.path, p.text]));
-  assert.deepEqual(Object.keys(byPath).sort(), [
+  assert.deepEqual(Object.keys(byPath).sort((a, b) => Number(a > b) - Number(a < b)), [
     "LensHub",
     "LensHub/Highlights",
     "LensHub/Highlights/ex.com/Bài A test",
@@ -192,7 +192,7 @@ const VOCAB = {
 test("vocab pages: status / tag / rule tables and index", () => {
   const pages = buildPages(VOCAB, { root: "LensHub", highlights: false });
   const byPath = Object.fromEntries(pages.map((p) => [p.path, p.text]));
-  assert.deepEqual(Object.keys(byPath).sort(), [
+  assert.deepEqual(Object.keys(byPath).sort((a, b) => Number(a > b) - Number(a < b)), [
     "LensHub",
     "LensHub/Sổ từ",
     "LensHub/Sổ từ/Mới",

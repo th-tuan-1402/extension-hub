@@ -16,7 +16,7 @@ const KEPT = {
 };
 
 /** JSON with sorted keys (storage may hand objects back in another key order) */
-const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort((a, b) => Number(a > b) - Number(a < b)).map((y) => [y, x[y]])) : x));
 const seedOf = (all) => {
   const sync = {};
   const local = {};

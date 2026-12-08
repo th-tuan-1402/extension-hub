@@ -28,11 +28,11 @@ test("search matches text, note, tags and page title", () => {
   assert.deepEqual(ids(applyFilter(G, { q: "勉強" })), ["b1"]);
   assert.deepEqual(ids(applyFilter(G, { q: "IMPORTANT" })), ["a1"]);
   assert.deepEqual(ids(applyFilter(G, { q: "exam" })), ["a2"]);
-  assert.deepEqual(ids(applyFilter(G, { q: "alpha" })).sort(), ["a1", "a2"]);
+  assert.deepEqual(ids(applyFilter(G, { q: "alpha" })).sort((a, b) => Number(a > b) - Number(a < b)), ["a1", "a2"]);
 });
 
 test("color / tag / site / bookmark / note / date filters", () => {
-  assert.deepEqual(ids(applyFilter(G, { colors: new Set(["#ff0"]) })).sort(), ["a1", "b1"]);
+  assert.deepEqual(ids(applyFilter(G, { colors: new Set(["#ff0"]) })).sort((a, b) => Number(a > b) - Number(a < b)), ["a1", "b1"]);
   assert.deepEqual(applyFilter(G, { tags: new Set(["js"]) }).map((g) => g.page.title), ["Alpha guide"]);
   assert.deepEqual(applyFilter(G, { sites: new Set(["b.org"]) }).map((g) => g.page.title), ["Beta"]);
   assert.deepEqual(applyFilter(G, { bookmarked: true }).map((g) => g.page.title), ["Alpha guide", "Bookmarked only"]);
@@ -49,5 +49,5 @@ test("facets count colors, tags, sites", () => {
   const f = facets(G);
   assert.deepEqual(f.colors[0], ["#ff0", 2]);
   assert.ok(f.tags.some(([t]) => t === "exam"));
-  assert.deepEqual(f.sites.map(([s]) => s).sort(), ["a.com", "b.org", "c.net"]);
+  assert.deepEqual(f.sites.map(([s]) => s).sort((a, b) => Number(a > b) - Number(a < b)), ["a.com", "b.org", "c.net"]);
 });

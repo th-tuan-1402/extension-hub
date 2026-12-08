@@ -74,8 +74,8 @@ test("export → JSON → import round-trip reproduces the data; preview counts"
 
   const empty = memLocal(clk);
   await empty.merge({ records: parsed.records });
-  const want = doc.records.map((r) => JSON.stringify(r)).sort();
-  assert.deepEqual(empty.snapshot().map((r) => JSON.stringify(r)).sort(), want);
+  const want = doc.records.map((r) => JSON.stringify(r)).sort((a, b) => Number(a > b) - Number(a < b));
+  assert.deepEqual(empty.snapshot().map((r) => JSON.stringify(r)).sort((a, b) => Number(a > b) - Number(a < b)), want);
 
   assert.throws(() => parseImport({ hello: 1 }), /Không phải file export/);
   assert.throws(() => parseImport({ format: FORMAT, version: 99, records: [] }), /phiên bản mới hơn/);

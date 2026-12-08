@@ -110,7 +110,7 @@ export function fakeDav({ user = "u", pass = "p", etag = true, cacheMs = 0, root
           res.end(r.body ?? undefined);
         });
       });
-      return new Promise((ok) => srv.listen(port, "127.0.0.1", () => ok({ port: srv.address().port, close: () => new Promise((c) => srv.close(c)) })));
+      return new Promise((ok) => srv.listen(port, "127.0.0.1", () => ok({ port: srv.address().port, close: () => new Promise((c) => { srv.close(() => c()); srv.closeAllConnections(); }) })));
     },
   };
 }

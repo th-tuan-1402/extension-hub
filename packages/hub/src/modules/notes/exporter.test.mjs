@@ -34,7 +34,7 @@ test("first run creates every page; second run is fully incremental (no requests
   const pages = [page("R", "root"), page("R/a", "A"), page("R/b", "B")];
   const one = await runExport(sb, pages, {}, { root: "R" });
   assert.equal(one.result.counts.created, 3);
-  assert.deepEqual(Object.keys(sb.files).sort(), ["R.md", "R/a.md", "R/b.md"]);
+  assert.deepEqual(Object.keys(sb.files).sort((a, b) => Number(a > b) - Number(a < b)), ["R.md", "R/a.md", "R/b.md"]);
   sb.log.length = 0;
   let reads = 0;
   const read = sb.read;

@@ -101,9 +101,9 @@ export async function runExport(client, pages, state = {}, opts = {}) {
       kept: r.kept.length,
       errors: r.errors.length,
     },
-    written: [...r.created, ...r.written].sort().slice(0, LIST_MAX),
+    written: [...r.created, ...r.written].sort((a, b) => Number(a > b) - Number(a < b)).slice(0, LIST_MAX),
     conflicts: r.conflicts.sort(sortBy("path")).slice(0, LIST_MAX),
-    deleted: r.deleted.sort().slice(0, LIST_MAX),
+    deleted: r.deleted.sort((a, b) => Number(a > b) - Number(a < b)).slice(0, LIST_MAX),
     kept: r.kept.sort(sortBy("path")).slice(0, LIST_MAX),
     errors: r.errors.slice(0, LIST_MAX),
   };

@@ -93,7 +93,7 @@ function lfo(freq, depth, target, offset = null) {
   return o;
 }
 
-const chain = (...nodes) => nodes.reduce((a, b) => (a.connect(b), b));
+const chain = (first, ...rest) => rest.reduce((a, b) => (a.connect(b), b), first);
 
 /** Random short noise bursts through a band-pass filter: rain drops, leaf crackle, fire pops. */
 function grains(out, { rate, freq: [f0, f1], q = 2, dur: [d0, d1], level: [l0, l1] }) {

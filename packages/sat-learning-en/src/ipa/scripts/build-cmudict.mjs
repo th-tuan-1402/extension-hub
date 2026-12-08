@@ -35,7 +35,7 @@ for (const raw of text.split("\n")) {
 }
 
 const shards = new Map();
-for (const word of [...dict.keys()].sort()) {
+for (const word of [...dict.keys()].sort((a, b) => Number(a > b) - Number(a < b))) {
   const s = shardOf(word);
   if (!shards.has(s)) shards.set(s, []);
   shards.get(s).push(`${word}\t${dict.get(word).join("|")}`);
@@ -44,6 +44,6 @@ for (const word of [...dict.keys()].sort()) {
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 for (const [s, lines] of shards) writeFileSync(new URL(`${s}.txt`, OUT), lines.join("\n") + "\n");
-const index = { source: `cmusphinx/cmudict@${COMMIT.slice(0, 8)}`, words: dict.size, prons, shards: [...shards.keys()].sort() };
+const index = { source: `cmusphinx/cmudict@${COMMIT.slice(0, 8)}`, words: dict.size, prons, shards: [...shards.keys()].sort((a, b) => Number(a > b) - Number(a < b)) };
 writeFileSync(new URL("index.json", OUT), JSON.stringify(index) + "\n");
 console.log(`ipa data: ${dict.size} words, ${prons} pronunciations, ${shards.size} shards`);

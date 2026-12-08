@@ -243,8 +243,8 @@ async function boot(ctx) {
   }
 
   function report() {
-    const anchored = [...rendered.keys()].sort();
-    const orph = [...orphans].sort();
+    const anchored = [...rendered.keys()].sort((a, b) => Number(a > b) - Number(a < b));
+    const orph = [...orphans].sort((a, b) => Number(a > b) - Number(a < b));
     const sig = anchored.join(",") + "|" + orph.join(",");
     if (sig === reported) return;
     reported = sig;

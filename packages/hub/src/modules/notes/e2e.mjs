@@ -57,7 +57,11 @@ function mockSilverBullet() {
     put: (page, text) => files.set(`${page}.md`, { text, lastModified: Date.now() }),
     writes: (from = 0) => log.slice(from).filter((l) => /^(PUT|DELETE) /.test(l)),
     start: () => new Promise((ok) => server.listen(SB_PORT, "127.0.0.1", ok)),
-    stop: () => new Promise((ok) => server.close(ok)),
+    // close() waits for every open connection: drop the extension's (keep-alive / unanswered) ones first, or it can hang
+    stop: () => new Promise((ok) => {
+      server.close(() => ok());
+      server.closeAllConnections();
+    }),
   };
 }
 
@@ -152,8 +156,8 @@ async function suite(h, sb) {
   const pageB = "LensHub/Highlights/news.org/Tin B";
   const pageC = "LensHub/Highlights/blog.net/Blog C";
   const expected = ["LensHub", "LensHub/Highlights", pageA, pageB, pageC, "LensHub/Sổ từ", "LensHub/Sổ từ/Đang học", "LensHub/Sổ từ/Mới", "LensHub/Sổ từ/thẻ/N5"];
-  const have = [...sb.files.keys()].map((k) => k.slice(0, -3)).sort();
-  h.check("notes: first export writes the expected pages", JSON.stringify(have) === JSON.stringify([...expected].sort()), have.join(", "));
+  const have = [...sb.files.keys()].map((k) => k.slice(0, -3)).sort((a, b) => Number(a > b) - Number(a < b));
+  h.check("notes: first export writes the expected pages", JSON.stringify(have) === JSON.stringify([...expected].sort((a, b) => Number(a > b) - Number(a < b))), have.join(", "));
   const a = sb.text(pageA) ?? "";
   h.check(
     "notes: highlight page content (frontmatter, quotes, color, note, tags)",

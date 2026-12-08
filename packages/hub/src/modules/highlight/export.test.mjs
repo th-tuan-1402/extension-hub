@@ -27,7 +27,7 @@ test("markdown", () => {
 test("json round trip", () => {
   const recs = fromJson(toJson(groups));
   assert.equal(recs.length, 4);
-  assert.deepEqual(recs.map((r) => r.id).sort(), ["1", "2", "3", page.id].sort());
+  assert.deepEqual(recs.map((r) => r.id).sort((a, b) => Number(a > b) - Number(a < b)), ["1", "2", "3", page.id].sort((a, b) => Number(a > b) - Number(a < b)));
   assert.throws(() => fromJson('{"format":"other"}'));
 });
 

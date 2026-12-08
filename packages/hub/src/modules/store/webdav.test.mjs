@@ -146,7 +146,7 @@ test("webdav: concurrent commits → 412 → retry; nothing lost", async () => {
   await B.sync();
   assert.equal(conflicts, 1);
   assert.deepEqual(live(A), live(B));
-  assert.deepEqual(live(A).map((r) => r.id).sort(), ["fromA", "fromB", "seed"]);
+  assert.deepEqual(live(A).map((r) => r.id).sort((a, b) => Number(a > b) - Number(a < b)), ["fromA", "fromB", "seed"]);
 });
 
 test("webdav: weak server (no ETag, cached reads) is detected, hinted and still converges", async () => {

@@ -67,7 +67,7 @@ export default async function (h) {
   const res = await call("syncNow", { id: "google" });
   const items = await syncItems();
   const remote = await decodeSync();
-  const remoteIds = remote.map((r) => r.id).sort();
+  const remoteIds = remote.map((r) => r.id).sort((a, b) => Number(a > b) - Number(a < b));
   h.check(
     "store: Google sync writes compressed chunks to chrome.storage.sync",
     !res.google?.lastError && items["st:m"]?.v === 1 && Object.keys(items).every((k) => k === "st:m" || /^st:\d+\.\d+$/.test(k)),
@@ -75,7 +75,7 @@ export default async function (h) {
   );
   h.check(
     "store: synced records = live + tombstones, no syncExclude, no local fields",
-    remoteIds.join() === [a.id, "fixed", "gone"].sort().join() && remote.find((r) => r.id === "gone").deleted && remote.every((r) => !("localAt" in r)),
+    remoteIds.join() === [a.id, "fixed", "gone"].sort((a, b) => Number(a > b) - Number(a < b)).join() && remote.find((r) => r.id === "gone").deleted && remote.every((r) => !("localAt" in r)),
     remoteIds.join(),
   );
 
@@ -207,8 +207,8 @@ export default async function (h) {
     await call("syncNow", { id: ch.id });
     await otherSync();
     const fmt = (r) => `${r.id}:${r.deleted ? "x" : r.text}`;
-    const extSide = (await call("list", { collection: "highlight.items", includeDeleted: true })).map(fmt).sort();
-    const otherSide = other.snapshot().filter((r) => r.collection === "highlight.items").map(fmt).sort();
+    const extSide = (await call("list", { collection: "highlight.items", includeDeleted: true })).map(fmt).sort((a, b) => Number(a > b) - Number(a < b));
+    const otherSide = other.snapshot().filter((r) => r.collection === "highlight.items").map(fmt).sort((a, b) => Number(a > b) - Number(a < b));
     h.check(
       "store: WebDAV — two devices converge (edit, add, delete)",
       extSide.join() === otherSide.join() && extSide.includes("dav1:edited on the other device") && extSide.includes("dav2:x"),

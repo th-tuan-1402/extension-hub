@@ -16,7 +16,7 @@ import { pigSvg, pigMiniSvg, PIG_CSS } from "../packages/hub/src/core/mascot.js"
 function findChromium() {
   if (process.env.CHROMIUM) return process.env.CHROMIUM;
   const base = join(homedir(), "AppData/Local/ms-playwright");
-  const dirs = existsSync(base) ? readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse() : [];
+  const dirs = existsSync(base) ? readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.slice(9)) - Number(a.slice(9))) : [];
   for (const d of dirs)
     for (const sub of ["chrome-win64/chrome.exe", "chrome-win/chrome.exe", "chrome-linux/chrome", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"]) {
       const p = join(base, d, sub);

@@ -344,6 +344,7 @@ const mt = {
   pump() {
     while (this.running < MT_WORKERS && this.queue.length) {
       const j = this.queue.shift();
+      if (!j) break;
       this.running++;
       callMod("translate", "translate", { text: j.word, from: j.from, to: j.to })
         .then((r) => this.set(j.k, meaningOfTranslation(j.word, r)))

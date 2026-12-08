@@ -100,7 +100,7 @@ test("shipped data: size and coverage", () => {
   const index = JSON.parse(readFileSync(new URL("index.json", DATA), "utf8"));
   assert.ok(index.words > 120000, `words ${index.words}`);
   const files = readdirSync(DATA).filter((f) => f.endsWith(".txt"));
-  assert.deepEqual(files.map((f) => f.slice(0, -4)).sort(), index.shards);
+  assert.deepEqual(files.map((f) => f.slice(0, -4)).sort((a, b) => Number(a > b) - Number(a < b)), index.shards);
   let words = 0;
   for (const f of files) {
     const text = readFileSync(new URL(f, DATA), "utf8");

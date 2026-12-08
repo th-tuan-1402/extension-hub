@@ -16,6 +16,7 @@ const meta = {
   annotationLayers: [{ id: "ja.demo", options: [{ type: "legend", items: () => [] }] }],
 };
 
+/** @param {{ hubId?: string, pairNow?: boolean, satTabs?: object[], content?: boolean | "all" }} [opts] */
 function setup({ hubId = "", pairNow = true, satTabs = [], content = false } = {}) {
   const bus = createBus();
   const hubChrome = bus.makeChrome(HUB, { version: "0.13.0" });
@@ -365,7 +366,7 @@ test("bundle: one extension hosts several modules — hello lists them, calls / 
   assert.equal(reg.name, "Lens Hub · Bundle");
   assert.equal(reg.bundle, "duo");
   assert.deepEqual(reg.subscribe, ["store:changed"]);
-  assert.deepEqual(paired.sort(), ["a", "b"], "onPaired once per module");
+  assert.deepEqual(paired.sort((a, b) => Number(a > b) - Number(a < b)), ["a", "b"], "onPaired once per module");
   // hub → each module
   assert.equal(await link.call("a", "ping"), "a");
   assert.equal(await link.call("b", "ping", 7), "b7");

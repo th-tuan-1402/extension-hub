@@ -363,7 +363,7 @@ function highlightIndex(groups, names, ctx) {
     bySite.get(site).push(g);
   }
   const body = ["# Highlights", "", `${groups.length} trang · ${total} highlight · ${wiki(ctx.root, "Lens Hub")}`];
-  for (const site of [...bySite.keys()].sort()) {
+  for (const site of [...bySite.keys()].sort((a, b) => Number(a > b) - Number(a < b))) {
     const list = bySite.get(site).sort((a, b) => (b.page.createdAt ?? 0) - (a.page.createdAt ?? 0));
     body.push("", `## ${inline(site)} (${list.length})`, "");
     for (const g of list) {
