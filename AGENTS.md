@@ -34,10 +34,18 @@ changes.
 - Several commits pushed together: each one has its own bump.
 - Chrome accepts 1–4 dot-separated integers only: no `-beta`, no build suffix.
 - Put the new version at the end of the commit subject, e.g. `annotate: excluded pages (v0.5.0)`.
-- GitHub release only when the user asks; notes in Vietnamese, grouped like the settings menu
-  (Tra từ · Trên trang · Học · Dữ liệu · Chung).
+- GitHub releases come from merges into `master` (see Release); by hand only when the user asks. Notes in
+  Vietnamese, grouped like the settings menu (Tra từ · Trên trang · Học · Dữ liệu · Chung).
 
 ## Release
+
+**Automatic:** merging a PR into `master` runs CI; when the tests pass, its `release` job (`.github/workflows/ci.yml`) packs the
+minified hub + satellites and publishes release `v<hub version>` with the zips attached and notes from
+`scripts/release-notes.mjs` (Vietnamese, commits since the previous tag grouped like the settings menu).
+Nothing is released when that tag already exists, so the bump rule above is what triggers a release.
+Retry / release by hand: Actions → CI → Run workflow on `master`. Edit the notes on GitHub afterwards if needed.
+
+**By hand** (only when the user asks, e.g. a release from another branch):
 
 1. Tests pass on the commit to release (unit + E2E).
 2. `gh release create vX.Y.Z --target <full sha> --title … --notes-file …` (`--target` needs the full SHA).
