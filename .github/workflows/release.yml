@@ -1,0 +1,82 @@
+name: Release
+
+# A merge (push) into master → CI (unit + E2E, split and full) → when CI passes, this workflow packs the
+# minified hub + satellites and publishes GitHub release v<hub version> with the zips attached.
+# Every commit bumps the version (AGENTS.md), so a merge normally means a new version; when the tag
+# v<version> already exists nothing is released (the version was not bumped).
+# Run by hand: Actions → Release → Run workflow (master only), e.g. to retry a failed release.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    # Windows like CI and the dev machine (the build and pack scripts are only exercised there).
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0 # tags + history for the release notes
+
+      - name: Version
+        id: v
+        run: |
+          v=$(node -e "process.stdout.write(require('./packages/hub/manifest.json').version)")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null || gh release view "v$v" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::v$v is already released: nothing to do (was the version bumped?)"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.exists != 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        if: steps.v.outputs.exists != 'true'
+        run: npm ci
+
+      - name: Pack (minified hub + satellites, no source maps)
+        if: steps.v.outputs.exists != 'true'
+        env:
+          PACK_OUT: ${{ runner.temp }}/pack
+        run: npm run pack
+
+      - name: Release notes
+        if: steps.v.outputs.exists != 'true'
+        run: node scripts/release-notes.mjs --to "$SHA" > "$RUNNER_TEMP/notes.md"
+
+      - name: Publish release
+        if: steps.v.outputs.exists != 'true'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          t=$(cygpath -u "$RUNNER_TEMP") # glob on a POSIX path (Git Bash on Windows)
+          zips=("$t"/pack/*.zip)
+          [ -e "${zips[0]}" ] || { echo "::error::no zip in $t/pack"; exit 1; }
+          gh release create "v$v" --target "$SHA" --title "Lens Hub v$v" --notes-file "$t/notes.md" "${zips[@]}"
+          echo "::notice::released v$v: $(for z in "${zips[@]}"; do basename "$z"; done | tr '\n' ' ')"
