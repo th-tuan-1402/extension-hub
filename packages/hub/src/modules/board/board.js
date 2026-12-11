@@ -667,7 +667,9 @@ $("vp").addEventListener("drop", async (e) => {
 
 async function search() {
   const q = $("q").value;
+  const n = (search.seq = (search.seq ?? 0) + 1);
   const list = await bg("search", { q, limit: 60, types: st.type ? [st.type] : null }).catch(() => []);
+  if (n !== search.seq) return; // a later query is on its way
   const on = new Set(st.items.map((it) => refKey(pinRef(it.pin))));
   $("results").replaceChildren(
     ...(list.length
@@ -762,7 +764,7 @@ $("types").replaceChildren(
 );
 let qT = 0;
 $("q").addEventListener("input", () => (clearTimeout(qT), (qT = setTimeout(search, 160))));
-for (const t of TOOLS) t.header?.({ st, bg, h, box: $("tools"), toast });
+for (const t of TOOLS) t.header?.({ st, bg, h, box: $("tools"), toast, rectOf });
 
 // ---------- live updates ----------
 

@@ -3,6 +3,7 @@
 // with a per-tab trail to come back), and the string "held" across pages (cầm chỉ).
 import { LINKS, BOARDS, PINS, buildIndex, cardOf, isRef, otherEnd, pairKey, pinCard, pinRef, refKey, sameRef, scoreCard, shapeLink, linkPatch, snapOf } from "./model.js";
 import { freeSpot, sizeOf } from "./layout.js";
+import { aiMessages, parseAiPicks, relatedOf } from "./related.js";
 
 let hub = null;
 const store = (m, p) => hub.callModule("store", m, p);
@@ -316,6 +317,67 @@ async function openBoard({ boardId, pin } = {}, sender) {
   return true;
 }
 
+// ---------- related: suggestions (same tag, same saved word, same board) and AI picks ----------
+
+let pool = null; // Promise<{ cards, words, boardsOf }> — every card that can be suggested; dropped on writes
+const POOLED = new Set(["highlight.items", "highlight.pages", "vocab.items", "board.pins", "board.boards"]);
+
+function getPool() {
+  pool ??= (async () => {
+    const [items, pages, vocab, pins, bs] = await Promise.all(
+      ["highlight.items", "highlight.pages", "vocab.items", PINS, BOARDS].map((c) => store("list", { collection: c }).catch(() => [])),
+    );
+    const cards = [
+      ...items.map((r) => cardOf({ c: "highlight.items", id: r.id }, r)),
+      ...pages.filter((r) => r.bookmarked || r.note || r.tags?.length).map((r) => cardOf({ c: "highlight.pages", id: r.id }, r)),
+      ...vocab.map((r) => cardOf({ c: "vocab.items", id: r.id }, r)),
+      ...pins.filter((p) => !p.ref && p.kind !== "frame" && (p.text ?? "").trim()).map((p) => cardOf({ c: PINS, id: p.id }, p)),
+    ];
+    const title = new Map(bs.map((b) => [b.id, b.title]));
+    const boardsOf = new Map();
+    for (const p of pins) {
+      const t = title.get(p.key);
+      if (!t) continue;
+      const k = refKey(pinRef(p));
+      boardsOf.set(k, [...(boardsOf.get(k) ?? []), t]);
+    }
+    return { cards, words: vocab.map((r) => r.text).filter(Boolean), boardsOf };
+  })().catch((e) => {
+    pool = null;
+    throw e;
+  });
+  return pool;
+}
+
+async function related({ ref, limit = 5 } = {}) {
+  if (!isRef(ref)) return [];
+  const s = await hub.getSettings();
+  if (s.suggest === false) return [];
+  const [src, p, { by }] = await Promise.all([resolve(ref), getPool(), getIndex()]);
+  if (src.type === "missing") return [];
+  const skip = new Set([src.key]);
+  for (const l of by.get(src.key) ?? []) skip.add(refKey(otherEnd(l, src.key).ref));
+  return relatedOf(src, p.cards, { words: p.words, boardsOf: p.boardsOf, skip, limit }).map(({ card, why, kind }) => ({ card, why, kind }));
+}
+
+/** Ask the AI (highlight module's OpenAI-compatible endpoint) which cards relate to `ref`. */
+async function aiSuggest({ ref, boardId, max = 20 } = {}) {
+  if (!isRef(ref)) throw new Error("Thẻ không hợp lệ.");
+  const [src, p, { by }] = await Promise.all([resolve(ref), getPool(), getIndex()]);
+  const skip = new Set([src.key]);
+  for (const l of by.get(src.key) ?? []) skip.add(refKey(otherEnd(l, src.key).ref));
+  const cands = [];
+  const add = (c) => c && c.type !== "missing" && c.type !== "frame" && !skip.has(c.key) && cands.length < max && (skip.add(c.key), cands.push(c));
+  // the other cards of this board first, then the best plain suggestions, then the latest highlights / words
+  if (boardId) for (const { card } of await pinsOf({ boardId })) add(card);
+  for (const r of relatedOf(src, p.cards, { words: p.words, boardsOf: p.boardsOf, skip: new Set(skip), limit: 10 })) add(r.card);
+  for (const c of [...p.cards].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) add(c);
+  if (!cands.length) return [];
+  const s = await hub.getSettings();
+  const r = await hub.callModule("highlight", "aiChat", { messages: aiMessages(src, cands, { lang: s.aiLanguage || "Tiếng Việt" }), maxTokens: 700 });
+  return parseAiPicks(r?.text, cands).map(({ card, kind, reason }) => ({ card, kind, why: reason ? `✨ ${reason}` : "✨ AI gợi ý" }));
+}
+
 export default {
   init(h) {
     hub = h;
@@ -323,6 +385,7 @@ export default {
     globalThis.addEventListener?.("lh:store-changed", (e) => {
       const c = e.detail?.collection;
       if (c === LINKS || c == null) invalidate();
+      if (c == null || POOLED.has(c)) pool = null;
     });
     chrome.tabs.onUpdated.addListener((tabId, info) => {
       if (info.status !== "complete") return;
@@ -425,6 +488,8 @@ export default {
       return { board: { id: r.board.id, title: r.board.title }, pin: r.pin.id, created: r.created };
     },
 
+    related: (p) => related(p),
+    aiSuggest: (p) => aiSuggest(p),
     setStrings: ({ mode }) => hub.setSettings({ pageStrings: ["off", "faint", "hover"].includes(mode) ? mode : "faint" }).then(() => true),
   },
 };

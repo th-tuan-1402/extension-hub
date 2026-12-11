@@ -112,7 +112,9 @@ Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ si
 - **Ghi chú** (nhấp đúp chỗ trống, hoặc <kbd>N</kbd>) và **khung** gom nhóm (kéo khung thì thẻ bên trong đi theo).
 - **Nối**: kéo **đinh ghim đỏ** của thẻ sang thẻ khác; bấm sợi chỉ để đổi loại, nhãn, ghi chú, chiều mũi tên. Sợi chỉ trên bảng và trên trang web là một: nối ở đâu cũng hiện ở cả hai. Số đỏ <kbd>+n</kbd> trên thẻ = sợi chỉ ra ngoài bảng (cột phải: **Đưa lên bảng**).
 - Thẻ giữ **bản lưu** của nguồn: highlight bị xoá hay ảnh chụp chưa đồng bộ sang máy này vẫn còn đọc được.
-- Kéo nền để di chuyển, <kbd>Ctrl</kbd> + lăn chuột để thu phóng, <kbd>F</kbd> vừa khung, <kbd>Delete</kbd> bỏ thẻ / sợi chỉ đang chọn; xem dạng **Danh sách** (theo khung).
+- Kéo nền để di chuyển, <kbd>Ctrl</kbd> + lăn chuột để thu phóng, <kbd>F</kbd> vừa khung, <kbd>Delete</kbd> bỏ thẻ / sợi chỉ đang chọn; xem dạng **Danh sách** (theo khung) hoặc **Dòng thời gian** (theo ngày tạo của nguồn).
+- **Gợi ý liên quan**: popup sợi chỉ trên trang và cột phải của bảng gợi ý highlight / từ có **cùng thẻ** (#tag), **cùng từ đã lưu**, **cùng bảng** → **Nối hẳn**. Rê chuột lâu trên highlight chưa nối cũng hiện gợi ý (tắt được trong cài đặt). Nút **✨ AI gợi ý** (cột phải của bảng) hỏi AI đã cấu hình ở Highlight › AI tóm tắt: chọn mục liên quan, loại sợi chỉ và lý do.
+- **Xuất**: JSON Canvas (`.canvas`, mở bằng Obsidian…) hoặc Markdown.
 
 ### Sổ từ và ôn tập
 

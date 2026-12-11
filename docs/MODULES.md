@@ -177,7 +177,9 @@ All hub modules share one content script, so modules of the same frame can talk 
 to the sidebar items. Marks are `<lh-mark data-lh="<id>">` (text) and `img[data-lh="<id>"]` (images).
 Background: `hub.callModule("highlight", "openAndJump", { id, tabId?, newTab? })` opens the highlight's page (in `tabId`,
 or a new tab) and scrolls to it once that page anchors it (already open there → just scrolls) → `{ ok, tabId, waiting? }`.
-Used by `board` (strings between highlights, `packages/hub/src/modules/board/`).
+`hub.callModule("highlight", "aiChat", { messages, maxTokens? })` sends chat messages through the AI endpoint set up in
+Cài đặt › Highlight › AI tóm tắt (OpenAI-compatible) → `{ text, model }`; it throws when no AI is configured.
+Used by `board` (strings between highlights, AI-suggested strings, `packages/hub/src/modules/board/`).
 
 ## Annotation layers
 

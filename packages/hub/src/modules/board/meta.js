@@ -27,5 +27,6 @@ export default {
     trail: true, // thanh "quay lại" sau khi đi theo sợi chỉ
     maxPerMark: 6, // số dây vẽ tối đa cho một highlight
     disabledSites: [], // mẫu trang không vẽ sợi chỉ, vd "mail.google.com"
+    suggest: true, // gợi ý "liên quan khác" (cùng thẻ, cùng từ, cùng bảng) trong popup; rê lâu trên highlight chưa nối cũng hiện
   },
 };

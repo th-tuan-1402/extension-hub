@@ -246,6 +246,12 @@ export default {
       const { s } = await aiConfig();
       return chat(buildMessages(p, s));
     },
+    /** Generic chat for other modules (board: AI-suggested strings) through the endpoint set up here. → { text, model } */
+    async aiChat({ messages, maxTokens = 900 } = {}) {
+      if (!Array.isArray(messages) || !messages.length) throw new Error("Thiếu nội dung gửi AI.");
+      const clean = messages.slice(0, 20).map((m) => ({ role: ["system", "user", "assistant"].includes(m?.role) ? m.role : "user", content: String(m?.content ?? "").slice(0, 30000) }));
+      return chat(clean, { maxTokens: Math.min(Math.max(Number(maxTokens) || 900, 16), 4000) });
+    },
     async aiTest() {
       const t0 = Date.now();
       const r = await chat([{ role: "user", content: "Reply with the single word: OK" }], { maxTokens: 5 });

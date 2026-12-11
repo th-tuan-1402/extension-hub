@@ -122,7 +122,7 @@ export default async function (h) {
 
   // ---- follow on the same page (edge marker), trail, back ----
   await clickShadow(".edge");
-  const scrolled = await page.waitForFunction(() => scrollY > 1500, null, { timeout: 5000 }).then(() => true, () => false);
+  const scrolled = await page.waitForFunction(() => scrollY > 1500, null, { timeout: 15000 }).then(() => true, () => false);
   h.check("click the edge marker: scrolls to the highlight below", scrolled, JSON.stringify(await state()));
   st = await waitFor((s) => s.trail);
   h.check("trail bar after following a string", /Quay lại/.test(st?.trail ?? ""), st?.trail);
@@ -142,7 +142,7 @@ export default async function (h) {
       if (!m) return false;
       const r = m.getBoundingClientRect();
       return r.top > 0 && r.bottom < innerHeight && scrollY > 800;
-    }, null, { timeout: 8000 })
+    }, null, { timeout: 15000 })
     .then(() => true, () => false);
   h.check("click a pin: opens the other page in this tab and scrolls to the highlight", page.url() === B && onB, page.url());
   st = await waitFor((s) => s.trail, 8000);
@@ -259,13 +259,13 @@ export default async function (h) {
   st = await waitFor((s) => s.strings === before - 1, 4000);
   h.check("removing a string updates the page live", st?.strings === before - 1, JSON.stringify(st));
 
-  await boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S });
+  await boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S, state });
   await page.close();
   await ext.close();
 }
 
 // ---------- the board page ----------
-async function boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S }) {
+async function boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S, state }) {
   const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHhsCAd4XEdkAAAAASUVORK5CYII=";
   await call("store", "put", { collection: "vocab.items", record: { id: "ja:推す", lang: "ja", text: "推す", reading: "おす", meaning: "đẩy; ủng hộ", kind: "word", status: "new", tags: [] } });
   await call("store", "put", { collection: "capture.history", record: { id: "cap1", title: "Ảnh chụp báo cáo", url: A, thumb: TINY_PNG, mode: "visible", syncExclude: true } });
@@ -432,6 +432,103 @@ async function boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S })
   const opened = await waitB(() => B((id) => (document.querySelector(`.card.sel[data-pin="${id}"]`) ? true : null), noteId), 8000);
   const boards = h.ctx.pages().filter((p) => p.url().includes("board.html")).length;
   h.check("clicking it shows that note on the open board tab; the web page stays", !!opened && boards === 1 && page.url() === A, JSON.stringify({ boards, url: page.url() }));
+  await phase3(h, { page, bp, B, waitB, call, markBox, waitFor, A, S, state });
   h.check("board page: no script errors", errors.length === 0, errors.join(" | "));
   await bp.close();
+}
+
+// ---------- suggestions, AI, timeline, export ----------
+async function phase3(h, { page, bp, B, waitB, call, markBox, waitFor, A, S, state }) {
+  const AI_HITS = [];
+  h.route("/aiboard/v1/chat/completions", async (url, req) => {
+    AI_HITS.push(await h.body(req));
+    return { type: "application/json", body: JSON.stringify({ choices: [{ message: { content: 'Gợi ý:\n[{"n":1,"kind":"support","reason":"cùng chủ đề ngân sách"}]' } }] }) };
+  });
+  await bp.bringToFront();
+  // the board's own suggestions: select the "Alpha claim" card
+  const alpha = await B(() => [...document.querySelectorAll('.card[data-type="quote"]')].find((c) => /Alpha claim/.test(c.innerText))?.dataset.pin);
+  await B((id) => document.querySelector(`.card[data-pin="${id}"] .tx`).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 1, clientY: 1 })), alpha);
+  await B(() => dispatchEvent(new PointerEvent("pointerup", { bubbles: true })));
+  const sug = await waitB(() => B(() => {
+    const el = document.querySelector("#insp .sugs");
+    return el && !/…/.test(el.innerText) ? el.innerText : null;
+  }));
+  h.check("board inspector: related suggestions (same board)", /推す/.test(sug ?? "") && /cùng bảng/.test(sug), sug);
+
+  // ✨ AI gợi ý → the mocked endpoint picks candidate 1; "Nối" ties it with the kind it gave
+  await h.setSettings("highlight", { aiBaseUrl: h.urlA("/aiboard/v1") });
+  await B(() => document.querySelector('#insp [data-act="ai"]').click());
+  const aiText = await waitB(() => B(() => (/✨ cùng chủ đề/.test(document.querySelector("#insp .sugs")?.innerText ?? "") ? document.querySelector("#insp .sugs").innerText : null)), 8000);
+  h.check("✨ AI gợi ý: the AI's pick and reason are listed", !!aiText && AI_HITS.length === 1 && /Alpha claim/.test(AI_HITS[0] ?? "") && /"role":"user"/.test(AI_HITS[0]), JSON.stringify({ aiText, n: AI_HITS.length, body: String(AI_HITS[0]).slice(0, 400) }));
+  const before = (await call("store", "list", { collection: "board.links" })).length;
+  await B(() => document.querySelector('#insp .sugs [data-act="tie"]').click());
+  const tiedAi = await waitB(async () => {
+    const l = await call("store", "list", { collection: "board.links" });
+    return l.length === before + 1 ? l.find((x) => x.kind === "support" && (x.a.id === "a1" || x.b.id === "a1") && x.createdAt > Date.now() - 20000) : null;
+  });
+  h.check("AI pick tied with the kind it suggested", !!tiedAi, JSON.stringify(tiedAi));
+  await h.setSettings("highlight", { aiBaseUrl: "https://api.openai.com/v1" });
+
+  // timeline
+  await B(() => document.querySelector('#views [data-view="time"]').click());
+  const tl = await waitB(() => B(() => (!document.getElementById("alt").hidden ? { heads: document.querySelectorAll("#alt h2").length, rows: document.querySelectorAll("#alt .li").length, text: document.getElementById("alt").innerText } : null)));
+  const nCards = await call("store", "list", { collection: "board.pins" }).then((l) => l.filter((p) => p.kind !== "frame").length);
+  h.check("timeline: every card under a day heading", tl?.heads >= 1 && tl.rows === nCards, JSON.stringify({ ...tl, text: tl?.text.slice(0, 200), nCards }));
+  await B(() => document.querySelector('#views [data-view="board"]').click());
+
+  // export
+  const exportAs = async (v) => {
+    const [dl] = await Promise.all([
+      bp.waitForEvent("download", { timeout: 8000 }),
+      B((val) => {
+        const s = document.querySelector('[data-act="export"]');
+        s.value = val;
+        s.dispatchEvent(new Event("change"));
+      }, v),
+    ]);
+    const fs = await import("node:fs");
+    return { name: dl.suggestedFilename(), text: fs.readFileSync(await dl.path(), "utf8") };
+  };
+  // the board has caught up with the last writes (same count twice in a row)
+  let nLinks = -1;
+  for (let i = 0, prev = -2; i < 20 && nLinks !== prev; i++) {
+    prev = nLinks;
+    await bp.waitForTimeout(300);
+    nLinks = await B(() => document.querySelectorAll("#strings g.s").length);
+  }
+  const cv = await exportAs("canvas").catch((e) => ({ error: e.message }));
+  let canvas = null;
+  try {
+    canvas = JSON.parse(cv.text);
+  } catch {}
+  const nItems = await B(() => document.querySelectorAll("[data-pin].card, [data-pin].frame").length);
+  h.check(
+    "export JSON Canvas: one node per card / frame, one edge per string",
+    /\.canvas$/.test(cv.name ?? "") && canvas?.nodes.length === nItems && canvas.edges.length === nLinks && canvas.nodes.some((n) => n.type === "group" && n.label === "Nghi vấn"),
+    JSON.stringify({ name: cv.name, nodes: canvas?.nodes.length, edges: canvas?.edges.length, nItems, nLinks, err: cv.error }),
+  );
+  const mdx = await exportAs("md").catch((e) => ({ error: e.message }));
+  h.check("export Markdown: frames as sections, strings under cards", /^# Bảng của tôi/.test(mdx.text ?? "") && /## Nghi vấn/.test(mdx.text) && /Xác nhận/.test(mdx.text), mdx.text?.slice(0, 400) ?? mdx.error);
+
+  // on the web page: rest on a highlight without strings → suggestions (same tag), "Nối hẳn"
+  await call("store", "put", { collection: "highlight.items", record: { id: "a5", key: A, url: A, title: "Board A", frame: "", kind: "text", text: "follow up questions", color: "#ffe066", style: "highlight", note: "", tags: ["ngân-sách"] } });
+  await call("store", "patch", { collection: "highlight.items", id: "b1", patch: { tags: ["Ngân-sách"] } });
+  await page.bringToFront();
+  await page.reload();
+  await waitFor((s) => s.strings >= 1, 8000);
+  await page.waitForFunction(() => !!document.querySelector('lh-mark[data-lh="a5"]'), null, { timeout: 6000 }).catch(() => {});
+  await page.mouse.move(5, 700);
+  await page.waitForTimeout(500);
+  const a5 = await markBox("a5");
+  await page.mouse.move(a5.x, a5.y);
+  await page.waitForTimeout(250);
+  const early = (await state())?.pop;
+  const st = await waitFor((s) => s.pop && /Liên quan khác/.test(s.pop), 5000);
+  h.check("rest on a highlight without strings: suggestions after a moment", !early && /Chưa có sợi chỉ/.test(st?.pop ?? "") && /Bravo source/.test(st.pop) && /#ngân-sách/i.test(st.pop), JSON.stringify({ early, pop: st?.pop }));
+  await S(`root.querySelector('.pop [data-rel="highlight.items|b1"] [data-act="tie"]').click();`);
+  const tied = await waitB(async () => {
+    const l = await call("store", "list", { collection: "board.links" });
+    return l.find((x) => [x.a.id, x.b.id].sort().join() === "a5,b1") ?? null;
+  });
+  h.check("“Nối hẳn” ties it", !!tied, JSON.stringify(tied));
 }

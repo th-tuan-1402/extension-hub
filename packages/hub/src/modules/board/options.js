@@ -56,6 +56,11 @@ export default {
           ui.select(s.pageStrings ?? D.pageStrings, [["faint", "Luôn hiện mờ"], ["hover", "Chỉ khi rê chuột vào highlight"], ["off", "Tắt"]], (v) => save({ pageStrings: v })),
         ),
         ui.row("Bấm vào sợi chỉ thì", "Ctrl + bấm (hoặc bấm chuột giữa) luôn mở tab mới.", ui.select(s.openIn ?? D.openIn, [["same", "Đi trong tab hiện tại"], ["new", "Mở tab mới"]], (v) => save({ openIn: v }))),
+        ui.row(
+          "Gợi ý liên quan",
+          "Popup sợi chỉ kèm “liên quan khác”: highlight / từ có cùng thẻ (#tag), cùng từ đã lưu, cùng bảng. Rê chuột lâu trên highlight chưa nối cũng hiện gợi ý.",
+          ui.switch(s.suggest !== false, (v) => save({ suggest: v })),
+        ),
         ui.row("Thanh “Quay lại”", "Sau khi đi theo sợi chỉ, hiện thanh nhỏ ở đầu trang để quay về đoạn trước (giữ chuỗi A › B › C của tab).", ui.switch(s.trail !== false, (v) => save({ trail: v }))),
         ui.row("Số sợi chỉ tối đa mỗi highlight", "Vẽ trên trang; popup vẫn liệt kê đủ.", max),
         ui.row("Màu theo loại", null, legend),

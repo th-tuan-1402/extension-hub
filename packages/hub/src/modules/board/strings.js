@@ -12,6 +12,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const PIN_W = 180;
 const PIN_H = 26;
 const LEAVE_MS = 450;
+const DWELL_MS = 700; // rest on a highlight without strings this long → suggestions
 const TYPE_ICON = { quote: "❝", image: "▣", page: "▤", word: "あ", shot: "▣", note: "✎", frame: "▢", missing: "?" };
 
 const STYLE = `
@@ -152,6 +153,8 @@ export function createStrings(o) {
   let hot = null; // { src } | { pin: refKey }
   let hotLink = null;
   let leaveT = 0;
+  let dwellT = 0;
+  let dwellId = null;
   let raf = 0;
   let drag = null; // { src, x, y }
   let holding = null; // { ref, card }
@@ -392,7 +395,15 @@ export function createStrings(o) {
     const id = m?.dataset.lh;
     lastMark = id ?? null;
     if (id && data.has(id)) setHot({ src: id });
-    else if (hot) leaveSoon();
+    else {
+      if (hot && hot.src !== id) leaveSoon();
+      // resting on a highlight without strings: suggestions after a moment
+      if (id && o.related && hot?.src !== id && dwellId !== id) {
+        clearTimeout(dwellT);
+        dwellId = id;
+        dwellT = setTimeout(() => lastMark === id && !drag && dlg.hidden && setHot({ src: id }), DWELL_MS);
+      } else if (!id) dwellId = null;
+    }
   };
   const onScroll = () => schedule();
   const ro = new ResizeObserver(() => schedule());
@@ -437,7 +448,7 @@ export function createStrings(o) {
       const src = hot.src;
       const links = data.get(src) ?? [];
       pop.replaceChildren(
-        h("h3", {}, `🧵 ${links.length} sợi chỉ từ đoạn này`),
+        h("h3", {}, links.length ? `🧵 ${links.length} sợi chỉ từ đoạn này` : "🧵 Chưa có sợi chỉ"),
         ...links.map((l) => row(l, src)),
         h("div", { class: "relbox" }),
         h(
@@ -447,15 +458,24 @@ export function createStrings(o) {
           h("button", { class: "btn", type: "button", dataset: { act: "search" }, onclick: (e) => openSearch(src, { x: e.clientX, y: e.clientY }) }, "＋ Nối với…"),
         ),
       );
+      // shown at once when it has strings; a bare highlight (dwell) only when there is something to suggest
+      pop.hidden = !links.length;
+      if (links.length) placePop();
       if (o.related) {
         const rel = await o.related(src).catch(() => []);
-        if (popKey !== key || !rel?.length) return;
+        if (popKey !== key) return;
+        if (!rel?.length) {
+          if (!links.length) setHot(null);
+          return;
+        }
         pop.querySelector(".relbox")?.replaceChildren(
           h("div", { class: "sec" }, "Liên quan khác (gợi ý)"),
           ...rel.map((x) => relRow(x, src)),
         );
+        pop.hidden = false;
         placePop();
       }
+      return;
     } else {
       const fromList = [];
       for (const [src, links] of data) for (const l of links) if (l.other.key === hot.pin) fromList.push([l, src]);
@@ -635,8 +655,11 @@ export function createStrings(o) {
       closeDlg();
       if (r?.link) openChooser({ ...r.link, other: card }, at, r.created);
     };
+    let seq = 0;
     const run = async () => {
+      const n = ++seq;
       const list = await o.search(input.value, [{ c: HL, id: srcId }]).catch(() => []);
+      if (n !== seq) return; // a later query is on its way
       first = list[0] ?? null;
       res.replaceChildren(
         ...(list.length

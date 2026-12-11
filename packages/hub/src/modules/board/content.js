@@ -62,6 +62,7 @@ function start(ctx) {
       updateLink: (id, patch) => call("updateLink", { id, patch }),
       removeLink: (id) => call("removeLink", { id }),
       search: (q, exclude) => call("search", { q, exclude, limit: 12 }),
+      related: (srcId) => (settings.suggest === false ? Promise.resolve([]) : call("related", { ref: hl(srcId), limit: 4 })),
       back: () => call("back"),
       clearTrail: () => call("clearTrail"),
       react: (r) => ctx.pig.react(r),
@@ -74,7 +75,8 @@ function start(ctx) {
     const ids = stringsOn() ? page.ids : [];
     const res = ids.length ? await call("pageLinks", { ids }).catch(() => ({})) : {};
     const map = new Map(Object.entries(res ?? {}).filter(([, l]) => l?.length));
-    if (map.size) overlay().setData(map);
+    // highlights without strings still get the overlay when suggestions are on (rest on one → "related")
+    if (map.size || (ids.length && settings.suggest !== false)) overlay().setData(map);
     else strings?.setData(map);
   }
   const refreshSoon = (ms = 120) => {
