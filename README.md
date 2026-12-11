@@ -23,7 +23,7 @@
 | | Phiên âm IPA | IPA tiếng Anh (Mỹ), ~126 nghìn từ offline (CMUdict), tra online khi thiếu, nút nghe. |
 | **Trên trang** | Chú thích | Nhiều lớp chú thích theo ngôn ngữ của từng đoạn: furigana (hiragana / katakana / romaji, tô màu cấp JLPT), Hán Việt, IPA, nghĩa (lấy từ sổ từ hoặc dịch máy, có thể thay từ gốc bằng nghĩa). Chạy cả trong iframe và shadow DOM. |
 | | Highlight | Tô sáng, ghi chú, tag, bookmark trang, sidebar, thư viện, xuất Markdown / file, tóm tắt trang bằng AI (máy chủ OpenAI-compatible). |
-| | Sợi chỉ | Nối highlight với highlight (cùng trang hoặc trang khác), trang, từ vựng, ghi chú bằng sợi chỉ đỏ: sợi chỉ hiện mờ ngay trên trang web, rê chuột thì rõ lên kèm popup đầu kia, bấm để đi tới (có thanh “quay lại”). |
+| | Sợi chỉ & bảng | Nối highlight với highlight (cùng trang hoặc trang khác), trang, từ vựng, ghi chú bằng sợi chỉ đỏ: sợi chỉ hiện mờ ngay trên trang web, rê chuột thì rõ lên kèm popup đầu kia, bấm để đi tới (có thanh “quay lại”). Bảng ghim nền bần: thẻ highlight, ảnh, từ, ảnh chụp, ghi chú, khung. |
 | | Chụp màn hình | Vùng nhìn, cả trang, vùng chọn, một phần tử; trình chỉnh sửa (cắt, chú thích); tải PNG / JPG / PDF; lịch sử ảnh. |
 | | Ảnh → link | Kéo ảnh thả vào chú heo → link tự vào clipboard. Mặc định base64 (không cần cài đặt, không công khai); thêm nguồn upload (Catbox, ImgBB — nhiều key, máy chủ riêng / API bất kỳ, nhập file .sxcu của ShareX) và kéo thả để đổi thứ tự. |
 | **Học** | Sổ từ | Lưu từ / cụm từ kèm câu và trang gặp; gạch chân khi gặp lại; tự thu thập theo luật URL; xuất CSV, gửi sang Anki (AnkiConnect). |
@@ -105,6 +105,14 @@ Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ si
 - **Nối cùng trang**: rê chuột vào highlight, kéo **núm tròn đỏ** sang highlight khác (thả ra chỗ trống để tìm **Nối với…**).
 - **Nối khác trang**: nút 🧵 trên thanh highlight (hoặc **Cầm chỉ** trong popup) → sang trang khác → bấm highlight cần nối. <kbd>Esc</kbd> để buông.
 - Bật / tắt: nút **Sợi chỉ** trong menu nổi hoặc <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>; chế độ “chỉ khi rê chuột”, trang không hiện: Cài đặt › Trên trang › **Sợi chỉ & bảng**.
+
+**Bảng ghim** (nút **Bảng** trong menu nổi, hoặc Cài đặt › Sợi chỉ & bảng › Mở bảng): mỗi bảng là một vụ / chủ đề trên nền bần.
+
+- **Ghim lên bảng**: nút ghim trên thanh highlight hoặc <kbd>Alt</kbd>+<kbd>B</kbd> (đoạn đang chọn / highlight đang rê chuột) → vào bảng đang mở. Trong bảng: cột **＋ Thêm thẻ** tìm highlight, ảnh, trang đã lưu, từ vựng, ảnh chụp → bấm ＋ hoặc kéo thả vào bảng.
+- **Ghi chú** (nhấp đúp chỗ trống, hoặc <kbd>N</kbd>) và **khung** gom nhóm (kéo khung thì thẻ bên trong đi theo).
+- **Nối**: kéo **đinh ghim đỏ** của thẻ sang thẻ khác; bấm sợi chỉ để đổi loại, nhãn, ghi chú, chiều mũi tên. Sợi chỉ trên bảng và trên trang web là một: nối ở đâu cũng hiện ở cả hai. Số đỏ <kbd>+n</kbd> trên thẻ = sợi chỉ ra ngoài bảng (cột phải: **Đưa lên bảng**).
+- Thẻ giữ **bản lưu** của nguồn: highlight bị xoá hay ảnh chụp chưa đồng bộ sang máy này vẫn còn đọc được.
+- Kéo nền để di chuyển, <kbd>Ctrl</kbd> + lăn chuột để thu phóng, <kbd>F</kbd> vừa khung, <kbd>Delete</kbd> bỏ thẻ / sợi chỉ đang chọn; xem dạng **Danh sách** (theo khung).
 
 ### Sổ từ và ôn tập
 

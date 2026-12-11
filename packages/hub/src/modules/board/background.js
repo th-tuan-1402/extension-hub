@@ -1,7 +1,8 @@
 // Service-worker side of the board module: the string index (refKey → links, rebuilt when board.links changes),
 // card resolution (what a string end shows), connecting / editing strings, following a string (open the other end,
 // with a per-tab trail to come back), and the string "held" across pages (cầm chỉ).
-import { LINKS, SOURCES, buildIndex, cardOf, isRef, otherEnd, pairKey, refKey, sameRef, scoreCard, shapeLink, linkPatch } from "./model.js";
+import { LINKS, BOARDS, PINS, buildIndex, cardOf, isRef, otherEnd, pairKey, pinCard, pinRef, refKey, sameRef, scoreCard, shapeLink, linkPatch, snapOf } from "./model.js";
+import { freeSpot, sizeOf } from "./layout.js";
 
 let hub = null;
 const store = (m, p) => hub.callModule("store", m, p);
@@ -89,6 +90,11 @@ async function go(ref, { tabId, newTab }) {
     if (r?.ok) return { ok: true, tabId: r.tabId, waiting: !!r.waiting, same: !r.waiting && r.tabId === tabId };
   }
   const card = await resolve(ref);
+  if ((card.type === "note" || card.type === "frame") && card.boardId) {
+    // a note lives on its board: show it there (the board tab is reused), the web page stays
+    await openBoard({ boardId: card.boardId, pin: ref.id }, tabId ? { tab: await chrome.tabs.get(tabId).catch(() => null) } : null);
+    return { ok: true, board: true };
+  }
   const url = urlOf(card);
   if (!url) return { ok: false, reason: card.type === "missing" ? "missing" : "nowhere" };
   const tab = await navigate(url, { tabId, newTab });
@@ -131,7 +137,7 @@ async function follow({ ref, from, newTab = false } = {}, sender) {
   if (keep && !inNew) await setTrail(tabId, { entries, show: true });
   const res = await go(ref, { tabId, newTab: inNew });
   if (!keep) return res;
-  if (!res.ok) {
+  if (!res.ok || res.board) {
     if (!inNew) await setTrail(tabId, prev.entries.length ? prev : null);
   } else if (res.same) {
     await setTrail(tabId, { entries, show: false });
@@ -168,25 +174,146 @@ async function setThread(t) {
 
 // ---------- search (connect with… / add to a board) ----------
 
-const SEARCHED = ["highlight.items", "highlight.pages", "vocab.items", "board.pins"];
+const SEARCHED = ["highlight.items", "highlight.pages", "vocab.items", "capture.history", "board.pins"];
 
 async function search({ q = "", limit = 20, exclude = [], types } = {}) {
   const skip = new Set(exclude.map(refKey));
-  const cols = SEARCHED.filter((c) => !types || types.includes(SOURCES[c]) || (c === "highlight.items" && types.includes("image")));
   const out = [];
-  for (const c of cols) {
+  for (const c of SEARCHED) {
     const list = await store("list", { collection: c }).catch(() => []);
     for (const rec of list) {
       if (c === "highlight.pages" && !rec.bookmarked && !rec.note && !rec.tags?.length) continue; // pages are only worth it when kept
-      if (c === "board.pins" && rec.ref) continue; // a card of a source: the source itself is listed
+      if (c === "board.pins" && (rec.ref || rec.kind === "frame")) continue; // a card of a source: the source itself is listed
       const card = cardOf({ c, id: rec.id }, rec);
-      if (skip.has(card.key)) continue;
+      if (skip.has(card.key) || (types && !types.includes(card.type))) continue;
       const score = scoreCard(card, q);
       if (score) out.push({ card, score, at: rec.updatedAt ?? 0 });
     }
   }
   out.sort((a, b) => b.score - a.score || b.at - a.at);
   return out.slice(0, limit).map((x) => x.card);
+}
+
+// ---------- boards & pins ----------
+
+const ACTIVE = "board:active"; // chrome.storage.local: id of the board pins go to (per device)
+const BOARD_PAGE = "modules/board/board.html";
+
+async function boards() {
+  const [list, pins] = await Promise.all([store("list", { collection: BOARDS }), store("list", { collection: PINS })]);
+  const n = {};
+  for (const p of pins) n[p.key] = (n[p.key] ?? 0) + 1;
+  return list.sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0)).map((b) => ({ ...b, pins: n[b.id] ?? 0 }));
+}
+
+async function createBoard({ title } = {}) {
+  const b = await store("put", { collection: BOARDS, record: { title: String(title ?? "").trim().slice(0, 120) || "Bảng mới", note: "", bg: "cork", order: Date.now() } });
+  await chrome.storage.local.set({ [ACTIVE]: b.id });
+  return b;
+}
+
+/** The board pins go to: the one chosen on this device, else the first, else a new one. */
+async function activeBoard() {
+  const id = (await chrome.storage.local.get(ACTIVE))[ACTIVE];
+  const list = await boards();
+  const b = list.find((x) => x.id === id) ?? list[0];
+  if (b) {
+    if (b.id !== id) await chrome.storage.local.set({ [ACTIVE]: b.id });
+    return b;
+  }
+  return createBoard({ title: "Bảng của tôi" });
+}
+
+const rectOfPin = (p) => ({ x: p.x ?? 0, y: p.y ?? 0, w: p.w || sizeOf("quote").w, h: p.h || 150 });
+
+/** Put a card on a board (once per source): ref → a source card; no ref → a free note / frame. → { pin, created } */
+async function pinTo({ boardId, ref, kind, text = "", x, y, w, h, color, near, cols } = {}) {
+  const board = boardId ? await store("get", { collection: BOARDS, id: boardId }) : await activeBoard();
+  if (!board) throw new Error("Bảng không còn.");
+  const pins = await store("list", { collection: PINS, key: board.id });
+  if (ref) {
+    if (!isRef(ref) || ref.c === PINS) throw new Error("Không ghim được thứ này.");
+    const dup = pins.find((p) => sameRef(p.ref, ref));
+    if (dup) return { pin: dup, board, created: false };
+  }
+  const card = ref ? await resolve(ref) : null;
+  const k = ref ? "card" : kind === "frame" ? "frame" : "note";
+  const size = sizeOf(ref ? card.type : k);
+  const pw = w ?? size.w;
+  const ph = h ?? size.h;
+  let at = x != null && y != null ? { x: Math.round(x), y: Math.round(y) } : null;
+  if (!at) {
+    const obstacles = pins.filter((p) => p.kind !== "frame").map(rectOfPin);
+    let start = near ?? { x: 40, y: 40 };
+    if (!near && obstacles.length) start = { x: 40, y: Math.max(...obstacles.map((r) => r.y)) }; // below the lowest row
+    at = freeSpot(obstacles, { w: pw, h: ph }, start, cols ?? 6);
+  }
+  const rec = { key: board.id, kind: k, x: at.x, y: at.y, w: pw, h: ph };
+  if (ref) {
+    rec.ref = { c: ref.c, id: ref.id };
+    rec.snap = snapOf(card);
+  } else {
+    rec.text = String(text ?? "").slice(0, 4000);
+    rec.color = color ?? (k === "note" ? "#fff3a3" : "");
+  }
+  const pin = await store("put", { collection: PINS, record: rec });
+  return { pin, board, created: true };
+}
+
+/** Cards of a board with what they show. */
+async function pinsOf({ boardId }) {
+  const pins = await store("list", { collection: PINS, key: boardId });
+  return Promise.all(
+    pins.map(async (p) => {
+      const live = p.ref ? await resolve(p.ref) : cardOf({ c: PINS, id: p.id }, p);
+      return { pin: p, card: pinCard(p, live) };
+    }),
+  );
+}
+
+/** Strings between cards of a board, and per card the strings that leave the board. */
+async function boardLinks({ boardId }) {
+  const pins = await store("list", { collection: PINS, key: boardId });
+  const on = new Map(pins.map((p) => [refKey(pinRef(p)), p.id]));
+  const { by } = await getIndex();
+  const inside = new Map();
+  const outside = {};
+  for (const [k, pinId] of on) {
+    for (const l of by.get(k) ?? []) {
+      const o = otherEnd(l, k);
+      const otherPin = on.get(refKey(o.ref));
+      if (otherPin) inside.set(l.id, { ...l, pa: on.get(refKey(l.a)), pb: on.get(refKey(l.b)) });
+      else (outside[pinId] ??= []).push(l.id);
+    }
+  }
+  return { links: [...inside.values()], outside };
+}
+
+/** Tombstones for a pin, and for the strings of a free note / frame (they die with it). */
+async function unpin({ id }) {
+  const p = await store("get", { collection: PINS, id });
+  if (!p) return false;
+  await store("remove", { collection: PINS, id });
+  if (!p.ref) {
+    const { by } = await getIndex();
+    for (const l of by.get(refKey({ c: PINS, id })) ?? []) await store("remove", { collection: LINKS, id: l.id });
+    invalidate();
+  }
+  return true;
+}
+
+async function openBoard({ boardId, pin } = {}, sender) {
+  const id = boardId ?? (await activeBoard()).id;
+  const url = chrome.runtime.getURL(`${BOARD_PAGE}#b=${encodeURIComponent(id)}${pin ? `&pin=${encodeURIComponent(pin)}` : ""}`);
+  const page = chrome.runtime.getURL(BOARD_PAGE);
+  const open = (await chrome.tabs.query({})).find((t) => t.url?.startsWith(page));
+  if (open) {
+    await chrome.tabs.update(open.id, { url, active: true });
+    await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+    return true;
+  }
+  await chrome.tabs.create({ url, ...(sender?.tab ? { index: sender.tab.index + 1 } : {}) });
+  return true;
 }
 
 export default {
@@ -254,6 +381,48 @@ export default {
       const r = await connect({ a: t.ref, b: ref, kind });
       await setThread(null);
       return r;
+    },
+
+    // ---- boards (the board page, and "pin" from web pages) ----
+    boards: () => boards(),
+    createBoard: (p) => createBoard(p),
+    async updateBoard({ id, patch = {} }) {
+      const out = {};
+      if ("title" in patch) out.title = String(patch.title ?? "").trim().slice(0, 120) || "Bảng";
+      if ("note" in patch) out.note = String(patch.note ?? "").slice(0, 4000);
+      if ("bg" in patch) out.bg = ["cork", "plain", "dark"].includes(patch.bg) ? patch.bg : "cork";
+      return store("patch", { collection: BOARDS, id, patch: out });
+    },
+    async removeBoard({ id }) {
+      for (const p of await store("list", { collection: PINS, key: id })) await unpin({ id: p.id });
+      await store("remove", { collection: BOARDS, id });
+      const cur = (await chrome.storage.local.get(ACTIVE))[ACTIVE];
+      if (cur === id) await chrome.storage.local.remove(ACTIVE);
+      return true;
+    },
+    activeBoard: () => activeBoard(),
+    setActive: ({ id }) => chrome.storage.local.set({ [ACTIVE]: id }).then(() => true),
+    pins: (p) => pinsOf(p),
+    boardLinks: (p) => boardLinks(p),
+    pin: (p) => pinTo(p),
+    async updatePin({ id, patch = {} }) {
+      const out = {};
+      for (const k of ["x", "y", "w", "h"]) if (k in patch && Number.isFinite(Number(patch[k]))) out[k] = Math.round(Number(patch[k]));
+      if ("text" in patch) out.text = String(patch.text ?? "").slice(0, 4000);
+      if ("color" in patch) out.color = String(patch.color ?? "").slice(0, 20);
+      return store("patch", { collection: PINS, id, patch: out });
+    },
+    /** Several cards moved at once (a frame with its cards): one write each, positions only. */
+    async movePins({ moves = [] }) {
+      for (const m of moves) if (m?.id && Number.isFinite(m.x) && Number.isFinite(m.y)) await store("patch", { collection: PINS, id: m.id, patch: { x: Math.round(m.x), y: Math.round(m.y) } });
+      return true;
+    },
+    unpin: (p) => unpin(p),
+    openBoard: (p, sender) => openBoard(p, sender),
+    /** From a web page: pin a highlight to the active board. → { board: { id, title }, created } */
+    async pinToActive({ ref }) {
+      const r = await pinTo({ ref });
+      return { board: { id: r.board.id, title: r.board.title }, pin: r.pin.id, created: r.created };
     },
 
     setStrings: ({ mode }) => hub.setSettings({ pageStrings: ["off", "faint", "hover"].includes(mode) ? mode : "faint" }).then(() => true),

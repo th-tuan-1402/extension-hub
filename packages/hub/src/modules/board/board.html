@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bảng – Lens Hub</title>
+    <link rel="stylesheet" href="board.css" />
+  </head>
+  <body>
+    <header class="top">
+      <button id="drawerBtn" class="btn" type="button" aria-pressed="true" title="Thêm thẻ từ highlight, trang, từ vựng, ảnh chụp">＋ Thêm thẻ</button>
+      <select id="boardSel" aria-label="Bảng"></select>
+      <button id="newBoard" class="btn" type="button" title="Tạo bảng mới">Bảng mới</button>
+      <span class="sep"></span>
+      <div class="seg" role="group" aria-label="Cách xem" id="views"></div>
+      <span class="sep"></span>
+      <button id="addNote" class="btn" type="button" title="Ghi chú mới (N)">✎ Ghi chú</button>
+      <button id="addFrame" class="btn" type="button" title="Khung gom nhóm">▢ Khung</button>
+      <span class="grow"></span>
+      <span id="tools"></span>
+      <div class="zoom" role="group" aria-label="Thu phóng">
+        <button id="zoomOut" class="btn" type="button" title="Thu nhỏ (Ctrl + lăn chuột)">−</button>
+        <span id="zoomVal" class="muted">100%</span>
+        <button id="zoomIn" class="btn" type="button" title="Phóng to">＋</button>
+        <button id="fitBtn" class="btn" type="button" title="Vừa khung (F)">Vừa khung</button>
+      </div>
+    </header>
+    <div class="layout">
+      <aside id="drawer" class="drawer" aria-label="Thêm thẻ">
+        <input id="q" type="search" placeholder="Tìm highlight, trang, từ, ảnh chụp, ghi chú…" aria-label="Tìm" />
+        <div id="types" class="chips"></div>
+        <p class="hint">Bấm ＋ để đưa lên bảng, hoặc kéo thả vào bảng.</p>
+        <div id="results" class="results"></div>
+      </aside>
+      <main id="vp" class="vp cork" tabindex="0" aria-label="Bảng">
+        <div id="world" class="world">
+          <div id="frames" class="layer"></div>
+          <svg id="strings" class="strings" width="1" height="1" aria-hidden="true"><path id="temp" class="temp" d="" /></svg>
+          <div id="labels" class="layer"></div>
+          <div id="cards" class="layer"></div>
+        </div>
+        <div id="empty" class="empty" hidden>
+          <h2>Bảng trống</h2>
+          <p>Thêm thẻ ở cột trái (highlight, trang, từ vựng, ảnh chụp), nhấp đúp vào bảng để viết ghi chú,<br />kéo đinh ghim đỏ trên thẻ sang thẻ khác để nối sợi chỉ.</p>
+        </div>
+      </main>
+      <div id="alt" class="alt" hidden></div>
+      <aside id="insp" class="insp" aria-label="Chi tiết"></aside>
+    </div>
+    <p id="toast" class="toast" aria-live="polite"></p>
+    <script src="board.js"></script>
+  </body>
+</html>

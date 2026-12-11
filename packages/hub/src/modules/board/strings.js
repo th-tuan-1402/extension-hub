@@ -92,7 +92,8 @@ textarea { resize: vertical; min-height: 54px; }
 .trail .back { border: 0; background: #d12f2f; color: #fff; border-radius: 999px; padding: 3px 12px; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .trail .crumbs { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .trail .x { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 6px; font-size: 14px; }
-.toast { position: fixed; right: 16px; bottom: 16px; background: #1f1f1f; color: #fff; padding: 8px 14px; border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
+.toast { position: fixed; right: 16px; bottom: 16px; background: #1f1f1f; color: #fff; padding: 8px 14px; border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / .3); pointer-events: auto; display: flex; align-items: center; }
+.toast .btn { background: #fff2; border-color: #fff4; color: #fff; }
 `;
 
 const els = (id) => document.querySelectorAll(`lh-mark[data-lh="${CSS.escape(id)}"],img[data-lh="${CSS.escape(id)}"]`);
@@ -693,11 +694,18 @@ export function createStrings(o) {
   }
 
   let toastEl = null;
-  function toast(text) {
+  /** A short message (bottom right); `action` = { label, run } adds a button. */
+  function toast(text, action) {
     toastEl?.remove();
-    toastEl = h("div", { class: "toast", role: "status" }, text);
-    wrap.append(toastEl);
-    setTimeout(() => toastEl?.remove(), 2600);
+    const el = h(
+      "div",
+      { class: "toast", role: "status" },
+      text,
+      action ? h("button", { class: "btn", type: "button", style: { marginLeft: "10px", pointerEvents: "auto" }, onclick: () => (action.run(), el.remove()) }, action.label) : null,
+    );
+    toastEl = el;
+    wrap.append(el);
+    setTimeout(() => el.remove(), action ? 6000 : 2600);
   }
 
   return {

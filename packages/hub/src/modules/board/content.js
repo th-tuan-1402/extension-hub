@@ -5,7 +5,7 @@
 // (state / create from the selection), lens-hub:hl-action (a toolbar / sidebar button of ours).
 import { createStrings } from "./strings.js";
 import { matchesKey } from "./model.js";
-import { ICON_THREAD } from "./meta.js";
+import { ICON_BOARD, ICON_THREAD } from "./meta.js";
 
 const EV_RENDERED = "lens-hub:hl-rendered";
 const EV_REQUEST = "lens-hub:hl-request";
@@ -106,7 +106,19 @@ function start(ctx) {
     const d = e.detail;
     if (d?.module !== "board" || !d.rec?.id) return;
     if (d.act === "thread") call("hold", { ref: hl(d.rec.id) }).catch(() => {});
+    if (d.act === "pin") pin(d.rec.id);
   };
+
+  /** Pin a highlight to the active board (toast with a way to open it). */
+  async function pin(id) {
+    const r = await call("pinToActive", { ref: hl(id) }).catch((e) => ({ error: e.message }));
+    if (r?.error) return overlay().toast(r.error);
+    ctx.pig.react({ bubble: "done", ttl: 1200 });
+    overlay().toast(r.created ? `Đã ghim vào bảng “${r.board.title}”` : `Đã có trên bảng “${r.board.title}”`, {
+      label: "Mở bảng",
+      run: () => call("openBoard", { boardId: r.board.id, pin: r.pin }),
+    });
+  }
 
   // ---------- holding a string: the next highlight clicked (any frame, any tab) is the other end ----------
 
@@ -162,6 +174,11 @@ function start(ctx) {
     if (id) await call("hold", { ref: hl(id) });
   };
   ctx.shortcuts.on("thread", () => holdFromSelection().catch(() => {}));
+  ctx.shortcuts.on("pin", async () => {
+    const id = strings?.hotSrc() ?? (await hlRequest("create", {}, 5000))?.id;
+    if (id) pin(id);
+  });
+  ctx.shortcuts.on("board", () => call("openBoard").catch(() => {}));
 
   if (ctx.isTop) {
     ctx.onMessage("trail", ({ entries } = {}) => {
@@ -180,6 +197,7 @@ function start(ctx) {
       set: (on) => toggle(on),
     });
     ctx.shortcuts.on("strings", () => toggle(settings.pageStrings === "off"));
+    ctx.menu.add({ id: "board", label: "Bảng (nối các ghi chú bằng sợi chỉ)", short: "Bảng", icon: ICON_BOARD, type: "action", order: 45, run: () => call("openBoard") });
     // highlight may have booted before us: ask what it shows now
     hlRequest("state", {}, 400).then((st) => st && onRendered({ detail: st }));
   }

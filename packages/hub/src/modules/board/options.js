@@ -70,6 +70,14 @@ export default {
         ),
         stats,
       ),
+      ui.card(
+        "Bảng",
+        ui.row(
+          "Bảng ghim",
+          "Mỗi bảng là một vụ / chủ đề: thẻ highlight, trang, từ vựng, ảnh chụp, ghi chú và khung, nối bằng sợi chỉ. Ghim từ trang web: nút ghim trên thanh highlight hoặc Alt+B.",
+          h("button", { class: "btn", type: "button", dataset: { act: "openBoard" }, onclick: () => api.call("openBoard") }, "Mở bảng"),
+        ),
+      ),
       ui.card("Trang không hiện sợi chỉ", h("p", { class: "hint" }, "Mỗi dòng một mẫu, * là ký tự đại diện (vd notion.so/*)."), sites),
     );
   },

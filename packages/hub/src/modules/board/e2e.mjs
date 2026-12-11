@@ -258,6 +258,180 @@ export default async function (h) {
   await call("board", "removeLink", { id: one.id });
   st = await waitFor((s) => s.strings === before - 1, 4000);
   h.check("removing a string updates the page live", st?.strings === before - 1, JSON.stringify(st));
+
+  await boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S });
   await page.close();
   await ext.close();
+}
+
+// ---------- the board page ----------
+async function boardPage(h, { page, call, markBox, waitFor, A, clickShadow, S }) {
+  const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHhsCAd4XEdkAAAAASUVORK5CYII=";
+  await call("store", "put", { collection: "vocab.items", record: { id: "ja:推す", lang: "ja", text: "推す", reading: "おす", meaning: "đẩy; ủng hộ", kind: "word", status: "new", tags: [] } });
+  await call("store", "put", { collection: "capture.history", record: { id: "cap1", title: "Ảnh chụp báo cáo", url: A, thumb: TINY_PNG, mode: "visible", syncExclude: true } });
+
+  // pin from the web page (highlight toolbar button)
+  await page.goto(A);
+  await waitFor((s) => s.strings >= 1, 8000);
+  await page.mouse.move(5, 700);
+  await page.waitForTimeout(600);
+  const a1 = await markBox("a1");
+  await page.mouse.click(a1.x, a1.y);
+  await page.waitForTimeout(200);
+  const pinned = await page.evaluate(() => {
+    const b = document.querySelector("lens-hub-hl-toolbar")?.shadowRoot?.querySelector('.bar [data-act="pin"]');
+    b?.click();
+    return !!b;
+  });
+  await page.waitForTimeout(600);
+  const toastText = await S(`return root?.querySelector(".toast")?.innerText ?? null;`);
+  h.check("highlight toolbar: pin to the board, toast offers to open it", pinned && /Đã ghim vào bảng/.test(toastText ?? "") && /Mở bảng/.test(toastText), toastText);
+
+  const bp = await h.ctx.newPage();
+  await bp.bringToFront();
+  await bp.goto(`chrome-extension://${h.extId}/modules/board/board.html`);
+  const errors = [];
+  bp.on("pageerror", (e) => errors.push(e.message));
+  const B = (fn, arg) => bp.evaluate(fn, arg);
+  const cards = () => B(() => [...document.querySelectorAll(".card[data-pin]")].map((c) => ({ id: c.dataset.pin, type: c.dataset.type, text: c.innerText.replace(/\s+/g, " ").trim() })));
+  const waitB = async (pred, ms = 6000) => {
+    const t0 = Date.now();
+    let v;
+    while (Date.now() - t0 < ms) {
+      v = await pred().catch(() => null);
+      if (v) return v;
+      await bp.waitForTimeout(150);
+    }
+    return v;
+  };
+  let cs = await waitB(async () => ((await cards()).length === 1 ? await cards() : null));
+  h.check("board page: the pinned highlight is a card", cs?.[0]?.type === "quote" && /Alpha claim/.test(cs[0].text), JSON.stringify(cs));
+  const boardTitle = await B(() => document.getElementById("boardSel").selectedOptions[0]?.textContent);
+  h.check("board page: a first board was made for us", /Bảng của tôi/.test(boardTitle ?? ""), boardTitle);
+
+  // drawer: search + add
+  const addFromDrawer = async (q, type) => {
+    if (type != null) await B((t) => document.querySelector(`#types [data-type="${t}"]`).click(), type);
+    await B((v) => {
+      const i = document.getElementById("q");
+      i.value = v;
+      i.dispatchEvent(new Event("input"));
+    }, q);
+    await bp.waitForTimeout(500);
+    return B(() => {
+      const r = document.querySelector("#results .res:not(.on) .add");
+      r?.click();
+      return !!r;
+    });
+  };
+  await addFromDrawer("Bravo", "");
+  await addFromDrawer("推す", "word");
+  await addFromDrawer("", "shot");
+  cs = await waitB(async () => ((await cards()).length === 4 ? await cards() : null));
+  const types = (cs ?? []).map((c) => c.type).sort().join();
+  h.check("drawer adds a highlight, a word and a screenshot", types === "quote,quote,shot,word", JSON.stringify(cs));
+  const imgOk = await B(() => !!document.querySelector('.card[data-type="shot"] img')?.complete);
+  h.check("screenshot card shows its picture", imgOk);
+  const wordCard = cs?.find((c) => c.type === "word");
+  h.check("word card: word, reading, meaning", /推す/.test(wordCard?.text ?? "") && /おす/.test(wordCard.text) && /đẩy/.test(wordCard.text), wordCard?.text);
+  const strings1 = await B(() => document.querySelectorAll("#strings g.s").length);
+  h.check("a string between two cards already tied on the web shows on the board", strings1 === 1, String(strings1));
+
+  // new note (double click), typing saves
+  const vpBox = await B(() => {
+    const r = document.getElementById("vp").getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  const emptySpot = await B(({ x, y, w, h }) => {
+    for (let yy = y + h - 60; yy > y + 40; yy -= 40)
+      for (let xx = x + 40; xx < x + w - 40; xx += 40) {
+        const el = document.elementFromPoint(xx, yy);
+        if (el?.id === "vp" || el?.id === "world") return { x: xx, y: yy };
+      }
+    return null;
+  }, vpBox);
+  await bp.mouse.dblclick(emptySpot.x, emptySpot.y);
+  const noteId = await waitB(() => B(() => document.querySelector('.card[data-type="note"]')?.dataset.pin ?? null));
+  await bp.waitForTimeout(400);
+  await bp.keyboard.type("Ai đứng sau con số này?");
+  await bp.waitForTimeout(900);
+  const notePin = noteId ? await call("store", "get", { collection: "board.pins", id: noteId }) : null;
+  h.check("double click: a note; typing is saved", notePin?.text === "Ai đứng sau con số này?", JSON.stringify(notePin));
+
+  // tie: drag the note's pushpin onto the word card
+  await bp.keyboard.press("Escape");
+  await bp.keyboard.press("f");
+  await bp.waitForTimeout(200);
+  const center = (sel) => B((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, sel);
+  const pp = await center(`.card[data-pin="${noteId}"] .pp`);
+  const word = await center('.card[data-type="word"]');
+  await bp.mouse.move(pp.x, pp.y);
+  await bp.mouse.down();
+  await bp.mouse.move((pp.x + word.x) / 2, (pp.y + word.y) / 2, { steps: 5 });
+  await bp.mouse.move(word.x, word.y, { steps: 5 });
+  await bp.mouse.up();
+  const tied = await waitB(async () => ((await B(() => document.querySelectorAll("#strings g.s").length)) === 2 ? true : null));
+  h.check("drag a pushpin onto another card: tied", !!tied);
+  const insp = await waitB(() => B(() => (document.querySelector('#insp [data-kind="contradict"]') ? document.getElementById("insp").innerText : null)));
+  h.check("the new string is selected in the inspector", /Sợi chỉ/.test(insp ?? ""), insp);
+  await B(() => document.querySelector('#insp [data-kind="contradict"]').click());
+  await bp.waitForTimeout(500);
+  let links = await call("store", "list", { collection: "board.links" });
+  const noteLink = links.find((l) => l.a.id === noteId || l.b.id === noteId);
+  h.check("kind chosen in the inspector is saved", noteLink?.kind === "contradict", JSON.stringify(noteLink));
+
+  // a frame takes its cards along
+  const notePos = await call("store", "get", { collection: "board.pins", id: noteId });
+  const fr = await call("board", "pin", { boardId: notePos.key, kind: "frame", text: "Nghi vấn", x: notePos.x - 40, y: notePos.y - 40, w: notePos.w + 80, h: notePos.h + 80 });
+  await waitB(() => B((id) => !!document.querySelector(`.frame[data-pin="${id}"]`), fr.pin.id));
+  const fb = await B((id) => {
+    const r = document.querySelector(`.frame[data-pin="${id}"]`).getBoundingClientRect();
+    return { x: r.left + 6, y: r.top + r.height - 8 };
+  }, fr.pin.id);
+  await bp.mouse.move(fb.x, fb.y);
+  await bp.mouse.down();
+  await bp.mouse.move(fb.x + 60, fb.y + 30, { steps: 6 });
+  await bp.mouse.up();
+  await bp.waitForTimeout(500);
+  const zoom = await B(() => parseFloat(document.getElementById("zoomVal").textContent) / 100);
+  const [fr2, note2] = await Promise.all([call("store", "get", { collection: "board.pins", id: fr.pin.id }), call("store", "get", { collection: "board.pins", id: noteId })]);
+  const dx = fr2.x - fr.pin.x;
+  h.check("drag a frame: it moves with the cards inside", dx > 0 && note2.x - notePos.x === dx && note2.y - notePos.y === fr2.y - fr.pin.y, JSON.stringify({ dx, ndx: note2.x - notePos.x, zoom }));
+
+  // list view
+  await B(() => document.querySelector('#views [data-view="list"]').click());
+  const list = await waitB(() => B(() => (!document.getElementById("alt").hidden ? document.getElementById("alt").innerText : null)));
+  h.check("list view: frames as sections, strings under each card", /Nghi vấn/.test(list ?? "") && /Mâu thuẫn/.test(list) && /Alpha claim/.test(list), list);
+  await B(() => document.querySelector('#views [data-view="board"]').click());
+
+  // delete a string with the keyboard
+  await B(() => document.querySelector("#strings g.s .hit").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await bp.waitForTimeout(150);
+  await bp.keyboard.press("Delete");
+  const gone = await waitB(async () => ((await B(() => document.querySelectorAll("#strings g.s").length)) === 1 ? true : null));
+  h.check("Delete removes the selected string", !!gone);
+
+  // source gone: the card keeps its snapshot
+  await call("store", "remove", { collection: "capture.history", id: "cap1" });
+  const stale = await waitB(() => B(() => document.querySelector('.card[data-type="shot"].stale img') ? true : null));
+  h.check("source deleted: the card shows its saved snapshot", !!stale);
+
+  // a note's string on the web page opens the board at that note
+  links = await call("store", "list", { collection: "board.links" });
+  await call("board", "connect", { a: { c: "highlight.items", id: "a1" }, b: { c: "board.pins", id: noteId }, kind: "link" });
+  await page.bringToFront();
+  await page.reload();
+  const st2 = await waitFor((s) => s.pins.some((p) => /Ai đứng sau/.test(p)), 8000);
+  h.check("web page: a string to a board note ends at a ✎ pin", !!st2?.pins.some((p) => /✎/.test(p)), JSON.stringify(st2?.pins));
+  const pinIdx = st2?.pins.findIndex((p) => /Ai đứng sau/.test(p)) ?? -1;
+  await B(() => document.querySelector(".card.sel")?.classList.remove("sel"));
+  await S(`root.querySelectorAll(".pin")[a].click();`, pinIdx);
+  const opened = await waitB(() => B((id) => (document.querySelector(`.card.sel[data-pin="${id}"]`) ? true : null), noteId), 8000);
+  const boards = h.ctx.pages().filter((p) => p.url().includes("board.html")).length;
+  h.check("clicking it shows that note on the open board tab; the web page stays", !!opened && boards === 1 && page.url() === A, JSON.stringify({ boards, url: page.url() }));
+  h.check("board page: no script errors", errors.length === 0, errors.join(" | "));
+  await bp.close();
 }

@@ -100,6 +100,27 @@ export function cardOf(ref, rec) {
   }
 }
 
+const SNAP_IMAGE_MAX = 40000; // a picture kept in a pin's snapshot (synced) only when small (capture thumbs are data URLs)
+
+/** What a pin keeps of its source: shown when the source is gone or not synced to this device (capture history). */
+export function snapOf(card) {
+  if (!card || card.type === "missing") return null;
+  const s = { type: card.type, title: clip(card.title, 160), text: clip(card.text, 400), url: card.url ?? "", site: card.site ?? "" };
+  if (card.sub) s.sub = card.sub;
+  if (card.note) s.note = clip(card.note, 300);
+  if (card.color) s.color = card.color;
+  if (card.image && card.image.length <= SNAP_IMAGE_MAX) s.image = card.image;
+  return s;
+}
+
+/** A card for a pin: the live source, else its snapshot (marked `stale`), else "missing". */
+export function pinCard(pin, live) {
+  if (!pin.ref) return live; // a note / frame is its own source
+  if (live && live.type !== "missing") return live;
+  if (pin.snap) return { ...pin.snap, ref: pin.ref, key: refKey(pin.ref), stale: true };
+  return live;
+}
+
 /** One line for lists / string labels. */
 export function cardLabel(card) {
   if (!card) return "";
