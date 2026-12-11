@@ -1,0 +1,263 @@
+// Board module E2E — in-page strings: faint strings from linked highlights (direct, to the edge, pins), hover → solid +
+// popup, follow a string on the same page / to another page (open + scroll once anchored), the trail bar and "back",
+// holding a string across pages, dragging the knob, "Nối với…", highlight toolbar button, modes off / hover.
+const PAGE_A = `<!doctype html><html><head><meta charset="utf-8"><title>Board A</title></head>
+<body style="font-size:20px;padding:80px 40px;max-width:760px">
+<p id="p1">Alpha claim: the minister said the budget doubled last year.</p>
+<p id="p2">Beta evidence: the official report shows a ten percent rise.</p>
+<p id="p4">Delta remark: journalists asked follow up questions.</p>
+<div style="height:2600px"></div>
+<p id="p3">Gamma footnote: the figures were revised in March.</p>
+<div style="height:400px"></div>
+</body></html>`;
+const PAGE_B = `<!doctype html><html><head><meta charset="utf-8"><title>Board B</title></head>
+<body style="font-size:20px;padding:80px 40px;max-width:760px">
+<div style="height:1600px"></div>
+<p id="q1">Bravo source: the ministry spokesperson denied any increase.</p>
+<div style="height:600px"></div>
+</body></html>`;
+
+export default async function (h) {
+  h.route("/board-a", PAGE_A);
+  h.route("/board-b", PAGE_B);
+  const A = h.urlA("/board-a");
+  const B = h.urlA("/board-b");
+  const keyOf = (u) => u; // localhost URLs are already normalized
+
+  const ext = await h.ctx.newPage();
+  await ext.goto(h.optionsUrl("board"));
+  const call = (mod, method, payload) =>
+    ext.evaluate(
+      ([m, me, p]) =>
+        chrome.runtime.sendMessage({ hub: "call", mod: m, method: me, payload: p }).then((r) => {
+          if (r?.error) throw new Error(r.error);
+          return r?.result;
+        }),
+      [mod, method, payload],
+    );
+  const hlRec = (id, url, text) => ({ id, key: keyOf(url), url, title: url.endsWith("a") ? "Board A" : "Board B", frame: "", kind: "text", text, color: "#ffe066", style: "highlight", note: "", tags: [] });
+  for (const r of [
+    hlRec("a1", A, "Alpha claim"),
+    hlRec("a2", A, "Beta evidence"),
+    hlRec("a3", A, "Gamma footnote"),
+    hlRec("a4", A, "Delta remark"),
+    hlRec("b1", B, "Bravo source"),
+  ])
+    await call("store", "put", { collection: "highlight.items", record: r });
+  const H = (id) => ({ c: "highlight.items", id });
+  await call("board", "connect", { a: H("a1"), b: H("a2"), kind: "support" });
+  await call("board", "connect", { a: H("a1"), b: H("b1"), kind: "contradict", note: "phát ngôn viên phủ nhận" });
+  await call("board", "connect", { a: H("a1"), b: H("a3") });
+  const dup = await call("board", "connect", { a: H("a2"), b: H("a1") });
+  h.check("connect: the same pair twice is one string", dup.created === false);
+
+  const page = await h.ctx.newPage();
+  await page.bringToFront();
+  await page.goto(A);
+  const S = (fn, arg) =>
+    page.evaluate(
+      ([src, a]) => {
+        const root = document.querySelector("lens-hub-board-strings")?.shadowRoot ?? null;
+        return new Function("root", "a", src)(root, a);
+      },
+      [fn, arg],
+    );
+  const state = () =>
+    S(`if (!root) return null;
+      const vis = (el) => el && !el.hidden && getComputedStyle(el).display !== "none";
+      return {
+        strings: root.querySelectorAll("g.s").length,
+        hot: root.querySelectorAll("g.s.hot").length,
+        dim: root.querySelectorAll("g.s.dim").length,
+        pins: [...root.querySelectorAll(".pin")].map((p) => p.textContent),
+        edges: [...root.querySelectorAll(".edge")].map((e) => e.textContent),
+        pop: vis(root.querySelector(".pop")) ? root.querySelector(".pop").innerText : null,
+        rows: root.querySelectorAll(".pop .row[data-link]").length,
+        dlg: vis(root.querySelector(".dlg")) ? root.querySelector(".dlg").innerText : null,
+        pill: vis(root.querySelector(".pill")) ? root.querySelector(".pill").innerText : null,
+        trail: vis(root.querySelector(".trail")) ? root.querySelector(".trail").innerText : null,
+        knob: vis(root.querySelector(".knob")),
+        visible: document.visibilityState,
+      };`);
+  const waitFor = async (pred, ms = 6000, p = page) => {
+    const t0 = Date.now();
+    let last;
+    while (Date.now() - t0 < ms) {
+      last = await (p === page ? state() : p.evaluate(() => null)).catch(() => null);
+      if (last && pred(last)) return last;
+      await page.waitForTimeout(120);
+    }
+    return last;
+  };
+  const markBox = (id, p = page) =>
+    p.evaluate((i) => {
+      const m = document.querySelector(`lh-mark[data-lh="${i}"]`);
+      if (!m) return null;
+      const r = m.getClientRects()[0];
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, id);
+  const shadowBox = (sel) => S(`const el = root?.querySelector(a); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`, sel);
+  const clickShadow = (sel) => S(`const el = root?.querySelector(a); if (!el) return false; el.click(); return true;`, sel);
+
+  // ---- faint strings ----
+  let st = await waitFor((s) => s.strings >= 3);
+  h.check("faint: a string per link (direct, to the edge, to a pin)", st?.strings === 3 && st.hot === 0, JSON.stringify(st));
+  h.check("faint: other page → one pin on the right edge", st?.pins.length === 1 && /Bravo source/.test(st.pins[0]), JSON.stringify(st?.pins));
+  h.check("faint: same page below the fold → an edge marker ▼", st?.edges.length === 1 && st.edges[0] === "▼", JSON.stringify(st?.edges));
+
+  // ---- hover ----
+  const a1 = await markBox("a1");
+  await page.mouse.move(a1.x, a1.y);
+  st = await waitFor((s) => s.hot === 3 && s.pop);
+  h.check("hover a highlight: its strings turn solid", st?.hot === 3, JSON.stringify(st));
+  h.check("hover: popup lists the other ends (kind, note)", st?.rows === 3 && /Bravo source/.test(st.pop) && /Mâu thuẫn/.test(st.pop) && /phủ nhận/.test(st.pop) && /Xác nhận/.test(st.pop), st?.pop);
+  h.check("hover: the knob shows", st?.knob === true);
+  await page.mouse.move(5, 700);
+  st = await waitFor((s) => s.hot === 0 && !s.pop, 3000);
+  h.check("leaving: back to faint, popup closes", st?.hot === 0 && !st.pop, JSON.stringify(st));
+  const pinBox = await shadowBox(".pin");
+  await page.mouse.move(pinBox.x, pinBox.y);
+  st = await waitFor((s) => s.pop && s.hot >= 1);
+  h.check("hover a pin: popup shows the note there", /Bravo source/.test(st?.pop ?? "") && st.rows === 1, st?.pop);
+
+  // ---- follow on the same page (edge marker), trail, back ----
+  await clickShadow(".edge");
+  const scrolled = await page.waitForFunction(() => scrollY > 1500, null, { timeout: 5000 }).then(() => true, () => false);
+  h.check("click the edge marker: scrolls to the highlight below", scrolled, JSON.stringify(await state()));
+  st = await waitFor((s) => s.trail);
+  h.check("trail bar after following a string", /Quay lại/.test(st?.trail ?? ""), st?.trail);
+  await clickShadow(".trail .back");
+  const backTop = await page.waitForFunction(() => scrollY < 400, null, { timeout: 5000 }).then(() => true, () => false);
+  st = await waitFor((s) => !s.trail, 3000);
+  h.check("back: returns to the first highlight, trail empties", backTop && !st?.trail, JSON.stringify({ backTop, trail: st?.trail }));
+
+  // ---- follow to another page (pin) ----
+  await page.mouse.move(pinBox.x, pinBox.y);
+  await waitFor((s) => s.pop);
+  await clickShadow(".pin");
+  await page.waitForURL(/board-b/, { timeout: 8000 }).catch(() => {});
+  const onB = await page
+    .waitForFunction(() => {
+      const m = document.querySelector('lh-mark[data-lh="b1"]');
+      if (!m) return false;
+      const r = m.getBoundingClientRect();
+      return r.top > 0 && r.bottom < innerHeight && scrollY > 800;
+    }, null, { timeout: 8000 })
+    .then(() => true, () => false);
+  h.check("click a pin: opens the other page in this tab and scrolls to the highlight", page.url() === B && onB, page.url());
+  st = await waitFor((s) => s.trail, 8000);
+  h.check("other page: trail bar offers the way back", /Quay lại: Board A/.test(st?.trail ?? ""), st?.trail);
+  await clickShadow(".trail .back");
+  await page.waitForURL(/board-a/, { timeout: 8000 }).catch(() => {});
+  h.check("back from the other page", page.url() === A, page.url());
+
+  // ---- hold a string across pages ----
+  st = await waitFor((s) => s.strings >= 3, 8000);
+  const a2 = await markBox("a2");
+  await page.mouse.move(a2.x, a2.y);
+  await waitFor((s) => s.pop);
+  await clickShadow('.foot [data-act="hold"]');
+  st = await waitFor((s) => s.pill);
+  h.check("Cầm chỉ: the pill shows the held string", /Beta evidence/.test(st?.pill ?? ""), st?.pill);
+  await page.goto(B);
+  st = await waitFor((s) => s.pill, 8000);
+  h.check("held string follows to another page", /Beta evidence/.test(st?.pill ?? ""), st?.pill);
+  await page.evaluate(() => document.querySelector('lh-mark[data-lh="b1"]').scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const b1 = await markBox("b1");
+  await page.mouse.click(b1.x, b1.y);
+  st = await waitFor((s) => s.dlg && !s.pill);
+  h.check("click a highlight while holding: tied, the chooser opens, the pill goes", /Đã nối/.test(st?.dlg ?? "") && !st.pill, JSON.stringify(st));
+  const toolbarOpen = await page.evaluate(() => {
+    const bar = document.querySelector("lens-hub-hl-toolbar")?.shadowRoot?.querySelector(".bar");
+    return !!bar && !bar.hidden;
+  });
+  h.check("that click did not open the highlight toolbar", !toolbarOpen);
+  await clickShadow('.dlg [data-kind="cause"]');
+  await clickShadow('.dlg [data-act="save"]');
+  await page.waitForTimeout(300);
+  let links = await call("store", "list", { collection: "board.links" });
+  const tied = links.find((l) => [l.a.id, l.b.id].sort().join() === "a2,b1");
+  h.check("the new string is saved with the chosen kind", tied?.kind === "cause" && tied.dir === true, JSON.stringify(tied));
+
+  // ---- knob drag on the same page ----
+  await page.goto(A);
+  await waitFor((s) => s.strings >= 3, 8000);
+  const a4 = await markBox("a4");
+  const a2b = await markBox("a2");
+  await page.mouse.move(a2b.x, a2b.y);
+  await waitFor((s) => s.knob);
+  const kb = await shadowBox(".knob");
+  await page.mouse.move(kb.x, kb.y);
+  await page.mouse.down();
+  await page.mouse.move((kb.x + a4.x) / 2, (kb.y + a4.y) / 2, { steps: 4 });
+  await page.mouse.move(a4.x, a4.y, { steps: 4 });
+  await page.mouse.up();
+  st = await waitFor((s) => s.dlg);
+  h.check("drag the knob onto another highlight: tied", /Đã nối/.test(st?.dlg ?? ""), st?.dlg);
+  await clickShadow('.dlg [data-act="save"]');
+  links = await call("store", "list", { collection: "board.links" });
+  h.check("knob string saved", links.some((l) => [l.a.id, l.b.id].sort().join() === "a2,a4"));
+
+  // ---- Nối với… ----
+  await page.mouse.move(5, 700);
+  await waitFor((s) => !s.pop, 3000);
+  const a4now = await markBox("a4");
+  await page.mouse.move(a4now.x, a4now.y);
+  const popA4 = await waitFor((s) => /^🧵 1 /.test(s.pop ?? ""));
+  h.check("hover the knob's target afterwards: its own popup", /^🧵 1 /.test(popA4?.pop ?? ""), popA4?.pop);
+  await clickShadow('.foot [data-act="search"]');
+  await waitFor((s) => s.dlg);
+  await S(`const i = root.querySelector('.dlg [data-field="q"]'); i.value = "gamma"; i.dispatchEvent(new Event("input"));`);
+  await page.waitForTimeout(500);
+  const found = await S(`return [...root.querySelectorAll(".dlg .res .row")].map((r) => r.innerText);`);
+  h.check("Nối với…: search finds a highlight by text", found?.length === 1 && /Gamma footnote/.test(found[0]), JSON.stringify(found));
+  await clickShadow(".dlg .res .row");
+  st = await waitFor((s) => /Đã nối/.test(s.dlg ?? ""));
+  await clickShadow('.dlg [data-act="save"]');
+  links = await call("store", "list", { collection: "board.links" });
+  h.check("search result tied", links.some((l) => [l.a.id, l.b.id].sort().join() === "a3,a4"), JSON.stringify({ dlg: st?.dlg, links: links.map((l) => [l.a.id, l.b.id].join("-")) }));
+
+  // ---- highlight toolbar button ----
+  await page.mouse.move(5, 700);
+  await page.waitForTimeout(600);
+  const a4c = await markBox("a4");
+  await page.mouse.click(a4c.x, a4c.y);
+  await page.waitForTimeout(200);
+  const hasBtn = await page.evaluate(() => {
+    const b = document.querySelector("lens-hub-hl-toolbar")?.shadowRoot?.querySelector('.bar [data-act="thread"]');
+    b?.click();
+    return !!b;
+  });
+  st = await waitFor((s) => s.pill);
+  h.check("highlight toolbar has the thread button; it holds the string", hasBtn && /Delta remark/.test(st?.pill ?? ""), st?.pill);
+  await page.keyboard.press("Escape");
+  st = await waitFor((s) => !s.pill, 3000);
+  h.check("Esc lets the string go", !st?.pill);
+
+  // ---- modes ----
+  await h.setSettings("board", { pageStrings: "hover" });
+  await page.mouse.move(5, 700);
+  st = await waitFor((s) => s.strings === 0, 4000);
+  h.check("mode hover: nothing until a highlight is hovered", st?.strings === 0, JSON.stringify(st));
+  const a1b = await markBox("a1");
+  await page.mouse.move(a1b.x, a1b.y);
+  st = await waitFor((s) => s.hot >= 3);
+  h.check("mode hover: hovering shows its strings", st?.hot >= 3, JSON.stringify(st));
+  await h.setSettings("board", { pageStrings: "off" });
+  await page.mouse.move(5, 700);
+  st = await waitFor((s) => s.strings === 0 && s.pins.length === 0, 4000);
+  h.check("mode off: no strings, no pins", st?.strings === 0 && st.pins.length === 0, JSON.stringify(st));
+  await h.setSettings("board", { pageStrings: "faint" });
+  st = await waitFor((s) => s.strings >= 3, 4000);
+  h.check("back on", st?.strings >= 3);
+
+  // ---- a string removed elsewhere disappears ----
+  const one = links.find((l) => [l.a.id, l.b.id].sort().join() === "a1,a3");
+  const before = st.strings;
+  await call("board", "removeLink", { id: one.id });
+  st = await waitFor((s) => s.strings === before - 1, 4000);
+  h.check("removing a string updates the page live", st?.strings === before - 1, JSON.stringify(st));
+  await page.close();
+  await ext.close();
+}

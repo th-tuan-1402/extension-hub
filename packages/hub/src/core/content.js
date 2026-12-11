@@ -18,7 +18,7 @@ let catalogSaving = Promise.resolve();
 
 // UI hosts of the hub that live as long as the page: a copy left by a previous version (extension reloaded or
 // updated, script injected again into the open tab) must not stay next to ours — never two pigs.
-const HOSTS = ["lens-hub-fab", "lens-hub-popup", "lens-hub-focus-pill", "lens-hub-focus-ruler", "lens-hub-vocab-panel"];
+const HOSTS = ["lens-hub-fab", "lens-hub-popup", "lens-hub-focus-pill", "lens-hub-focus-ruler", "lens-hub-vocab-panel", "lens-hub-board-strings"];
 
 // One live copy per frame. The guard holds against double injection (manifest + executeScript) and lets a new
 // version start when the old copy is an orphan (chrome.runtime.id gone).

@@ -18,6 +18,10 @@ export const PAGES = "highlight.pages";
 const STYLE_ID = "lens-hub-highlight-style";
 const LAST_KEY = "highlight:last";
 const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false'])";
+// In-page events for other modules of the same content script (docs/MODULES.md › Highlight events):
+const EV_RENDERED = "lens-hub:hl-rendered"; // highlight → page: { key, frame, ids } — the highlights anchored in this frame
+const EV_REQUEST = "lens-hub:hl-request"; // page → highlight: { op: "state" | "create" | "jump", id?, done(result) }
+const EV_ACTION = "lens-hub:hl-action"; // highlight → page: { module, act, rec } — a button of meta.highlightActions
 
 let instance = null;
 export default { init, destroy: () => instance?.destroy() };
@@ -248,9 +252,13 @@ async function boot(ctx) {
     const sig = anchored.join(",") + "|" + orph.join(",");
     if (sig === reported) return;
     reported = sig;
+    emitRendered();
     ctx.call("frameState", { frame: where.frame, anchored, orphans: orph }).catch(() => {});
     if (ctx.isTop) sidebar?.refreshStatus();
   }
+
+  const stateOf = () => ({ key: where.key, frame: where.frame, ids: alive ? [...rendered.keys()] : [] });
+  const emitRendered = () => document.dispatchEvent(new CustomEvent(EV_RENDERED, { detail: stateOf() }));
 
   async function load() {
     const list = await store("list", { collection: ITEMS, key: where.key });
@@ -410,6 +418,10 @@ async function boot(ctx) {
 
   // ---------- toolbar ----------
 
+  // buttons other modules declare in their meta (board: hold a string, pin to the board); a click is an EV_ACTION event
+  const EXTRA = Object.values(ctx.meta ?? {}).flatMap((m) => (m.highlightActions ?? []).map((a) => ({ ...a, module: m.id })));
+  const emitAction = (x, rec) => document.dispatchEvent(new CustomEvent(EV_ACTION, { detail: { module: x.module, act: x.act, rec } }));
+
   const rectOf = (id) => {
     const e = rendered.get(id);
     const el = e?.img ?? e?.marks[0];
@@ -452,6 +464,12 @@ async function boot(ctx) {
     },
     async onSaveNote(text) {
       if (toolbarFor && items.has(toolbarFor)) await update(toolbarFor, { note: text.trim() });
+    },
+    extra: () => EXTRA,
+    async onExtra(x) {
+      const rec = toolbar.mode === "edit" && toolbarFor ? items.get(toolbarFor) : await createFromSelection();
+      toolbar.hide();
+      if (rec) emitAction(x, rec);
     },
   });
 
@@ -521,6 +539,14 @@ async function boot(ctx) {
   const onSelChange = () => {
     if (toolbar.mode === "new" && !toolbar.noteOpen && getSelection().isCollapsed) toolbar.hide();
   };
+  /** Another module asks (same content script, so `done` is a plain callback). */
+  const onRequest = (e) => {
+    const d = e.detail;
+    if (!d || typeof d.done !== "function") return;
+    if (d.op === "state") d.done(stateOf());
+    else if (d.op === "jump") d.done(jump(d.id));
+    else if (d.op === "create") createFromSelection(d.opts ?? {}).then(d.done, () => d.done(null));
+  };
   const LISTENERS = [
     ["mouseup", onMouseUp, true],
     ["mousedown", onMouseDown, true],
@@ -528,6 +554,7 @@ async function boot(ctx) {
     ["keydown", onKey, true],
     ["keyup", onKeyUp, true],
     ["selectionchange", onSelChange, false],
+    [EV_REQUEST, onRequest, false],
   ];
 
   // ---------- jump / flash ----------
@@ -598,6 +625,8 @@ async function boot(ctx) {
       update: (id, patch) => (items.has(id) ? update(id, patch) : store("patch", { collection: ITEMS, id, patch })),
       remove: (id) => (items.has(id) ? removeItem(id) : store("remove", { collection: ITEMS, id })),
       copyText,
+      extra: () => EXTRA,
+      onExtra: (x, rec) => emitAction(x, rec),
       pageText: () => (document.body?.innerText ?? "").slice(0, settings.aiMaxChars || 24000),
     });
     return sidebar;
@@ -712,6 +741,7 @@ async function boot(ctx) {
   function stop() {
     if (!alive) return;
     alive = false;
+    emitRendered(); // nothing anchored any more
     observer.disconnect();
     clearTimeout(reconcileTimer);
     for (const id of [...rendered.keys()]) unrender(id);

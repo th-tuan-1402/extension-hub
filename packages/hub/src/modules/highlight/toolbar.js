@@ -18,7 +18,8 @@ const CSS =
 `;
 
 export function createToolbar(opts) {
-  // opts: { colors(), current() → {color, style}, onPick(color, style), onNote(), onCopy(), onDelete(), onSaveNote(text) }
+  // opts: { colors(), current() → {color, style}, onPick(color, style), onNote(), onCopy(), onDelete(), onSaveNote(text),
+  //         extra?() → [{ act, icon, label }], onExtra?(x) }
   let ui = null;
   let bar, row, notePane, noteInput;
   let mode = null; // "new" | "edit"
@@ -78,6 +79,8 @@ export function createToolbar(opts) {
       under,
       btn(ICON.note, mode === "edit" ? "Ghi chú" : "Highlight + ghi chú", () => opts.onNote(), { dataset: { act: "note" } }),
       btn(ICON.copy, "Sao chép", () => opts.onCopy(), { dataset: { act: "copy" } }),
+      // buttons other modules hang here (board: hold a string, pin to the board) — see docs/MODULES.md › Highlight events
+      ...(opts.extra?.() ?? []).map((x) => btn(x.icon, x.label, () => opts.onExtra(x), { dataset: { act: x.act } })),
       ...(mode === "edit" ? [btn(ICON.trash, "Xoá highlight", () => opts.onDelete(), { dataset: { act: "delete" } })] : []),
     );
   }

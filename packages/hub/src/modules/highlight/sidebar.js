@@ -48,7 +48,8 @@ footer select { font: inherit; color: var(--fg); background: var(--bg); border: 
 `;
 
 export function createSidebar(o) {
-  // o: { ctx, store, settings(), where(), savePage, toggleBookmark, jump(rec), update(id, patch), remove(id), copyText, pageText() }
+  // o: { ctx, store, settings(), where(), savePage, toggleBookmark, jump(rec), update(id, patch), remove(id), copyText, pageText(),
+  //      extra?() → [{ act, icon, label }], onExtra?(x, rec) }
   let ui = null;
   let panel, body, countEl, fmtSel;
   let open = false;
@@ -318,6 +319,7 @@ export function createSidebar(o) {
         btn(ICON.note, "Ghi chú", () => ((editingNote = it.id), draw()), "note"),
         btn(ICON.tag, "Tag", () => ((editingNote = `tags:${it.id}`), draw()), "tag"),
         btn(ICON.copy, "Sao chép", () => o.copyText(it.kind === "image" ? it.image?.src ?? "" : it.text), "copy"),
+        ...(o.extra?.() ?? []).map((x) => btn(x.icon, x.label, () => o.onExtra(x, it), x.act)),
         btn(ICON.trash, "Xoá", async () => {
           await o.remove(it.id);
           await refresh();
