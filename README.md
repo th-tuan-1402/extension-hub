@@ -23,6 +23,7 @@
 | | Phiên âm IPA | IPA tiếng Anh (Mỹ), ~126 nghìn từ offline (CMUdict), tra online khi thiếu, nút nghe. |
 | **Trên trang** | Chú thích | Nhiều lớp chú thích theo ngôn ngữ của từng đoạn: furigana (hiragana / katakana / romaji, tô màu cấp JLPT), Hán Việt, IPA, nghĩa (lấy từ sổ từ hoặc dịch máy, có thể thay từ gốc bằng nghĩa). Chạy cả trong iframe và shadow DOM. |
 | | Highlight | Tô sáng, ghi chú, tag, bookmark trang, sidebar, thư viện, xuất Markdown / file, tóm tắt trang bằng AI (máy chủ OpenAI-compatible). |
+| | Sợi chỉ & bảng | Nối highlight với highlight (cùng trang hoặc trang khác), trang, từ vựng, ghi chú bằng sợi chỉ đỏ: sợi chỉ hiện mờ ngay trên trang web, rê chuột thì rõ lên kèm popup đầu kia, bấm để đi tới (có thanh “quay lại”). Bảng ghim nền bần: thẻ highlight, ảnh, từ, ảnh chụp, ghi chú, khung. |
 | | Chụp màn hình | Vùng nhìn, cả trang, vùng chọn, một phần tử; trình chỉnh sửa (cắt, chú thích); tải PNG / JPG / PDF; lịch sử ảnh. |
 | | Ảnh → link | Kéo ảnh thả vào chú heo → link tự vào clipboard. Mặc định base64 (không cần cài đặt, không công khai); thêm nguồn upload (Catbox, ImgBB — nhiều key, máy chủ riêng / API bất kỳ, nhập file .sxcu của ShareX) và kéo thả để đổi thứ tự. |
 | **Học** | Sổ từ | Lưu từ / cụm từ kèm câu và trang gặp; gạch chân khi gặp lại; tự thu thập theo luật URL; xuất CSV, gửi sang Anki (AnkiConnect). |
@@ -97,6 +98,24 @@ Nút trong menu có thể đưa ra ngoài, gom vào nhóm hoặc ẩn.
 
 Thư viện highlight (tìm, lọc theo màu / tag / trang / ngày) mở từ sidebar hoặc menu nổi.
 
+### Sợi chỉ (highlight này liên quan đến cái gì?)
+
+- Highlight đã nối có **sợi chỉ mờ**: tới highlight khác trên cùng trang (thẳng, hoặc nút ▲ ▼ ở mép khi nó ngoài màn hình), tới thứ ở nơi khác (ghim xếp dọc lề phải).
+- **Rê chuột** vào highlight: sợi chỉ của nó rõ lên, popup liệt kê các đầu kia (đoạn trích, ghi chú, loại dây: Liên quan / Xác nhận / Mâu thuẫn / Dẫn tới / Cùng ý). **Bấm** sợi chỉ, ghim hoặc một dòng trong popup để đi tới (Ctrl + bấm: tab mới). Sau khi đi, thanh **↩ Quay lại** ở đầu trang đưa về chỗ cũ.
+- **Nối cùng trang**: rê chuột vào highlight, kéo **núm tròn đỏ** sang highlight khác (thả ra chỗ trống để tìm **Nối với…**).
+- **Nối khác trang**: nút 🧵 trên thanh highlight (hoặc **Cầm chỉ** trong popup) → sang trang khác → bấm highlight cần nối. <kbd>Esc</kbd> để buông.
+- Bật / tắt: nút **Sợi chỉ** trong menu nổi hoặc <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>; chế độ “chỉ khi rê chuột”, trang không hiện: Cài đặt › Trên trang › **Sợi chỉ & bảng**.
+
+**Bảng ghim** (nút **Bảng** trong menu nổi, hoặc Cài đặt › Sợi chỉ & bảng › Mở bảng): mỗi bảng là một vụ / chủ đề trên nền bần.
+
+- **Ghim lên bảng**: nút ghim trên thanh highlight hoặc <kbd>Alt</kbd>+<kbd>B</kbd> (đoạn đang chọn / highlight đang rê chuột) → vào bảng đang mở. Trong bảng: cột **＋ Thêm thẻ** tìm highlight, ảnh, trang đã lưu, từ vựng, ảnh chụp → bấm ＋ hoặc kéo thả vào bảng.
+- **Ghi chú** (nhấp đúp chỗ trống, hoặc <kbd>N</kbd>) và **khung** gom nhóm (kéo khung thì thẻ bên trong đi theo).
+- **Nối**: kéo **đinh ghim đỏ** của thẻ sang thẻ khác; bấm sợi chỉ để đổi loại, nhãn, ghi chú, chiều mũi tên. Sợi chỉ trên bảng và trên trang web là một: nối ở đâu cũng hiện ở cả hai. Số đỏ <kbd>+n</kbd> trên thẻ = sợi chỉ ra ngoài bảng (cột phải: **Đưa lên bảng**).
+- Thẻ giữ **bản lưu** của nguồn: highlight bị xoá hay ảnh chụp chưa đồng bộ sang máy này vẫn còn đọc được.
+- Kéo nền để di chuyển, <kbd>Ctrl</kbd> + lăn chuột để thu phóng, <kbd>F</kbd> vừa khung, <kbd>Delete</kbd> bỏ thẻ / sợi chỉ đang chọn; xem dạng **Danh sách** (theo khung) hoặc **Dòng thời gian** (theo ngày tạo của nguồn).
+- **Gợi ý liên quan**: popup sợi chỉ trên trang và cột phải của bảng gợi ý highlight / từ có **cùng thẻ** (#tag), **cùng từ đã lưu**, **cùng bảng** → **Nối hẳn**. Rê chuột lâu trên highlight chưa nối cũng hiện gợi ý (tắt được trong cài đặt). Nút **✨ AI gợi ý** (cột phải của bảng) hỏi AI đã cấu hình ở Highlight › AI tóm tắt: chọn mục liên quan, loại sợi chỉ và lý do.
+- **Xuất**: JSON Canvas (`.canvas`, mở bằng Obsidian…) hoặc Markdown.
+
 ### Sổ từ và ôn tập
 
 - Lưu từ từ popup tra từ, phím tắt hoặc menu nổi. Từ đã lưu được gạch chân theo trạng thái (Mới / Đang học / Đã thuộc) khi gặp lại.
@@ -151,7 +170,7 @@ Muốn gộp vào Lens Hub như trước (một extension): `npm run build:full`
 
 ### Extension vệ tinh
 
-Lens Hub gồm extension chính (**hub**: popup tra từ, Dịch, Chú thích, Highlight, Chụp màn hình, Sổ từ, Tập trung,
+Lens Hub gồm extension chính (**hub**: popup tra từ, Dịch, Chú thích, Highlight, Sợi chỉ, Chụp màn hình, Sổ từ, Tập trung,
 Lưu trữ & đồng bộ, Ảnh → link, Xuất ghi chú — luôn bật) và các **extension vệ tinh** cài riêng khi cần, mỗi cái một
 quyền riêng, một bản cập nhật riêng:
 

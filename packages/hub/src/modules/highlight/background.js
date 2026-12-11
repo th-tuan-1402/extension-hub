@@ -42,6 +42,44 @@ async function frames(tabId) {
   return (await session.get(FRAMES(tabId)))[FRAMES(tabId)] ?? {};
 }
 
+// ---------- open a page and scroll to one of its highlights (openAndJump) ----------
+
+const PENDING = "highlight:pendingJump"; // chrome.storage.session { [tabId]: { id, at } }
+const PENDING_MS = 90000; // a page that never anchors the highlight stops waiting
+
+async function setPending(tabId, entry) {
+  await withLock(PENDING, async () => {
+    const map = (await session.get(PENDING))[PENDING] ?? {};
+    if (entry) map[tabId] = entry;
+    else delete map[tabId];
+    await session.set({ [PENDING]: map });
+  });
+}
+
+/** A frame reported its anchored highlights: the one a jump waits for is there → scroll to it (once). */
+async function settlePending(tabId, frameId, anchored) {
+  const map = (await session.get(PENDING))[PENDING] ?? {};
+  const p = map[tabId];
+  if (!p) return;
+  if (Date.now() - p.at > PENDING_MS) return setPending(tabId, null);
+  if (!anchored.includes(p.id)) return;
+  await setPending(tabId, null);
+  await hub.sendTab(tabId, "jump", { id: p.id }, frameId).catch(() => false);
+}
+
+/** Scroll to a highlight in the frames of a tab that already show it. */
+async function jumpInTab(tabId, id, frame) {
+  const all = await frames(tabId);
+  const hits = Object.entries(all)
+    .filter(([, f]) => f.anchored.includes(id) || f.frame === (frame ?? ""))
+    .sort((a, b) => Number(b[1].anchored.includes(id)) - Number(a[1].anchored.includes(id)) || b[1].at - a[1].at);
+  for (const [frameId] of hits) {
+    const ok = await hub.sendTab(tabId, "jump", { id }, Number(frameId)).catch(() => false);
+    if (ok) return true;
+  }
+  return false;
+}
+
 // ---------- context menus ----------
 
 const MENUS = [
@@ -107,6 +145,7 @@ export default {
     });
     chrome.tabs.onRemoved.addListener((tabId) => {
       withLock(tabId, () => session.remove(FRAMES(tabId))).catch(() => {});
+      setPending(tabId, null).catch(() => {});
       withLock(QUICK, async () => {
         const map = (await session.get(QUICK))[QUICK] ?? {};
         if (tabId in map) {
@@ -150,7 +189,25 @@ export default {
         await session.set({ [FRAMES(tabId)]: all });
       });
       if (sender.frameId !== 0) hub.sendTab(tabId, "frameStateChanged", null, 0).catch(() => {});
+      settlePending(tabId, sender.frameId, anchored).catch(() => {});
       return true;
+    },
+    /**
+     * Open the page of a highlight and scroll to it once it is anchored there (other modules: board's strings).
+     * `tabId` = the tab to navigate (its page is that highlight's page → just scroll); none or `newTab` → a new tab
+     * (next to `tabId` when given). → { ok, tabId, waiting? } | { ok: false, reason: "missing" }
+     */
+    async openAndJump({ id, tabId, newTab = false, active = true } = {}, sender) {
+      const rec = await hub.callModule("store", "get", { collection: "highlight.items", id });
+      if (!rec) return { ok: false, reason: "missing" };
+      tabId ??= sender?.tab?.id;
+      let tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => null) : null;
+      if (tab && !newTab && normalizeUrl(tab.url) === rec.key && (await jumpInTab(tab.id, id, rec.frame))) return { ok: true, tabId: tab.id };
+      const url = rec.url || rec.key;
+      if (tab && !newTab) tab = await chrome.tabs.update(tab.id, { url, active: true });
+      else tab = await chrome.tabs.create({ url, active, ...(tab ? { index: tab.index + 1, openerTabId: tab.id } : {}) });
+      await setPending(tab.id, { id, at: Date.now() });
+      return { ok: true, tabId: tab.id, waiting: true };
     },
     async tabState(_, sender) {
       const all = await frames(sender.tab?.id);
@@ -188,6 +245,12 @@ export default {
     async summarize(p) {
       const { s } = await aiConfig();
       return chat(buildMessages(p, s));
+    },
+    /** Generic chat for other modules (board: AI-suggested strings) through the endpoint set up here. → { text, model } */
+    async aiChat({ messages, maxTokens = 900 } = {}) {
+      if (!Array.isArray(messages) || !messages.length) throw new Error("Thiếu nội dung gửi AI.");
+      const clean = messages.slice(0, 20).map((m) => ({ role: ["system", "user", "assistant"].includes(m?.role) ? m.role : "user", content: String(m?.content ?? "").slice(0, 30000) }));
+      return chat(clean, { maxTokens: Math.min(Math.max(Number(maxTokens) || 900, 16), 4000) });
     },
     async aiTest() {
       const t0 = Date.now();

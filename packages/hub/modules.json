@@ -1,4 +1,4 @@
 {
   "comment": "Modules built into the hub, in load order (folders in packages/hub/src/modules). Satellites embedded with HUB_EMBED are appended after these. The build generates core/registry.*.js from this list.",
-  "order": ["store", "annotate", "translate", "capture", "imagelink", "highlight", "vocab", "notes", "focus"]
+  "order": ["store", "annotate", "translate", "capture", "imagelink", "highlight", "board", "vocab", "notes", "focus"]
 }

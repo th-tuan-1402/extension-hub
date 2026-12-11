@@ -162,6 +162,25 @@ query = {
   offsets) and `ctx.callModule("furigana", "tokenize", { texts, mode })` (ruby segments). From a background:
   `hub.callModule("furigana", "tokens", …)`.
 
+## Highlight events (in-page, same content script)
+
+All hub modules share one content script, so modules of the same frame can talk through DOM events on `document`
+(details are plain objects, `done` a plain callback). The highlight module offers:
+
+| Event | Direction | `detail` |
+|---|---|---|
+| `lens-hub:hl-rendered` | highlight → page | `{ key, frame, ids }`: the normalized page key, the frame key (`""` = top) and the ids of the highlights anchored in this frame; sent whenever that set changes (`ids: []` when highlight stops) |
+| `lens-hub:hl-request` | page → highlight | `{ op, done(result), … }`: `op: "state"` → `done({ key, frame, ids })`; `"jump"` with `id` → scroll + flash, `done(bool)`; `"create"` with `opts?` → highlight the selection, `done(record \| null)`. No answer = highlight is off / disabled here: use a timeout |
+| `lens-hub:hl-action` | highlight → page | `{ module, act, rec }`: a button a module declared in `meta.highlightActions` was clicked (toolbar: the highlight being edited, or the new one made from the selection; sidebar: that item) |
+
+`meta.highlightActions = [{ act, label, icon }]` (icon = trusted SVG markup) adds buttons to the highlight toolbar and
+to the sidebar items. Marks are `<lh-mark data-lh="<id>">` (text) and `img[data-lh="<id>"]` (images).
+Background: `hub.callModule("highlight", "openAndJump", { id, tabId?, newTab? })` opens the highlight's page (in `tabId`,
+or a new tab) and scrolls to it once that page anchors it (already open there → just scrolls) → `{ ok, tabId, waiting? }`.
+`hub.callModule("highlight", "aiChat", { messages, maxTokens? })` sends chat messages through the AI endpoint set up in
+Cài đặt › Highlight › AI tóm tắt (OpenAI-compatible) → `{ text, model }`; it throws when no AI is configured.
+Used by `board` (strings between highlights, AI-suggested strings, `packages/hub/src/modules/board/`).
+
 ## Annotation layers
 
 The `annotate` module ("Chú thích") is the ONLY code that rewrites page text: it walks text nodes
