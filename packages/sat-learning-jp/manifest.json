@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Learning-JP",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Lens Hub cho tiếng Nhật: furigana (lớp chú thích), tra Mazii trong popup, ôn tập từ vựng FSRS (số từ đến hạn trên nút Lens Hub).",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl0D5FfJ/FXeWQ6g+JY6eyBt0KBDCG5RnHi/6FafXoa89p0/rvhPsiW/NOeB/8tT7nEnQmkcRBIHP8FIPnKMaLERe7mJ2KR6CGpOPvC2mByX50Tn6x0i5SMM3ZMLFdjDwoKJQpZf/NCAPs2onJu6umuB+h/CEJpo+DZmTavPDefE7pF5mWNecRToZlDrXJIw/F602VN02r7fnIpoxFUS0OrLnEwIGOY7NpMHAzvbCRb2Vmpuhx1WiQCYBC7J1rSbRAhqdCBAAxQVkKVOaBDGfQd6/rhRgn+IQStbnOnYT7CZD61kRoGCzEDeypu1VG7FtJyIZk1cuXA1tqp7J8J/eTQIDAQAB",

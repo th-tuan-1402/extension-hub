@@ -1,6 +1,6 @@
 {
   "name": "@lens-hub/sat-ai",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Lens Hub satellite: AI (aibridge)",
   "type": "module",
   "private": true

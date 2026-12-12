@@ -127,6 +127,24 @@ test("two hubs racing on a fresh install: exactly one is paired, the other pendi
   assert.equal(b.code === "not-paired", pairedHub === HUB);
 });
 
+test("two hubs racing with slow storage: the hub that became pending while the pairing was written stays stored", async () => {
+  const s = setup();
+  const other = s.bus.makeChrome(OTHER);
+  const local = s.satChrome.storage.local;
+  const set = local.set;
+  // the paired hub's ID is written slowly (a busy machine): the other hello lands in between
+  local.set = async (obj) => {
+    if (HUB_KEY in obj) await new Promise((r) => setTimeout(r, 30));
+    return set(obj);
+  };
+  await Promise.all([s.link.greetAll(), other.runtime.sendMessage(SAT, { lh: 1, t: "hello", role: "hub" })]);
+  await new Promise((r) => setTimeout(r, 60));
+  const pairedHub = local.data[HUB_KEY];
+  assert.ok(pairedHub === HUB || pairedHub === OTHER);
+  assert.equal(local.data[PENDING_KEY], pairedHub === HUB ? OTHER : HUB, "pending hub still in storage");
+  assert.equal((await s.sat.internal.status()).pending, local.data[PENDING_KEY]);
+});
+
 test("satellite → hub module (hub.callModule and the content route) and hub → satellite module", async () => {
   const s = setup();
   await paired(s);

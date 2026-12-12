@@ -162,7 +162,11 @@ export function createSatellite({ chrome, modules, meta, module, bundle = "", of
     noAuto = false;
     badge();
     await chrome.storage.local.set({ [HUB_KEY]: hub });
-    await chrome.storage.local.remove([PENDING_KEY, NO_AUTO_KEY]);
+    await chrome.storage.local.remove(NO_AUTO_KEY);
+    // another hub may have said hello while these writes ran and become pending: storage follows memory, so that
+    // hub is not wiped from storage (it would still show "!" but be lost on the next service-worker start)
+    if (pending) await chrome.storage.local.set({ [PENDING_KEY]: pending });
+    else await chrome.storage.local.remove(PENDING_KEY);
     try {
       onPaired?.(hub);
     } catch {
