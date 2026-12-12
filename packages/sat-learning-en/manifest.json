@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lens Hub · Learning-EN",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Phần mở rộng của Lens Hub cho tiếng Anh: phiên âm IPA trong popup tra từ và lớp chú thích — CMUdict offline, tra online, nút nghe.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxC+eYsIGzAibTtBZa/S+cIjxdTsBWkGSHxHjTbqJUXIprkhh/pjV+788p9cD7xE8UO9HiSE3xlu4YpgL6T/4newTa+cPAFwfERwLUI2QR06o7K/MYP5jhOQY5vZipboi5dHLLfugT/w2LsRu6hkt8iIIb+YIZTVOsQAIge9SVKVBhWuOxWnPa5QkF77s/kCsiFyYOHxYPLpbOTgJaellyq3oDGwR3IrvRtUgTeQ9sVwrVJYwahdSx8G0fT9k3pzZk6TGCC4wpvEIXkF0Ywxn4L+f8N9HDilvBAz2weMxTbCdOWtD8/sTXAmJrk8rewARYVK7HblUvqlFf2UYBWWfUwIDAQAB",
