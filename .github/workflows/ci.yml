@@ -70,7 +70,7 @@ jobs:
 
   release:
     needs: [test, app]
-    # a failed app build does not hold the extension's release back: the release then has no app files (warning below)
+    # a failed app build does not hold the extension's release back: the release gets the app files that were built (warning below)
     if: ${{ !cancelled() && needs.test.result == 'success' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: windows-latest
     permissions:
@@ -132,8 +132,10 @@ jobs:
 
       # The app: lens-hub-app-v<app version>-debug.apk, -ios-simulator.zip, -ios-unsigned.ipa. Also when the release
       # already exists (a commit that changed only the app bumps only the app): files it lacks are added, none replaced.
+      # One platform may fail (no macOS runner free, …): the files of the other are attached all the same.
       - name: App files
-        if: needs.app.result == 'success'
+        if: needs.app.result != 'skipped'
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           pattern: lens-hub-app-*
@@ -141,7 +143,7 @@ jobs:
           merge-multiple: true
 
       - name: Attach the app to the release
-        if: needs.app.result == 'success'
+        if: needs.app.result != 'skipped'
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
@@ -159,4 +161,4 @@ jobs:
         env:
           RESULT: ${{ needs.app.result }}
         run: |
-          echo "::warning::the app build did not succeed ($RESULT), this release has no app files (see the app job)"
+          echo "::warning::the app build did not fully succeed ($RESULT), app files are missing from this release (see the app job). Run workflow on master adds them"

@@ -79,7 +79,31 @@ export async function createStorage(persist, onChanged) {
       setAccessLevel: async () => {},
     };
   };
-  return { local: area("local"), sync: area("sync"), session: area("session") };
+  /**
+   * Take what is saved now: another document keeps the same store (Android: the lookup popup is a second web view
+   * of the app). Keys that differ are reported as changes; nothing is written.
+   */
+  const reload = async () => {
+    const fresh = { local: new Map(), sync: new Map() };
+    for (const [name, key, value] of await persist.load()) fresh[name]?.set(key, value);
+    for (const [name, now] of Object.entries(fresh)) {
+      const map = data[name];
+      const changes = {};
+      for (const [k, v] of now) {
+        const old = map.get(k);
+        if (map.has(k) && JSON.stringify(old) === JSON.stringify(v)) continue;
+        map.set(k, v);
+        changes[k] = { ...(old !== undefined ? { oldValue: clone(old) } : {}), newValue: clone(v) };
+      }
+      for (const [k, v] of [...map]) {
+        if (now.has(k)) continue;
+        map.delete(k);
+        changes[k] = { oldValue: clone(v) };
+      }
+      if (Object.keys(changes).length) onChanged(changes, name);
+    }
+  };
+  return { local: area("local"), sync: area("sync"), session: area("session"), reload };
 }
 
 // ---------- host ----------

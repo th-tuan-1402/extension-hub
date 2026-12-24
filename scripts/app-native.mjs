@@ -4,8 +4,9 @@
 // `cap add` and before `cap sync` / the native build (.github/workflows/app.yml):
 //   both      version = packages/app/package.json; build number = APP_BUILD (default 1); launcher icon
 //             (packages/app/native, from scripts/make-app-icons.mjs)
-//   android   MainActivity + the app's plugins (packages/app/native/android/java: LensSharePlugin, LensCapturePlugin)
-//             and the manifest entries that put "Lens Hub" in the menu of a text selection and in the share sheet
+//   android   MainActivity + the app's own classes (packages/app/native/android/java: the plugins, the floating
+//             bubble, the lookup popup, "look up on copy") and resources; the manifest entries that put "Lens Hub"
+//             in the menu of a text selection and in the share sheet, and those of the bubble / popup
 // Running it twice changes nothing more.
 import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -56,6 +57,44 @@ if (platform === "android") {
     const at = s.indexOf("</activity>");
     if (at < 0) throw new Error("AndroidManifest.xml: no </activity>");
     return `${s.slice(0, at).trimEnd()}\n${filters}\n        ${s.slice(at)}`;
+  });
+  // looking a word up outside the app: FloatService (bubble over other apps), FloatActivity (popup), CopyWatchService
+  edit(`${main}/AndroidManifest.xml`, (s) => {
+    if (s.includes(".FloatService")) return s;
+    const permissions = ["SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "POST_NOTIFICATIONS"]
+      .map((p) => `    <uses-permission android:name="android.permission.${p}" />\n`)
+      .join("");
+    const parts = `
+        <activity
+            android:name=".FloatActivity"
+            android:exported="false"
+            android:theme="@style/LensFloat"
+            android:taskAffinity="${appId}.popup"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density" />
+        <service
+            android:name=".FloatService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="A floating button the user turns on to look up the copied word" />
+        </service>
+        <service
+            android:name=".CopyWatchService"
+            android:exported="true"
+            android:label="@string/lens_copy_watch_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/lens_copy_watch" />
+        </service>
+`;
+    const app = s.indexOf("<application");
+    const end = s.indexOf("</application>");
+    if (app < 0 || end < 0) throw new Error("AndroidManifest.xml: no <application>");
+    return `${s.slice(0, app)}${permissions}\n    ${s.slice(app, end).trimEnd()}\n${parts}\n    ${s.slice(end)}`;
   });
 } else if (platform === "ios") {
   edit(must(`${APP}/ios/App/App.xcodeproj/project.pbxproj`), (s) =>

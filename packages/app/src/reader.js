@@ -1,8 +1,10 @@
-// Reader page (reader.html): shows a web page (?u=<address>) or a pasted text (?t=<id>) and runs the hub's content
+// Reader page (reader.html): shows a web page (?u=<address>), a pasted text (?t=<id>) or the text the lookup popup
+// was given (?f=…, Android: the floating bubble / a copy in another app) and runs the hub's content
 // script on it — lookup popup, furigana, highlight, vocab… work as on a page in desktop Chrome.
 //   ?u=  the shell fetches the page (native HTTP on a device: no CORS), sanitize.js strips what could run, the rest
 //        replaces this document. `__lhLocation` = the page's address, which the hub's code reads as `location`.
 //   ?t=  the text saved by the shell in chrome.storage.local `app:texts`.
+//   ?f=  the text in chrome.storage.session `app:float` (never saved); a short one is looked up at once.
 import { sanitize } from "./sanitize.js";
 
 const app = window.__lhApp;
@@ -19,9 +21,10 @@ function fail(message, url) {
   }
 }
 
-function startContent() {
+function startContent(then) {
   const s = document.createElement("script");
   s.src = `${app.root}content.js`;
+  if (then) s.addEventListener("load", then, { once: true });
   document.head.append(s);
 }
 
@@ -46,21 +49,51 @@ async function showPage(url) {
   startContent();
 }
 
-async function showText(id) {
-  const item = (await chrome.storage.local.get("app:texts"))["app:texts"]?.[id];
-  if (!item) return fail("Không còn đoạn văn này.");
+function putText(text) {
   const art = document.createElement("article");
   art.className = "lh-reader-text";
-  for (const line of String(item.text).split(/\n+/)) {
+  for (const line of String(text).split(/\n+/)) {
     if (!line.trim()) continue;
     const p = document.createElement("p");
     p.textContent = line;
     art.append(p);
   }
   document.body.replaceChildren(art);
-  document.title = String(item.text).trim().slice(0, 40);
+  document.title = String(text).trim().slice(0, 40);
   app.setTab({ title: document.title });
+  return art;
+}
+
+async function showText(id) {
+  const item = (await chrome.storage.local.get("app:texts"))["app:texts"]?.[id];
+  if (!item) return fail("Không còn đoạn văn này.");
+  putText(item.text);
   startContent();
+}
+
+/** The lookup popup: the copied text; a word or a short phrase is selected, which opens the hub's lookup popup. */
+async function showFloat() {
+  const text = String((await chrome.storage.session.get("app:float"))["app:float"]?.text ?? "").trim();
+  if (!text) return fail("Bộ nhớ tạm đang trống — hãy copy một từ hoặc một câu rồi chạm bong bóng.");
+  const art = putText(text);
+  art.classList.add("lh-reader-float");
+  startContent(() => {
+    if (text.length > 300) return; // longer than a selection lookup takes: tap a word instead
+    // the content script reads its settings before it listens: try until its popup exists
+    let tries = 0;
+    const look = () => {
+      if (document.querySelector("lens-hub-popup") || tries++ > 8) return;
+      const range = document.createRange();
+      range.selectNodeContents(art);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const r = range.getBoundingClientRect();
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0, clientX: r.left, clientY: r.bottom }));
+      setTimeout(look, 500);
+    };
+    setTimeout(look, 150);
+  });
 }
 
 // Touch: a selection made with a long press ends without a mouseup — the lookup popup listens for one.
@@ -79,4 +112,5 @@ document.addEventListener("selectionchange", () => {
 
 if (params.get("u")) showPage(params.get("u"));
 else if (params.get("t")) showText(params.get("t"));
+else if (params.has("f")) showFloat();
 else fail("Không có gì để đọc.");

@@ -41,6 +41,8 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 #tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .tile { position: relative; text-align: left; padding: 16px 14px; min-height: 64px; font-weight: 600; }
 .badge { position: absolute; top: 8px; right: 8px; background: var(--accent); color: #fff; border-radius: 999px; font-size: 12px; padding: 0 7px; }
+.note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+#float-sec .row button { flex: 1; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .list li { display: flex; gap: 6px; }
 .list .item { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -56,4 +58,13 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 /* the background and offscreen pages: loaded and running, never seen (display:none would stop their layout) */
 #hidden { position: fixed; left: -10px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 #hidden iframe { width: 320px; height: 240px; border: 0; }
+
+/* Android, the lookup popup over another app (FloatActivity): a sheet at the bottom, the rest see-through */
+html[data-popup], html[data-popup] body { background: transparent; }
+html[data-popup] body { justify-content: flex-end; padding: 0; }
+html[data-popup] #home { display: none !important; }
+html[data-popup] #bar { order: 1; border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; padding: 4px 8px; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28); }
+html[data-popup] #stage { order: 2; flex: none; height: min(62vh, 560px); margin-bottom: env(safe-area-inset-bottom); }
+html[data-popup] #b-back, html[data-popup] #b-ext { display: none; }
+html[data-popup] #b-title { text-align: left; }
 .fatal { margin: 16px; padding: 12px; white-space: pre-wrap; color: #b00020; }

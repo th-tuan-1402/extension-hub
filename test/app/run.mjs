@@ -206,6 +206,20 @@ try {
   }
   check("every page of the hub opens", (await page.$$("#stage iframe")).length === 5);
 
+  // ----- the lookup popup (Android: over another app) — its look and its lookup, in a browser -----
+  await page.goto(`${APP}#float=${encodeURIComponent("日本語")}`);
+  await page.reload();
+  await page.waitForSelector("html[data-popup] body[data-ready='1']", { timeout: 20000 });
+  const sheet = await frameOf((u) => u.includes("/reader.html?f="));
+  await sheet.waitForSelector("article.lh-reader-float p", { timeout: 10000 });
+  check("popup: shows the copied text in a sheet", (await sheet.textContent("article.lh-reader-float")) === "日本語" && !(await page.isVisible("#home")) && (await page.isVisible("#bar")));
+  const looked = await sheet.waitForSelector("lens-hub-popup", { state: "attached", timeout: 10000 }).then(() => true, () => false);
+  check("popup: a short text is looked up at once", looked);
+  const box = await page.$eval("#stage", (s) => s.getBoundingClientRect().toJSON());
+  check("popup: the sheet sits at the bottom, the rest is clear", box.top > 150 && box.bottom > 700 && (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgba(0, 0, 0, 0)", JSON.stringify(box));
+  await page.click("#b-close");
+  check("popup: ✕ closes it", (await page.$$("#stage iframe")).length === 0);
+
   const real = errors.filter((e) => !/favicon|net::ERR_|Failed to load resource/.test(e));
   check("no script errors", real.length === 0, real.slice(0, 5).join(" | "));
 } catch (e) {
