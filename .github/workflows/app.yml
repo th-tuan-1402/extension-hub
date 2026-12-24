@@ -6,8 +6,16 @@ name: App
 #   ios       unsigned builds: an .app for the simulator, and an .ipa for a device (to sign yourself — a signed /
 #             TestFlight build needs an Apple Developer account, not set up here)
 # The files are artifacts of the run (Actions → App → the run → Artifacts). Run by hand: Run workflow.
+# On master this workflow runs as a job of CI (.github/workflows/ci.yml › app), whose release job attaches the files
+# to the GitHub release — so there is no `push` trigger here.
 
 on:
+  workflow_call:
+    inputs:
+      release:
+        description: Build for a release (no dependency cache a PR could have written)
+        type: boolean
+        default: false
   workflow_dispatch:
   pull_request:
     paths:
@@ -19,15 +27,14 @@ on:
       - test/app/**
       - package-lock.json
       - .github/workflows/app.yml
-  push:
-    branches: [master]
 
 permissions:
   contents: read
 
 concurrency:
   group: app-${{ github.ref }}
-  cancel-in-progress: true
+  # a PR push supersedes the previous run; a master run (it feeds a release) is never cut short
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   APP_BUILD: ${{ github.run_number }}
@@ -44,7 +51,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ inputs.release && '' || 'npm' }}
 
       - run: npm ci
 
@@ -87,7 +94,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ inputs.release && '' || 'npm' }}
 
       - uses: actions/setup-java@v4
         with:
@@ -136,7 +143,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
+          cache: ${{ inputs.release && '' || 'npm' }}
 
       - run: npm ci
 

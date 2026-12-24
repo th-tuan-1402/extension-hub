@@ -196,7 +196,7 @@ quyền riêng, một bản cập nhật riêng:
 
 Lens Hub cũng build được thành app điện thoại (bản gộp mọi module chạy trong WebView, không cần Chrome): dán địa chỉ trang web hoặc đoạn văn vào **Mở để đọc** rồi chạm vào từ để tra; furigana, highlight, sổ từ, ôn tập, bảng ghim và trang cài đặt dùng như trên máy tính. Trên Android, bôi đen chữ ở app khác → **Lens Hub**, hoặc **Chia sẻ** trang từ trình duyệt → **Lens Hub**.
 
-- File cài: GitHub › Actions › **App** › lần chạy mới nhất › Artifacts — `lens-hub-app-android` (APK, cài thẳng) và `lens-hub-app-ios` (bản cho simulator và `.ipa` chưa ký).
+- File cài: trang [Releases](https://github.com/rakusvn-tttuan/extension-hub/releases) — `lens-hub-app-v…-debug.apk` (Android, cài thẳng), `…-ios-simulator.zip` và `…-ios-unsigned.ipa` (iOS, chưa ký). Bản của một PR: Actions › **App** › lần chạy › Artifacts.
 - Khác bản trên Chrome: file xuất / ảnh chụp đi qua bảng Chia sẻ của máy; chụp màn hình mới có trên Android; đồng bộ dùng kênh WebDAV / HTTP (không có kênh Google vì app không có tài khoản Chrome); không có cầu nối AI — xem [packages/app/README.md](packages/app/README.md).
 
 ## Phát triển

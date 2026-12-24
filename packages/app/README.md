@@ -50,8 +50,9 @@ npx cap sync android
 cd android && ./gradlew assembleDebug     # needs JDK 21 + the Android SDK
 ```
 
-CI does exactly this (`.github/workflows/app.yml`, on a push to `master`, a PR that touches the app, or Run workflow)
-and keeps the results as artifacts of the run:
+CI does exactly this (`.github/workflows/app.yml`: a PR that touches the app, Run workflow, and — as the `app` job of
+`ci.yml` — every push to `master`) and keeps the results as artifacts of the run. On `master` the release job attaches
+them to the GitHub release `v<hub version>`:
 
 | Artifact | File | Use |
 |---|---|---|
