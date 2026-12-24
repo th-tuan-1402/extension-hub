@@ -46,6 +46,27 @@ test("storage: get forms, defaults, change events, persistence", async () => {
   assert.deepEqual(await a.storage.local.get(null), {});
 });
 
+test("storage: reload takes what another document saved", async () => {
+  const rows = [["sync", "a", 1], ["local", "old", { n: 1 }]];
+  const persist = { load: async () => rows, put: () => {}, del: () => {} };
+  const seen = [];
+  const storage = await createStorage(persist, (c, area) => seen.push([area, c]));
+  await storage.session.set({ s: 1 });
+  seen.length = 0;
+  rows.splice(0, rows.length, ["sync", "a", 2], ["local", "new", "x"]);
+  await storage.reload();
+  assert.deepEqual(await storage.sync.get(null), { a: 2 });
+  assert.deepEqual(await storage.local.get(null), { new: "x" });
+  assert.deepEqual(await storage.session.get(null), { s: 1 }); // never saved: untouched
+  assert.deepEqual(seen, [
+    ["local", { new: { newValue: "x" }, old: { oldValue: { n: 1 } } }],
+    ["sync", { a: { oldValue: 1, newValue: 2 } }],
+  ]);
+  seen.length = 0;
+  await storage.reload();
+  assert.deepEqual(seen, []);
+});
+
 test("storage: a stored value is a copy", async () => {
   const { host } = await setup();
   const c = host.connect({ kind: "page" }).chrome;

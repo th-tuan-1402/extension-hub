@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FloatActivity: the lookup popup, see-through so the app underneath stays visible -->
+    <style name="LensFloat" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <string name="lens_copy_watch_label">Lens Hub — tra từ khi copy</string>
+    <string name="lens_copy_watch_description">Mở popup tra từ của Lens Hub khi bạn chạm nút “Sao chép / Copy” ở app khác. Dịch vụ chỉ nhận sự kiện chạm vào nút, không đọc nội dung màn hình.</string>
+</resources>

@@ -32,6 +32,21 @@ index.html (shell.js)          the only top document: home screen, tab bar, host
 - **Android** (`native/android/java`): `LensSharePlugin` + two intent filters put "Lens Hub" in the menu of a text
   selection (`PROCESS_TEXT`) and in the share sheet (`SEND`, text): an address opens the page, a text opens as text.
   `LensCapturePlugin` = the picture behind `chrome.tabs.captureVisibleTab`.
+- **Android, outside the app** (home › "Tra từ ngoài app", `LensFloatPlugin`):
+  - `FloatService` — a foreground service that draws a draggable bubble over the other apps ("display over other
+    apps" permission). Copy a word anywhere, tap the bubble.
+  - `FloatActivity` — the lookup popup: a see-through activity in its own task, a second web view on the same web
+    folder. The shell runs in *popup mode* (`<html data-popup>`): a sheet at the bottom with the copied text in the
+    reader (`reader.html?f=`, text in `chrome.storage.session`), a short text selected so the hub's lookup popup
+    opens at once. It reads the clipboard itself once it has the focus — Android 10+ lets only the focused app read
+    it. ⤢ sends the text to the app itself; ✕, back or a tap outside puts the task in the back, loaded for next time.
+  - `CopyWatchService` — "look up on copy" for Android 10+ (older versions tell the bubble's service about a copy):
+    an accessibility service the user turns on, limited to tap events and unable to read the screen; a tap on a
+    button named "Copy" (several languages) opens the popup. A sideloaded APK on Android 13+ must first be allowed
+    "restricted settings" (App info › ⋮).
+  - Two web views = two copies of the store in memory: each takes what is saved again when it comes back on screen
+    (`createStorage().reload`, `host.js`).
+  - In a browser: `index.html#float=<text>` shows the popup mode (that is what `npm run test:app` checks).
 
 ## Build
 
@@ -78,4 +93,5 @@ Version: `npm run bump -- <level> --pkg app` (`package.json`); the build number 
 | iOS share extension | Android only for now |
 
 Tested here: the web folder in desktop Chromium (`npm run test:app`). The native parts — the APK and iOS builds, the
-Android plugins, native HTTP, the share sheet — only run on a device: try them there.
+Android plugins, native HTTP, the share sheet, the bubble / popup / look up on copy — only run on a device: try them
+there.
