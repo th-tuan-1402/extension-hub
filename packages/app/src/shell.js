@@ -21,6 +21,10 @@ const el = (tag, props = {}, ...kids) => {
 const READER = `${root}reader.html`;
 const isWeb = (url) => /^https?:\/\//i.test(url) && !url.startsWith(root);
 const android = native && Capacitor.getPlatform() === "android";
+/** Android: the floating bubble, the lookup popup and "look up on copy" (native/android/java/LensFloatPlugin). */
+const float = android ? registerPlugin("LensFloat") : null;
+/** This document is the lookup popup drawn over another app (FloatActivity), not the app itself. */
+let popup = false;
 /** What a tab opens for an address: a rule of the hub may send it elsewhere (focus: a blocked site → its page). */
 const routed = (url) => (isWeb(url) ? host?.redirect(url) ?? url : url);
 
@@ -281,8 +285,46 @@ async function openText(text) {
   createTab({ url: `${READER}?t=${id}` });
 }
 
+// ---------- Android: looking a word up outside the app ----------
+
+const FLOAT = "app:float"; // chrome.storage.session: { text, at } — what the popup shows (reader.html?f=)
+
+/** The popup was given a text (the clipboard when the bubble was tapped or something was copied): show it. */
+async function floatLookup(text) {
+  await storage.reload().catch(() => {}); // the app itself may have changed settings or the vocabulary meanwhile
+  for (const id of [...tabs.keys()]) removeTab(id);
+  await storage.session.set({ [FLOAT]: { text: String(text ?? ""), at: Date.now() } });
+  createTab({ url: `${READER}?f=${Date.now().toString(36)}` });
+}
+
+function hidePopup() {
+  if (float) return void float.hide().catch(() => {});
+  for (const id of [...tabs.keys()]) removeTab(id);
+}
+
+/** Home: the bubble's switch and the way to "look up on copy". */
+async function renderFloat() {
+  if (!float || popup) return;
+  const st = await float.status().catch(() => null);
+  $("float-sec").hidden = !st;
+  if (!st) return;
+  const waiting = st.enabled && !st.overlay;
+  $("float-bubble").textContent = st.bubble ? "Tắt bong bóng nổi" : waiting ? "Cấp quyền hiện trên app khác" : "Bật bong bóng nổi";
+  $("float-bubble").onclick = async () => {
+    await (st.bubble ? float.stop() : float.start()).catch((e) => toast(String(e?.message ?? e)));
+    setTimeout(renderFloat, 400);
+  };
+  $("float-copy").hidden = !st.needsCopyWatch;
+  $("float-copy").textContent = st.copyWatch ? "Tự tra khi copy: đang bật" : "Bật tự tra khi copy";
+  $("float-copy").onclick = () => float.copyWatch().catch((e) => toast(String(e?.message ?? e)));
+  $("float-note").textContent = st.needsCopyWatch
+    ? "Bong bóng: copy một từ ở app khác rồi chạm bong bóng. Tự tra khi copy: bật dịch vụ trợ năng “Lens Hub — tra từ khi copy” (nếu Android chặn: Thông tin ứng dụng › ⋮ › Cho phép cài đặt bị hạn chế)."
+    : "Khi bong bóng đang bật, copy một từ ở app khác là popup tra từ hiện ra; chạm bong bóng để tra lại.";
+}
+
 let pages = [];
 async function renderHome() {
+  renderFloat();
   $("tiles").replaceChildren(
     ...pages.map((p) =>
       el("button", { className: "tile", onclick: () => openPage(p.path) }, el("span", { className: "tile-title", textContent: p.title }), ...(p.badge && badge ? [el("span", { className: "badge", textContent: badge })] : [])),
@@ -342,6 +384,11 @@ async function start() {
   const manifest = await (await fetch(`${root}manifest.json`)).json();
   pages = await (await fetch(`${root}app-pages.json`)).json();
   $("ver").textContent = `v${manifest.version}`;
+
+  // the lookup popup over another app (Android), or its look in a browser: index.html#float=<text>
+  const asked = /^#float(?:=(.*))?$/.exec(location.hash);
+  popup = !!asked || !!(float && (await float.status().catch(() => null))?.popup);
+  if (popup) document.documentElement.dataset.popup = "1";
 
   storage = await createStorage(persistence(), (changes, area) => host.storageChanged(changes, area));
   let off = null; // the offscreen frame
@@ -448,17 +495,37 @@ async function start() {
       toast("Không đọc được bộ nhớ tạm — hãy dán bằng tay");
     }
   });
-  $("b-home").addEventListener("click", () => show(null));
   $("b-back").addEventListener("click", goBack);
   $("b-ext").addEventListener("click", () => active() && external(active().url));
-  $("b-close").addEventListener("click", () => active() && removeTab(active().id));
-  // Android back: previous page of the tab → home → leave the app
-  App.addListener("backButton", () => {
-    if (!goBack()) App.minimizeApp?.().catch(() => App.exitApp?.());
-  }).catch(() => {});
+  if (popup) {
+    // the sheet's bar: ⤢ = this text in the app itself, ✕ / a tap outside the sheet / back = away
+    Object.assign($("b-home"), { textContent: "⤢", ariaLabel: "Mở trong app" });
+    $("b-home").addEventListener("click", async () => {
+      const text = (await storage.session.get(FLOAT))[FLOAT]?.text ?? "";
+      if (float) float.openApp({ text }).catch(() => {});
+    });
+    $("b-close").addEventListener("click", hidePopup);
+    document.body.addEventListener("click", (e) => e.target === document.body && hidePopup());
+    App.addListener("backButton", hidePopup).catch(() => {});
+    float?.addListener("lookup", ({ text } = {}) => floatLookup(text)).catch(() => {});
+  } else {
+    $("b-home").addEventListener("click", () => show(null));
+    $("b-close").addEventListener("click", () => active() && removeTab(active().id));
+    // Android back: previous page of the tab → home → leave the app
+    App.addListener("backButton", () => {
+      if (!goBack()) App.minimizeApp?.().catch(() => App.exitApp?.());
+    }).catch(() => {});
+  }
+  // Android: the popup is a second web view on the same store — back on screen, take what the other one saved
+  if (android) {
+    App.addListener("resume", () => {
+      storage.reload().catch(() => {});
+      renderFloat();
+    }).catch(() => {});
+  }
 
   // Android: text from another app — "Lens Hub" on a text selection or in the share sheet (native/android/java)
-  if (android) {
+  if (android && !popup) {
     let last = { text: "", at: 0 };
     registerPlugin("LensShare")
       .addListener("shared", ({ text } = {}) => {
@@ -473,6 +540,10 @@ async function start() {
 
   await renderHome();
   document.body.dataset.ready = "1";
+  if (asked) {
+    history.replaceState(null, "", location.pathname);
+    await floatLookup(decodeURIComponent(asked[1] ?? ""));
+  }
   const deep = /^#open=(.+)$/.exec(location.hash)?.[1];
   if (deep) {
     history.replaceState(null, "", location.pathname);
