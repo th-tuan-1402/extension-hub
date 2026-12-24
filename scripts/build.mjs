@@ -18,6 +18,10 @@
 //   --sats=<list|none>   = HUB_SATS
 //   --out=<folder>       = HUB_OUT
 //   --watch              rebuild on change
+//   --app                the hub as the web folder of the Android / iOS app (scripts/build-app.mjs): `location.href`
+//                        & co. of the hub's code read `__lhLocation` and `window.top` reads `__lhTop`, which the
+//                        app sets per document (in the reader: the address of the page it shows, and the reader
+//                        page as the top frame — packages/app/src/shim.js)
 //   npm run build:full / watch:full  →  node scripts/build.mjs --embed=all [--watch]  →  dist-full/ (all-in-one)
 //
 // Per-module hook: <module folder>/build.mjs may export
@@ -42,6 +46,17 @@ const satsArg = flag("sats") ?? process.env.HUB_SATS;
 const out = flag("out") || process.env.HUB_OUT || (flag("embed") ? "dist-full" : "dist");
 const watch = process.argv.includes("--watch");
 const minify = process.env.HUB_MINIFY === "1";
+const APP_DEFINE = flag("app") === undefined
+  ? {}
+  : {
+      ...Object.fromEntries(
+        ["", "window.", "document.", "globalThis.", "self."].flatMap((p) =>
+          ["href", "origin", "host", "hostname", "pathname", "protocol"].map((k) => [`${p}location.${k}`, `__lhLocation.${k}`]),
+        ),
+      ),
+      "window.top": "__lhTop", // a tab's page is the top frame of what it shows (the app's shell is above it)
+      __LH_APP__: "true", // for the few places where a module must know it runs in the app (no Chrome profile there)
+    };
 const list = (v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const slash = (p) => p.replace(/\\/g, "/");
 const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
@@ -162,7 +177,7 @@ async function buildHub() {
       options: `${HUB}/src/core/options.js`,
     },
     outdir: out,
-    define: { __LH_SATELLITES__: JSON.stringify(satIds) },
+    define: { __LH_SATELLITES__: JSON.stringify(satIds), ...APP_DEFINE },
     plugins: [hubRegistry, ...Object.values(hooks).flatMap((h) => h.esbuildPlugins ?? [])],
   };
   if (watch) await (await context(options)).watch();

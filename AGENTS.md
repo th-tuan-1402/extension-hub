@@ -7,8 +7,9 @@ Storage / sync: [docs/SYNC.md](docs/SYNC.md). Hub + satellite extensions: [docs/
 
 Monorepo (npm workspaces): `packages/hub` (the core extension; its modules in `src/modules/<id>`), `packages/sat-<bundle>`
 (satellite extensions, each hosting one or more modules in `src/<id>/`: `ai`, `learning-jp`, `learning-en`),
-`packages/shared` (protocol, satellite runtime, UI helpers — not an extension). Build, bump, pack and
-E2E run from the repository root (`scripts/`, `test/e2e/`). Packages import each other by relative path.
+`packages/shared` (protocol, satellite runtime, UI helpers — not an extension), `packages/app` (the Android / iOS
+app: the all-in-one hub in a Capacitor WebView — [packages/app/README.md](packages/app/README.md)). Build, bump, pack and
+E2E run from the repository root (`scripts/`, `test/e2e/`, `test/app/`). Packages import each other by relative path.
 
 ## Version — bump on every commit
 
@@ -17,6 +18,7 @@ Every commit raises the version of each extension it changes, in the same commit
 ```bash
 npm run bump -- patch                    # the hub (default); or minor / major / X.Y.Z
 npm run bump -- minor --pkg sat-learning-jp # a satellite bundle
+npm run bump -- patch --pkg app             # the Android / iOS app (a change in packages/app or its native parts)
 ```
 
 `scripts/bump.mjs` writes the package's version to its `manifest.json`, `package.json` and its
@@ -66,6 +68,9 @@ Retry / release by hand: Actions → CI → Run workflow on `master`. Edit the n
    Builds: `npm run build` = hub (`dist/`) + each satellite bundle (`dist-sat-<bundle>/`); `npm run build:full` = all-in-one hub
    (`dist-full/`). Flags of `scripts/build.mjs` (`--embed=`, `--sats=`, `--out=`) win over `HUB_EMBED` / `HUB_SATS` /
    `HUB_OUT` and work in npm scripts on Windows.
+   The app: `npm run build:app` (`dist-app/www/`) then `npm run test:app` (smoke test in Chromium) when you touch
+   `packages/app`, `scripts/build-app.mjs` or the `--app` part of `scripts/build.mjs`; the APK / iOS builds come from
+   CI (`.github/workflows/app.yml`), not from this machine.
 2. `npm run bump -- <level>`.
 3. Commit; then `npm run build` again so `dist/` carries the new version.
 

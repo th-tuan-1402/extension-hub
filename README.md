@@ -192,15 +192,23 @@ quyền riêng, một bản cập nhật riêng:
 - Đồng bộ và sao lưu: Cài đặt › Dữ liệu › **Lưu trữ & đồng bộ** (kênh Google / WebDAV / HTTP, xuất / nhập JSON). Chi tiết: [docs/SYNC.md](docs/SYNC.md).
 - Mật khẩu, token, API key chỉ lưu trên máy (`chrome.storage.local`), không bao giờ đồng bộ.
 
+### App Android / iOS (thử nghiệm)
+
+Lens Hub cũng build được thành app điện thoại (bản gộp mọi module chạy trong WebView, không cần Chrome): dán địa chỉ trang web hoặc đoạn văn vào **Mở để đọc** rồi chạm vào từ để tra; furigana, highlight, sổ từ, ôn tập, bảng ghim và trang cài đặt dùng như trên máy tính. Trên Android, bôi đen chữ ở app khác → **Lens Hub**, hoặc **Chia sẻ** trang từ trình duyệt → **Lens Hub**.
+
+- File cài: GitHub › Actions › **App** › lần chạy mới nhất › Artifacts — `lens-hub-app-android` (APK, cài thẳng) và `lens-hub-app-ios` (bản cho simulator và `.ipa` chưa ký).
+- Khác bản trên Chrome: file xuất / ảnh chụp đi qua bảng Chia sẻ của máy; chụp màn hình mới có trên Android; đồng bộ dùng kênh WebDAV / HTTP (không có kênh Google vì app không có tài khoản Chrome); không có cầu nối AI — xem [packages/app/README.md](packages/app/README.md).
+
 ## Phát triển
 
 | Lệnh | Việc |
 |---|---|
+| `npm run build:app` | Thư mục web của app Android / iOS vào `dist-app/www/` (bản gộp + lớp `chrome.*` + trang đọc); `npm run test:app` = smoke test trong Chromium. APK / bản iOS do CI build (`.github/workflows/app.yml`) |
 | `npm run build` / `npm run watch` | Build `dist/` (hub) và `dist-sat-<bundle>/` (mỗi extension vệ tinh); (watch: build lại khi sửa) |
 | `npm run build:full` / `npm run watch:full` | Bản gộp tất cả (mọi vệ tinh build vào hub) vào `dist-full/`, không đụng `dist/`; cờ `--embed=<ds|all>`, `--sats=<ds|none>`, `--out=<thư mục>` của `scripts/build.mjs` thay cho biến môi trường (chạy được trên Windows) |
 | `npm test` | Unit test (`packages/*/src/**/*.test.mjs`) |
 | `npm run test:e2e [suite…] [--headed]` | E2E trong Chromium với `dist/` (Chromium của Playwright hoặc `$CHROMIUM`; `$E2E_TMP` = thư mục đặt profile Chrome tạm, mặc định Temp) |
-| `npm run bump -- patch|minor|major [--pkg sat-<bundle>]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
+| `npm run bump -- patch|minor|major [--pkg sat-<bundle>|app]` | Nâng version của một extension (manifest, package, lock) — mỗi commit một lần, xem `AGENTS.md` |
 | `npm run pack [-- --upload]` | Bản phát hành: build đã nén + `lens-hub-vX.Y.Z.zip` (và một zip cho mỗi vệ tinh) vào `$PACK_OUT` (mặc định `release/`); `--upload` đính zip vào GitHub release cùng version |
 | `node scripts/release-notes.mjs` | Ghi chú phát hành tiếng Việt (commit từ tag trước, chia nhóm như menu cài đặt). Merge PR vào `master` → test xanh → job `release` của CI tự đóng gói và tạo release `vX.Y.Z` (bỏ qua nếu tag đã có) |
 | `npm run icons [-- hub|sats]` | Vẽ lại icon PNG và `docs/images/logo.svg` từ chú heo (`packages/hub/src/core/mascot.js`), và icon của từng vệ tinh từ `packages/sat-<bundle>/icon.mjs` (AI: heo tím–xanh lơ đeo kính HUD) |
@@ -211,7 +219,8 @@ packages/hub/src/core/          service worker, offscreen, content router, cài 
 packages/hub/src/modules/<id>/  module trong hub: meta / background / content / offscreen / options / build hook / tests
 packages/sat-<bundle>/src/<id>/ module trong một extension vệ tinh (một vệ tinh chứa một hoặc nhiều module)
 packages/shared/src/            giao thức hub ⇄ vệ tinh, runtime vệ tinh, h(), icon menu, bộ UI trang cài đặt
-scripts/, test/e2e/             build / bump / pack, E2E (chạy từ thư mục gốc)
+packages/app/                   app Android / iOS (Capacitor): lớp chrome.*, trang đọc, phần native
+scripts/, test/e2e/, test/app/  build / bump / pack, E2E, smoke test của app (chạy từ thư mục gốc)
 ```
 
 - Hub và extension vệ tinh: [docs/adr/0001-satellite-extensions.md](docs/adr/0001-satellite-extensions.md).

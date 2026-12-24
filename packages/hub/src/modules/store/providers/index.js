@@ -22,7 +22,12 @@ import chromeSync from "./chrome-sync.js";
 import http from "./http.js";
 import webdav from "./webdav.js";
 
-export const PROVIDERS = Object.fromEntries([chromeSync, webdav, http].map((p) => [p.type, p]));
+/* global __LH_APP__ */
+/** The Android / iOS app (packages/app) has no Chrome profile: its chrome.storage.sync is plain local storage, so a
+ *  "Google" channel would sync with nothing. */
+export const IN_APP = typeof __LH_APP__ !== "undefined" && !!__LH_APP__;
+
+export const PROVIDERS = Object.fromEntries([...(IN_APP ? [] : [chromeSync]), webdav, http].map((p) => [p.type, p]));
 
 /** Plain description for the options page (functions stripped). */
 export const describe = () =>

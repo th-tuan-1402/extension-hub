@@ -1,3 +1,4 @@
+/* global __LH_APP__ */
 export default {
   id: "store",
   title: "Lưu trữ & đồng bộ",
@@ -11,7 +12,8 @@ export default {
     profiles: {
       default: {
         name: "Cá nhân",
-        channels: [{ id: "google", type: "chrome-sync", name: "Google (Chrome sync)", enabled: true, config: {} }],
+        // not in the Android / iOS app: no Chrome profile to sync with (providers/index.js)
+        channels: typeof __LH_APP__ !== "undefined" && __LH_APP__ ? [] : [{ id: "google", type: "chrome-sync", name: "Google (Chrome sync)", enabled: true, config: {} }],
       },
     },
     autoSync: true, // sync a few seconds after local writes and when another device pushes

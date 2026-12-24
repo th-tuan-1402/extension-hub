@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Lens Hub</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <main id="home">
+      <header class="brand">
+        <img src="icons/active-128.png" width="40" height="40" alt="" />
+        <h1>Lens Hub</h1>
+        <span id="ver"></span>
+      </header>
+      <form id="go">
+        <textarea id="q" rows="3" placeholder="Dán địa chỉ trang web hoặc đoạn văn cần đọc…" aria-label="Địa chỉ trang web hoặc đoạn văn"></textarea>
+        <div class="row">
+          <button type="button" id="paste">Dán</button>
+          <button type="submit" class="primary">Mở để đọc</button>
+        </div>
+      </form>
+      <section>
+        <h2>Công cụ</h2>
+        <div id="tiles"></div>
+      </section>
+      <section id="open-sec" hidden>
+        <h2>Đang mở</h2>
+        <ul id="open" class="list"></ul>
+      </section>
+      <section id="recent-sec" hidden>
+        <h2>Gần đây</h2>
+        <ul id="recent" class="list"></ul>
+      </section>
+    </main>
+    <div id="stage" hidden></div>
+    <nav id="bar" hidden aria-label="Trang đang mở">
+      <button id="b-home" aria-label="Trang chủ">⌂</button>
+      <button id="b-back" aria-label="Quay lại">‹</button>
+      <span id="b-title"></span>
+      <button id="b-ext" aria-label="Mở bằng trình duyệt">↗</button>
+      <button id="b-close" aria-label="Đóng">✕</button>
+    </nav>
+    <p id="toast" role="status" hidden></p>
+    <div id="hidden" aria-hidden="true"></div>
+    <script src="app-shell.js"></script>
+  </body>
+</html>
