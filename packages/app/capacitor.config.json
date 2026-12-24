@@ -1,0 +1,16 @@
+{
+  "appId": "app.lenshub.mobile",
+  "appName": "Lens Hub",
+  "webDir": "../../dist-app/www",
+  "android": {
+    "allowMixedContent": true
+  },
+  "ios": {
+    "contentInset": "never"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

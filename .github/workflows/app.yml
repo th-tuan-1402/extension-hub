@@ -1,0 +1,185 @@
+name: App
+
+# Lens Hub as an Android / iOS app (packages/app, Capacitor — packages/app/README.md).
+#   web       dist-app/www (minified) + the smoke test in Chromium
+#   android   debug APK (installable as is: debug key)
+#   ios       unsigned builds: an .app for the simulator, and an .ipa for a device (to sign yourself — a signed /
+#             TestFlight build needs an Apple Developer account, not set up here)
+# The files are artifacts of the run (Actions → App → the run → Artifacts). Run by hand: Run workflow.
+# On master this workflow runs as a job of CI (.github/workflows/ci.yml › app), whose release job attaches the files
+# to the GitHub release — so there is no `push` trigger here.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Build for a release (no dependency cache a PR could have written)
+        type: boolean
+        default: false
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packages/app/**
+      - packages/shared/**
+      - scripts/build.mjs
+      - scripts/build-app.mjs
+      - scripts/app-native.mjs
+      - test/app/**
+      - package-lock.json
+      - .github/workflows/app.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  # a PR push supersedes the previous run; a master run (it feeds a release) is never cut short
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_BUILD: ${{ github.run_number }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: ${{ inputs.release && '' || 'npm' }}
+
+      - run: npm ci
+
+      - name: Version
+        id: v
+        run: echo "version=$(node -p "require('./packages/app/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Build the web folder (minified, no source maps)
+        env:
+          HUB_MINIFY: "1"
+        run: npm run build:app
+
+      - name: No source maps
+        run: |
+          if find dist-app/www -name '*.map' | grep -q . || grep -rl 'sourceMappingURL=' dist-app/www --include='*.js' | grep -q .; then
+            echo "::error::source map in dist-app/www"; exit 1
+          fi
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Smoke test
+        run: node test/app/run.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-www
+          path: dist-app/www
+          retention-days: 3
+
+  android:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ needs.web.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: ${{ inputs.release && '' || 'npm' }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-www
+          path: dist-app/www
+
+      - name: Native project
+        run: |
+          (cd packages/app && npx cap add android)
+          node scripts/app-native.mjs android
+          (cd packages/app && npx cap sync android)
+
+      - name: Build the debug APK
+        working-directory: packages/app/android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp packages/app/android/app/build/outputs/apk/debug/app-debug.apk "out/lens-hub-app-v$VERSION-debug.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lens-hub-app-android
+          path: out/*.apk
+          if-no-files-found: error
+
+  ios:
+    needs: web
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.web.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: ${{ inputs.release && '' || 'npm' }}
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-www
+          path: dist-app/www
+
+      - name: Native project
+        run: |
+          (cd packages/app && npx cap add ios)
+          node scripts/app-native.mjs ios
+          (cd packages/app && npx cap sync ios)
+
+      - name: Build for the simulator
+        working-directory: packages/app/ios/App
+        run: |
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build for a device (unsigned)
+        working-directory: packages/app/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dev" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Pack
+        run: |
+          mkdir -p out "$RUNNER_TEMP/ipa/Payload"
+          (cd "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator" && zip -qry "$GITHUB_WORKSPACE/out/lens-hub-app-v$VERSION-ios-simulator.zip" App.app)
+          cp -R "$RUNNER_TEMP/dev/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/lens-hub-app-v$VERSION-ios-unsigned.ipa" Payload)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lens-hub-app-ios
+          path: out/*
+          if-no-files-found: error
