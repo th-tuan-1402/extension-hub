@@ -47,7 +47,7 @@ minified hub + satellites and publishes release `v<hub version>` with the zips a
 Nothing is released when that tag already exists, so the bump rule above is what triggers a release.
 The same run builds the Android / iOS app (`app` job = `.github/workflows/app.yml`) and attaches its files
 (`lens-hub-app-v<app version>-debug.apk`, `-ios-simulator.zip`, `-ios-unsigned.ipa`) to that release; when the release
-already exists (only the app was bumped) the files it lacks are added. A failed app build does not block the release.
+already exists (only the app was bumped) the files it lacks are added. A failed app build does not block the release: the files that were built (e.g. the APK when no macOS runner was free) are attached, the rest after a retry.
 Retry / release by hand: Actions → CI → Run workflow on `master`. Edit the notes on GitHub afterwards if needed.
 
 **By hand** (only when the user asks, e.g. a release from another branch):
