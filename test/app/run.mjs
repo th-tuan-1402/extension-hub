@@ -70,7 +70,8 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 const frameOf = async (match) => {
   for (let i = 0; i < 100; i++) {
     const f = page.frames().find((x) => match(x.url()));
-    if (f) return f;
+    // the frame has its address before its first script (app-shim.js) has run: wait for its chrome
+    if (f && (await f.evaluate(() => !!window.__lhApp).catch(() => false))) return f;
     await page.waitForTimeout(100);
   }
   throw new Error("frame not found");
