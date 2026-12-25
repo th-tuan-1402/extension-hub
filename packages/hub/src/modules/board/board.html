@@ -9,6 +9,7 @@
   <body>
     <header class="top">
       <button id="drawerBtn" class="btn" type="button" aria-pressed="true" title="Thêm thẻ từ highlight, trang, từ vựng, ảnh chụp">＋ Thêm thẻ</button>
+      <button id="inspBtn" class="btn" type="button" aria-pressed="true" aria-controls="insp" title="Hiện / ẩn cột chi tiết">Chi tiết</button>
       <select id="boardSel" aria-label="Bảng"></select>
       <button id="newBoard" class="btn" type="button" title="Tạo bảng mới">Bảng mới</button>
       <span class="sep"></span>
@@ -32,6 +33,7 @@
         <p class="hint">Bấm ＋ để đưa lên bảng, hoặc kéo thả vào bảng.</p>
         <div id="results" class="results"></div>
       </aside>
+      <div id="scrim" class="scrim"></div>
       <main id="vp" class="vp cork" tabindex="0" aria-label="Bảng">
         <div id="world" class="world">
           <div id="frames" class="layer"></div>
@@ -41,11 +43,14 @@
         </div>
         <div id="empty" class="empty" hidden>
           <h2>Bảng trống</h2>
-          <p>Thêm thẻ ở cột trái (highlight, trang, từ vựng, ảnh chụp), nhấp đúp vào bảng để viết ghi chú,<br />kéo đinh ghim đỏ trên thẻ sang thẻ khác để nối sợi chỉ.</p>
+          <p>Thêm thẻ bằng nút ＋ Thêm thẻ (highlight, trang, từ vựng, ảnh chụp), nhấp đúp vào bảng để viết ghi chú,<br />kéo đinh ghim đỏ trên thẻ sang thẻ khác để nối sợi chỉ.</p>
         </div>
       </main>
       <div id="alt" class="alt" hidden></div>
-      <aside id="insp" class="insp" aria-label="Chi tiết"></aside>
+      <aside id="side" class="side open" aria-label="Chi tiết">
+        <button id="inspHandle" class="handle" type="button" aria-expanded="true" aria-controls="insp"><span id="inspTitle">Chi tiết</span><span class="chev" aria-hidden="true">▴</span></button>
+        <div id="insp" class="insp"></div>
+      </aside>
     </div>
     <p id="toast" class="toast" aria-live="polite"></p>
     <script src="board.js"></script>

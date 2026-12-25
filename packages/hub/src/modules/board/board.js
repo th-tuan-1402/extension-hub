@@ -2,6 +2,8 @@
 // highlights, pages, words, screenshots, free notes and frames, tied with red strings (board.links, shared with the
 // in-page strings). Pan / zoom, drag cards (a frame takes its cards along), drag a card's pushpin onto another card to
 // tie a string, inspector for a card / a string / the board, "list" view, live updates from the store.
+// Narrow window / phone (board.css, max-width 760px): "Thêm thẻ" slides over the board, the inspector is a sheet at the
+// bottom that opens / folds; two fingers on the board zoom it.
 import { call } from "../../core/rpc.js";
 import { h } from "../../core/dom.js";
 import { KINDS, TYPE_LABEL, cardLabel, kindOf, pinRef, refKey } from "./model.js";
@@ -48,6 +50,28 @@ function rectOf(p) {
   return { x: p.x ?? 0, y: p.y ?? 0, w: p.w || el?.offsetWidth || 240, h: p.kind === "frame" || p.kind === "note" ? p.h || 150 : el?.offsetHeight || 150 };
 }
 const viewKey = (id) => `board:view:${id}`;
+
+// ---------- panels: the drawer ("Thêm thẻ") and the inspector ("Chi tiết") open / fold ----------
+
+const narrow = matchMedia("(max-width: 760px)");
+function setDrawer(open) {
+  $("drawer").hidden = !open;
+  $("drawerBtn").setAttribute("aria-pressed", String(open));
+}
+function setInsp(open) {
+  $("side").classList.toggle("open", open);
+  $("inspBtn").setAttribute("aria-pressed", String(open));
+  $("inspHandle").setAttribute("aria-expanded", String(open));
+}
+/** A wide window shows both; a narrow one starts with the board alone. */
+function resetPanels() {
+  setDrawer(!narrow.matches);
+  setInsp(!narrow.matches);
+}
+narrow.addEventListener("change", resetPanels);
+resetPanels();
+// the sheet's handle names what the inspector shows (its heading)
+new MutationObserver(() => ($("inspTitle").textContent = $("insp").querySelector("h2")?.textContent || "Chi tiết")).observe($("insp"), { childList: true });
 
 // ---------- view ----------
 
@@ -485,6 +509,11 @@ function framed(frame) {
 
 $("vp").addEventListener("pointerdown", (e) => {
   if (e.button !== 0 && e.button !== 1) return;
+  if (st.drag) {
+    // a second finger: joins a pan (two fingers zoom), and never starts a second drag
+    if (st.drag.kind === "pan" && e.pointerType === "touch") st.drag.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    return void e.preventDefault();
+  }
   const t = e.target;
   if (t.closest(".pp")) return startTie(e, t.closest("[data-pin]").dataset.pin);
   if (t.closest(".rs")) return startResize(e, t.closest("[data-pin]").dataset.pin);
@@ -507,17 +536,36 @@ function track(onMove, onUp) {
   addEventListener("pointercancel", up, true);
 }
 
+/** One pointer drags the board; a second finger (added by the pointerdown above) zooms it around the two. */
 function startPan(e) {
   e.preventDefault();
-  const v0 = { ...st.view };
   const p0 = { x: e.clientX, y: e.clientY };
+  const pts = new Map([[e.pointerId, p0]]); // pointer id → where it was last
   let moved = false;
-  st.drag = { kind: "pan" };
+  st.drag = { kind: "pan", pts };
   $("vp").classList.add("panning");
+  const two = () => {
+    const [a, b] = [...pts.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
   track(
     (ev) => {
-      moved ||= Math.hypot(ev.clientX - p0.x, ev.clientY - p0.y) > 3;
-      st.view = { ...v0, x: v0.x + ev.clientX - p0.x, y: v0.y + ev.clientY - p0.y };
+      const last = pts.get(ev.pointerId);
+      if (!last) return;
+      const now = { x: ev.clientX, y: ev.clientY };
+      if (pts.size > 1) {
+        const before = two();
+        pts.set(ev.pointerId, now);
+        const after = two();
+        const r = $("vp").getBoundingClientRect();
+        const v = zoomAt(st.view, after.d / Math.max(before.d, 1), before.x - r.left, before.y - r.top);
+        st.view = { ...v, x: v.x + after.x - before.x, y: v.y + after.y - before.y };
+        moved = true;
+      } else {
+        pts.set(ev.pointerId, now);
+        moved ||= Math.hypot(now.x - p0.x, now.y - p0.y) > 3;
+        st.view = { ...st.view, x: st.view.x + now.x - last.x, y: st.view.y + now.y - last.y };
+      }
       applyView();
     },
     () => {
@@ -615,8 +663,9 @@ async function tie(aId, bId) {
   if (!A || !B || aId === bId) return;
   const r = await bg("connect", { a: pinRef(A), b: pinRef(B) }).catch((err) => (toast(err.message), null));
   if (!r?.link) return;
-  toast(r.created ? "Đã nối sợi chỉ 🧵 — chọn loại ở cột phải." : "Hai thẻ này đã được nối.");
+  toast(r.created ? "Đã nối sợi chỉ 🧵 — chọn loại ở phần Chi tiết." : "Hai thẻ này đã được nối.");
   st.sel = { link: r.link.id, keep: true };
+  if (r.created) setInsp(true);
 }
 
 function startLink(id) {
@@ -680,7 +729,7 @@ async function search() {
             h("div", { class: "k" }, `${TYPE_ICON[c.type] ?? ""} ${TYPE_LABEL[c.type] ?? ""}${c.site ? ` · ${c.site}` : ""}`),
             h("div", { class: "t" }, cardLabel(c)),
             c.image && (c.type === "shot" || c.type === "image") ? h("img", { src: c.image, alt: "", loading: "lazy", draggable: false }) : null,
-            h("button", { class: "add", type: "button", title: "Đưa lên bảng", "aria-label": "Đưa lên bảng", onclick: () => addFromDrawer(c) }, "＋"),
+            h("button", { class: "add", type: "button", title: "Đưa lên bảng", "aria-label": "Đưa lên bảng", onclick: () => addFromDrawer(c, el) }, "＋"),
           );
           el.addEventListener("dragstart", (e) => {
             e.dataTransfer.setData("application/x-lh-ref", JSON.stringify(c.ref));
@@ -691,13 +740,17 @@ async function search() {
       : [h("p", { class: "hint" }, "Không thấy gì. Highlight, lưu trang (bookmark), lưu từ hoặc chụp màn hình trước đã.")]),
   );
 }
-async function addFromDrawer(c) {
+async function addFromDrawer(c, el) {
   const at = center();
   const r = await bg("pin", { boardId: st.board.id, ref: c.ref, near: { x: at.x - 260, y: at.y - 100 }, cols: 3 }).catch((e) => toast(e.message));
   if (r && !r.created) {
     toast("Thẻ này đã có trên bảng.");
     focusPin(r.pin.id);
-  } else if (r) st.reveal = r.pin.id;
+  } else if (r) {
+    st.reveal = r.pin.id;
+    el?.classList.add("on");
+    if (narrow.matches) toast("Đã đưa lên bảng."); // the drawer covers the board there
+  }
 }
 
 // ---------- keyboard ----------
@@ -709,6 +762,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     st.linkFrom = null;
+    if (narrow.matches && !$("drawer").hidden) return setDrawer(false);
     select(null);
   } else if ((e.key === "Delete" || e.key === "Backspace") && st.sel) {
     e.preventDefault();
@@ -748,11 +802,9 @@ const zoomBy = (f) => {
 $("zoomIn").addEventListener("click", () => zoomBy(1.2));
 $("zoomOut").addEventListener("click", () => zoomBy(1 / 1.2));
 $("fitBtn").addEventListener("click", fitAll);
-$("drawerBtn").addEventListener("click", () => {
-  const d = $("drawer");
-  d.hidden = !d.hidden;
-  $("drawerBtn").setAttribute("aria-pressed", String(!d.hidden));
-});
+$("drawerBtn").addEventListener("click", () => setDrawer($("drawer").hidden));
+$("scrim").addEventListener("click", () => setDrawer(false));
+for (const id of ["inspBtn", "inspHandle"]) $(id).addEventListener("click", () => setInsp(!$("side").classList.contains("open")));
 $("types").replaceChildren(
   ...TYPES.map(([v, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(st.type === v), dataset: { type: v }, onclick: (e) => {

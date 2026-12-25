@@ -4,12 +4,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.annotation.SuppressLint;
 import android.app.Service;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.IBinder;
@@ -20,12 +22,15 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.webkit.WebView;
 import android.widget.ImageView;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * The floating bubble: a small Lens Hub button drawn over the other apps (needs "display over other apps").
+ * The floating bubble: the Lens Hub pig drawn over the other apps (needs "display over other apps"), animated as on
+ * the floating button of a web page — a small see-through web view on float-pig.html of the web folder
+ * (scripts/build-app.mjs); the launcher icon when a web view cannot be made.
  * A tap opens the lookup popup (FloatActivity) with the text of the clipboard — copy a word, tap the bubble.
  * Drag it anywhere; it stays while this foreground service runs (its notification has "Tắt").
  * Android 9 and older tell a background app about a copy: there the popup opens by itself. Newer versions do not —
@@ -41,6 +46,7 @@ public class FloatService extends Service {
 
     private WindowManager windows;
     private View bubble;
+    private WebView pig; // the bubble when it is the animated pig
     private WindowManager.LayoutParams at;
     private ClipboardManager clipboard;
     private ClipboardManager.OnPrimaryClipChangedListener onCopy;
@@ -124,6 +130,10 @@ public class FloatService extends Service {
             }
             bubble = null;
         }
+        if (pig != null) {
+            pig.destroy();
+            pig = null;
+        }
         super.onDestroy();
     }
 
@@ -151,12 +161,49 @@ public class FloatService extends Service {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private static final String PIG = "public/float-pig.html"; // in the APK's assets: Capacitor's copy of the web folder
+
+    /** The animated pig: a see-through web view; null when the page or a web view is missing. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView pigView() {
+        try {
+            getAssets().open(PIG).close();
+            WebView web = new WebView(this);
+            web.setBackgroundColor(Color.TRANSPARENT);
+            web.setVerticalScrollBarEnabled(false);
+            web.setHorizontalScrollBarEnabled(false);
+            web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            web.getSettings().setJavaScriptEnabled(true); // the page has no script: only excite() below runs one line
+            web.loadUrl("file:///android_asset/" + PIG);
+            return web;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /** A finger on the bubble: the pig gets excited (faster copter, tail, sniffing), like under the mouse on a page. */
+    private void excite(boolean on) {
+        if (pig == null) return;
+        try {
+            pig.evaluateJavascript("document.querySelector('.hg').classList.toggle('excited'," + on + ")", null);
+        } catch (Throwable ignored) {
+            // the web view is gone
+        }
+    }
+
     private void addBubble() {
         windows = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        int size = dp(52);
-        ImageView view = new ImageView(this);
-        view.setImageResource(R.mipmap.ic_launcher_round);
-        view.setAlpha(0.92f);
+        pig = pigView();
+        final int size = dp(pig != null ? 64 : 52);
+        View view;
+        if (pig != null) {
+            view = pig;
+        } else {
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.mipmap.ic_launcher_round);
+            icon.setAlpha(0.92f);
+            view = icon;
+        }
         view.setContentDescription("Lens Hub: tra từ vừa copy");
 
         DisplayMetrics screen = getResources().getDisplayMetrics();
@@ -190,6 +237,7 @@ public class FloatService extends Service {
                             startX = at.x;
                             startY = at.y;
                             moved = false;
+                            excite(true);
                             return true;
                         case MotionEvent.ACTION_MOVE:
                             float dx = e.getRawX() - downX;
@@ -205,7 +253,11 @@ public class FloatService extends Service {
                                 // the view left the screen meanwhile
                             }
                             return true;
+                        case MotionEvent.ACTION_CANCEL:
+                            excite(false);
+                            return true;
                         case MotionEvent.ACTION_UP:
+                            excite(false);
                             if (moved) prefs(FloatService.this).edit().putInt("x", at.x).putInt("y", at.y).apply();
                             else FloatActivity.open(FloatService.this, null, true);
                             return true;

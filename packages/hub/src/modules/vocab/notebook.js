@@ -434,3 +434,6 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 load().catch((e) => toast(`Lỗi: ${e?.message ?? e}`));
 $("review").addEventListener("click", () => call("review", "open", {}));
+
+// a narrow window: the filters fold away, this button opens them (the CSS only looks at it there)
+$("filterBtn").addEventListener("click", (e) => e.currentTarget.setAttribute("aria-expanded", String(e.currentTarget.getAttribute("aria-expanded") !== "true")));

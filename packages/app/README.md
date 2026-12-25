@@ -27,6 +27,9 @@ index.html (shell.js)          the only top document: home screen, tab bar, host
   `content.js` starts. The app build (`scripts/build.mjs --app`) compiles `location.href` & co. of the hub's code to
   `__lhLocation` and `window.top` to `__lhTop`, so highlights, vocab sources and per-site settings use **the page's
   real address** — the same keys as in desktop Chrome, which matters for sync.
+- **Narrow screens**: the hub's pages fold their side panels at 760px and less — the board (`modules/board`: "Thêm
+  thẻ" slides over the board, "Chi tiết" is a sheet at the bottom, two fingers zoom), the notebook and the highlight
+  library (filters behind "Bộ lọc"). The same CSS serves a narrow window of desktop Chrome.
 - **Touch**: a new install on a touch device sets `hoverKey: "none"` (tap a word = look it up); a selection made with a long press ends
   with a synthetic `mouseup` so "select to look up" works.
 - **Android** (`native/android/java`): `LensSharePlugin` + two intent filters put "Lens Hub" in the menu of a text
@@ -34,7 +37,9 @@ index.html (shell.js)          the only top document: home screen, tab bar, host
   `LensCapturePlugin` = the picture behind `chrome.tabs.captureVisibleTab`.
 - **Android, outside the app** (home › "Tra từ ngoài app", `LensFloatPlugin`):
   - `FloatService` — a foreground service that draws a draggable bubble over the other apps ("display over other
-    apps" permission). Copy a word anywhere, tap the bubble.
+    apps" permission). Copy a word anywhere, tap the bubble. The bubble is the hub's animated pig, as on the
+    floating button of a web page: a small see-through web view on `float-pig.html` (written by
+    `scripts/build-app.mjs` from `core/mascot.js`); the launcher icon when a web view cannot be made.
   - `FloatActivity` — the lookup popup: a see-through activity in its own task, a second web view on the same web
     folder. The shell runs in *popup mode* (`<html data-popup>`): a sheet at the bottom with the copied text in the
     reader (`reader.html?f=`, text in `chrome.storage.session`), a short text selected so the hub's lookup popup
