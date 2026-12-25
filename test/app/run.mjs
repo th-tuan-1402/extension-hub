@@ -206,6 +206,60 @@ try {
   }
   check("every page of the hub opens", (await page.$$("#stage iframe")).length === 5);
 
+  // ----- the board on a phone: "Thêm thẻ" slides over the board, "Chi tiết" is a sheet that opens / folds -----
+  await page.click("#b-home");
+  await page.click("#tiles .tile:has-text('Bảng ghim')");
+  const board = await frameOf((u) => u.includes("/board.html"));
+  await board.waitForSelector("#insp h2", { state: "attached", timeout: 10000 });
+  const panels = () =>
+    board.evaluate(() => {
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const shown = (id) => !!document.getElementById(id).getClientRects().length;
+      return { drawer: shown("drawer"), insp: shown("insp"), vp: Math.round(box("vp").width), top: Math.round(box("inspHandle").top), inspBottom: Math.round(box("insp").bottom), title: document.getElementById("inspTitle").textContent };
+    });
+  let p = await panels();
+  check("board (phone): starts with the board alone, full width", !p.drawer && !p.insp && p.vp === 390 && p.title === "Bảng", JSON.stringify(p));
+  await board.click("#drawerBtn");
+  p = await panels();
+  check("board (phone): Thêm thẻ slides over the board", p.drawer && p.vp === 390, JSON.stringify(p));
+  await board.click("#scrim", { position: { x: 375, y: 300 } });
+  check("board (phone): a tap beside the drawer closes it", !(await panels()).drawer);
+  await board.click("#inspHandle");
+  p = await panels();
+  check("board (phone): the handle opens the Chi tiết sheet above it", p.insp && p.inspBottom <= p.top + 1 && p.vp === 390, JSON.stringify(p));
+  await board.click("#inspHandle");
+  check("board (phone): … and folds it", !(await panels()).insp);
+  // two fingers zoom the board (pointer events as a touch screen sends them)
+  const zoomed = await board.evaluate(() => {
+    const vp = document.getElementById("vp");
+    const r = vp.getBoundingClientRect();
+    const ev = (type, id, x, y) => vp.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: id === 1, button: 0, clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
+    const before = document.getElementById("zoomVal").textContent;
+    ev("pointerdown", 1, 150, 300);
+    ev("pointerdown", 2, 250, 300);
+    ev("pointermove", 2, 300, 300);
+    ev("pointermove", 1, 100, 300);
+    ev("pointerup", 1, 100, 300);
+    return { before, after: document.getElementById("zoomVal").textContent };
+  });
+  check("board (phone): two fingers zoom", parseInt(zoomed.after) > parseInt(zoomed.before), JSON.stringify(zoomed));
+
+  // ----- the notebook on a phone: the filters fold away behind "Bộ lọc" -----
+  await page.click("#b-home");
+  await page.click("#tiles .tile:has-text('Sổ từ')");
+  await notebook.waitForSelector("#filters h3", { state: "attached", timeout: 10000 });
+  const filtersShown = () => notebook.evaluate(() => !!document.getElementById("filters").getClientRects().length);
+  const folded = !(await filtersShown());
+  await notebook.click("#filterBtn");
+  check("notebook (phone): filters start folded, Bộ lọc opens them", folded && (await filtersShown()));
+
+  // ----- the floating bubble's picture (Android: FloatService shows this page): the animated pig -----
+  const pig = await context.newPage();
+  await pig.goto(`${APP}float-pig.html`);
+  const moving = await pig.evaluate(() => ({ anim: getComputedStyle(document.querySelector(".hg .float")).animationName, bg: getComputedStyle(document.body).backgroundColor, scripts: document.scripts.length }));
+  check("bubble: the pig is animated, on a clear page", moving.anim === "hg-float" && moving.bg === "rgba(0, 0, 0, 0)" && moving.scripts === 0, JSON.stringify(moving));
+  await pig.close();
+
   // ----- the lookup popup (Android: over another app) — its look and its lookup, in a browser -----
   await page.goto(`${APP}#float=${encodeURIComponent("日本語")}`);
   await page.reload();

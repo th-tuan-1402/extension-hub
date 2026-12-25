@@ -24,6 +24,15 @@ textarea { width: 100%; min-height: 54px; resize: vertical; }
 .btn.small { padding: 1px 8px; font-size: 12px; }
 .layout { display: grid; grid-template-columns: 230px 1fr; gap: 20px; max-width: 1200px; margin: 0 auto; padding: 18px 20px 60px; }
 @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+/* a phone / a narrow window: the filters fold away behind the "Bộ lọc" button of the header */
+#filterBtn { display: none; }
+@media (max-width: 760px) {
+  .top { padding: 10px 14px; }
+  .layout { padding: 14px 14px 60px; gap: 14px; }
+  #filterBtn { display: inline-block; }
+  #filterBtn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .top:has(#filterBtn[aria-expanded="false"]) ~ .layout #filters { display: none; }
+}
 aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
 aside h3:first-child { margin-top: 0; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }

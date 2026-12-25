@@ -245,3 +245,6 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 load().then(() => ($("fmt").value = settings.exportFormat in FORMATS ? settings.exportFormat : "markdown"));
+
+// a narrow window: the filters fold away, this button opens them (the CSS only looks at it there)
+$("filterBtn").addEventListener("click", (e) => e.currentTarget.setAttribute("aria-expanded", String(e.currentTarget.getAttribute("aria-expanded") !== "true")));
