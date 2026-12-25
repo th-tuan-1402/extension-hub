@@ -6,7 +6,9 @@
 //             (packages/app/native, from scripts/make-app-icons.mjs)
 //   android   MainActivity + the app's own classes (packages/app/native/android/java: the plugins, the floating
 //             bubble, the lookup popup, "look up on copy") and resources; the manifest entries that put "Lens Hub"
-//             in the menu of a text selection and in the share sheet, and those of the bubble / popup
+//             in the menu of a text selection and in the share sheet, and those of the bubble / popup;
+//             signing with the keystore LENS_KEYSTORE (PKCS#12, alias "lenshub", password LENS_KEYSTORE_PASSWORD)
+//             when the build has one — the same key every time, so a new APK installs over the old one
 // Running it twice changes nothing more.
 import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -36,6 +38,27 @@ if (platform === "android") {
     if (!out.includes(`versionName "${version}"`)) throw new Error("app/build.gradle: versionName not found");
     return out;
   });
+  edit(`${APP}/android/app/build.gradle`, (s) =>
+    s.includes("LENS_KEYSTORE")
+      ? s
+      : `${s.trimEnd()}
+
+// Lens Hub: one signing key for every build (scripts/app-native.mjs)
+if (System.getenv("LENS_KEYSTORE")) {
+    android {
+        signingConfigs {
+            debug {
+                storeFile file(System.getenv("LENS_KEYSTORE"))
+                storeType "pkcs12"
+                storePassword System.getenv("LENS_KEYSTORE_PASSWORD")
+                keyAlias "lenshub"
+                keyPassword System.getenv("LENS_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+}
+`,
+  );
   cpSync(`${NATIVE}/android/res`, `${main}/res`, { recursive: true });
   edit(`${main}/res/values/ic_launcher_background.xml`, (s) => s.replace(/(<color name="ic_launcher_background">)[^<]*/, "$1#FFF4E2"));
   for (const f of readdirSync(`${NATIVE}/android/java`)) copyFileSync(`${NATIVE}/android/java/${f}`, `${main}/java/${appId.replaceAll(".", "/")}/${f}`);

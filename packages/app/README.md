@@ -75,7 +75,11 @@ them to the GitHub release `v<hub version>`:
 | `lens-hub-app-ios` | `…-ios-simulator.zip` | drag `App.app` onto an iOS simulator |
 | | `…-ios-unsigned.ipa` | sign with your own Apple ID (AltStore, Sideloadly, Xcode) before installing |
 
-Version: `npm run bump -- <level> --pkg app` (`package.json`); the build number is the CI run number. Launcher icons:
+Version: `npm run bump -- <level> --pkg app` (`package.json`); the build number is the commit's time in minutes.
+**Signing (Android):** an update installs only over an app signed with the same key, and a CI runner makes a new
+debug key every time. The key is therefore two repository secrets — `APP_KEYSTORE_P12` (base64 of a PKCS#12
+keystore, alias `lenshub`) and `APP_KEYSTORE_PASSWORD`; the keystore itself is kept outside the repository. Without
+the secrets the APK gets a one-time key (uninstall the old app before installing it). Launcher icons:
 `node scripts/make-app-icons.mjs` (committed PNGs in `native/`).
 
 ## What differs from desktop Chrome

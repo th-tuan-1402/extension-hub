@@ -36,9 +36,6 @@ concurrency:
   # a PR push supersedes the previous run; a master run (it feeds a release) is never cut short
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  APP_BUILD: ${{ github.run_number }}
-
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -111,11 +108,29 @@ jobs:
       - name: Native project
         run: |
           (cd packages/app && npx cap add android)
+          # the build number grows with the commit, whichever workflow builds it: Android refuses a lower one
+          export APP_BUILD=$(( $(git log -1 --format=%ct) / 60 ))
           node scripts/app-native.mjs android
           (cd packages/app && npx cap sync android)
 
+      # Android installs an update only over an app signed with the same key. A runner makes a new debug key each
+      # time, so the key is a repository secret: APP_KEYSTORE_P12 (base64 of a PKCS#12 keystore, alias "lenshub")
+      # and APP_KEYSTORE_PASSWORD. Without them (a fork, a new repository) the APK gets the runner's own key.
+      - name: Signing key
+        env:
+          P12: ${{ secrets.APP_KEYSTORE_P12 }}
+        run: |
+          if [ -n "$P12" ]; then
+            printf %s "$P12" | base64 -d > "$RUNNER_TEMP/app.p12"
+            echo "LENS_KEYSTORE=$RUNNER_TEMP/app.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no APP_KEYSTORE_P12 secret, so this APK is signed with a one-time key and will not install over another build (uninstall first)"
+          fi
+
       - name: Build the debug APK
         working-directory: packages/app/android
+        env:
+          LENS_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew assembleDebug --no-daemon --stacktrace
@@ -155,6 +170,7 @@ jobs:
       - name: Native project
         run: |
           (cd packages/app && npx cap add ios)
+          export APP_BUILD=$(( $(git log -1 --format=%ct) / 60 ))
           node scripts/app-native.mjs ios
           (cd packages/app && npx cap sync ios)
 
